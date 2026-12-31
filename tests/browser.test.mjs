@@ -12,7 +12,7 @@ async function main() {
   const results = [];
   const check = (name, ok, detail) => { results.push({ name, ok: !!ok }); console.log((ok ? "  PASS  " : "  FAIL  ") + name + (detail !== undefined ? "  ->  " + String(detail).slice(0, 260) : "")); };
 
-  const run = async (name, fn) => { if (FILTER && !name.includes(FILTER)) return; console.log("\n# " + name); try { await fn(); } catch (e) { check(name + " (ran without an exception)", false, String(e && e.stack || e).slice(0, 500)); } };
+  const run = async (name, fn) => { if (FILTER && (FILTER[0] === "=" ? name !== FILTER.slice(1) : !name.includes(FILTER))) return; /* "=name" = exactly this test */ console.log("\n# " + name); try { await fn(); } catch (e) { check(name + " (ran without an exception)", false, String(e && e.stack || e).slice(0, 500)); } };
 
   // ---------- pure checks: Einthoven's law on the service's own printed STJ tables ----------
   await run("einthoven", async () => {

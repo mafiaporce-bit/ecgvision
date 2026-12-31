@@ -1,0 +1,191 @@
+{
+ "workers": 2,
+ "closed": true,
+ "tests": [
+  {
+   "name": "server",
+   "cmd": "node tests/server.test.mjs",
+   "sec": 15
+  },
+  {
+   "name": "syntax",
+   "cmd": "node --check netlify/functions/read-background.mjs && node --check netlify/functions/lessons.mjs && node --check netlify/functions/usage.mjs && cp netlify/edge-functions/read.js /tmp/read-check.mjs && node --check /tmp/read-check.mjs && node tests/page-syntax.mjs",
+   "sec": 5
+  },
+  {
+   "name": "app-einthoven",
+   "cmd": "node tests/browser.test.mjs . \"=einthoven\"",
+   "sec": 25
+  },
+  {
+   "name": "app-statements",
+   "cmd": "node tests/browser.test.mjs . \"=statements\"",
+   "sec": 25
+  },
+  {
+   "name": "app-normal-ecg-misread-table-close-up-check-down",
+   "cmd": "node tests/browser.test.mjs . \"=normal-ecg misread table, close-up check down\"",
+   "sec": 25
+  },
+  {
+   "name": "app-normal-ecg-misread-table-close-up-works",
+   "cmd": "node tests/browser.test.mjs . \"=normal-ecg misread table, close-up works\"",
+   "sec": 25
+  },
+  {
+   "name": "app-normal-ecg-photo-over-read",
+   "cmd": "node tests/browser.test.mjs . \"=normal-ecg photo over-read\"",
+   "sec": 25
+  },
+  {
+   "name": "app-normal-ecg-statement-returned-as-one-block-of-te",
+   "cmd": "node tests/browser.test.mjs . \"=normal-ecg statement returned as one block of text\"",
+   "sec": 25
+  },
+  {
+   "name": "app-header-line-wording",
+   "cmd": "node tests/browser.test.mjs . \"=header line: wording\"",
+   "sec": 25
+  },
+  {
+   "name": "app-header-line-real-flow",
+   "cmd": "node tests/browser.test.mjs . \"=header line: real flow\"",
+   "sec": 25
+  },
+  {
+   "name": "app-normal-statement-but-verified-stj-meets-criteria",
+   "cmd": "node tests/browser.test.mjs . \"=normal statement but verified STJ meets criteria\"",
+   "sec": 25
+  },
+  {
+   "name": "app-lvh-statement",
+   "cmd": "node tests/browser.test.mjs . \"=lvh statement\"",
+   "sec": 25
+  },
+  {
+   "name": "app-lbbb-statement",
+   "cmd": "node tests/browser.test.mjs . \"=lbbb statement\"",
+   "sec": 25
+  },
+  {
+   "name": "app-monitor-stemi-vs-no",
+   "cmd": "node tests/browser.test.mjs . \"=monitor stemi vs NO\"",
+   "sec": 25
+  },
+  {
+   "name": "app-plain-normal-ecg",
+   "cmd": "node tests/browser.test.mjs . \"=plain normal ECG\"",
+   "sec": 25
+  },
+  {
+   "name": "app-clear-inferior-stemi-from-verified-stj",
+   "cmd": "node tests/browser.test.mjs . \"=clear inferior STEMI from verified STJ\"",
+   "sec": 25
+  },
+  {
+   "name": "app-protocol-thresholds",
+   "cmd": "node tests/browser.test.mjs . \"=protocol thresholds\"",
+   "sec": 25
+  },
+  {
+   "name": "app-printed-stj-written-in-odd-ways",
+   "cmd": "node tests/browser.test.mjs . \"=printed STJ written in odd ways\"",
+   "sec": 25
+  },
+  {
+   "name": "app-unconfirmed-printed-number-would-change-the-deci",
+   "cmd": "node tests/browser.test.mjs . \"=unconfirmed printed number would change the decision\"",
+   "sec": 25
+  },
+  {
+   "name": "app-unconfirmed-printed-number-close-to-the-trace-cr",
+   "cmd": "node tests/browser.test.mjs . \"=unconfirmed printed number close to the trace crosses a threshold\"",
+   "sec": 25
+  },
+  {
+   "name": "app-limb-numbers-inconsistent",
+   "cmd": "node tests/browser.test.mjs . \"=limb numbers inconsistent\"",
+   "sec": 25
+  },
+  {
+   "name": "app-expired-key-error",
+   "cmd": "node tests/browser.test.mjs . \"=expired key error\"",
+   "sec": 25
+  },
+  {
+   "name": "app-settings-opens-at-the-top",
+   "cmd": "node tests/browser.test.mjs . \"=settings opens at the top\"",
+   "sec": 25
+  },
+  {
+   "name": "app-settings-link-runs-the-check",
+   "cmd": "node tests/browser.test.mjs . \"=settings link runs the check\"",
+   "sec": 25
+  },
+  {
+   "name": "app-system-check-all-good",
+   "cmd": "node tests/browser.test.mjs . \"=system check: all good\"",
+   "sec": 25
+  },
+  {
+   "name": "app-system-check-expired-key",
+   "cmd": "node tests/browser.test.mjs . \"=system check: expired key\"",
+   "sec": 25
+  },
+  {
+   "name": "app-system-check-old-server-files",
+   "cmd": "node tests/browser.test.mjs . \"=system check: old server files\"",
+   "sec": 25
+  },
+  {
+   "name": "app-system-check-no-server-on-this-site",
+   "cmd": "node tests/browser.test.mjs . \"=system check: no server on this site\"",
+   "sec": 25
+  },
+  {
+   "name": "app-uploads",
+   "cmd": "node tests/browser.test.mjs . \"=uploads\"",
+   "sec": 25
+  },
+  {
+   "name": "app-flow-photo-stemi-confirmed-by-the-thorough-read",
+   "cmd": "node tests/browser.test.mjs . \"=flow: photo STEMI confirmed by the thorough read\"",
+   "sec": 25
+  },
+  {
+   "name": "app-flow-thorough-read-does-not-see-the-fast-read-s-",
+   "cmd": "node tests/browser.test.mjs . \"=flow: thorough read does not see the fast read's ST elevation\"",
+   "sec": 25
+  },
+  {
+   "name": "app-flow-same-photo-again-shows-the-same-reading",
+   "cmd": "node tests/browser.test.mjs . \"=flow: same photo again shows the same reading\"",
+   "sec": 25
+  },
+  {
+   "name": "app-flow-double-check",
+   "cmd": "node tests/browser.test.mjs . \"=flow: double-check\"",
+   "sec": 25
+  },
+  {
+   "name": "app-flow-pixel-measure-switched-on-in-settings",
+   "cmd": "node tests/browser.test.mjs . \"=flow: pixel measure switched on in Settings\"",
+   "sec": 25
+  },
+  {
+   "name": "app-flow-the-service-answers-with-a-dated-model-name",
+   "cmd": "node tests/browser.test.mjs . \"=flow: the service answers with a dated model name\"",
+   "sec": 25
+  },
+  {
+   "name": "app-result-screen-layout",
+   "cmd": "node tests/browser.test.mjs . \"=result screen layout\"",
+   "sec": 25
+  },
+  {
+   "name": "app-flow-old-server-files-no-model-info-no-reasons",
+   "cmd": "node tests/browser.test.mjs . \"=flow: old server files (no model info, no reasons)\"",
+   "sec": 25
+  }
+ ]
+}

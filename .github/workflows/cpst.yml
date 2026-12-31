@@ -1,0 +1,40 @@
+name: CPST
+
+# Only for the test branch "cpst". It changes nothing and has no keys.
+on:
+  push: { branches: [ cpst ] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: cpst, cancel-in-progress: true }
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] }   # PARTS
+    env: { TZ: Asia/Dubai, PLAYWRIGHT_BROWSERS_PATH: /tmp/browsers }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - name: Tools for the tests            # ONLY what this app's tests need
+        run: |
+          cd tests && npm install --no-audit --no-fund --silent
+          npx playwright install --with-deps chromium > /dev/null
+      - run: python3 ci/cpst.py run ${{ matrix.part }} 16      # PARTS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'part-${{ matrix.part }}', path: cpst-out, retention-days: 5 }
+  result:
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: parts }
+      - run: python3 ci/cpst.py report parts

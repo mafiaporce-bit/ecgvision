@@ -1,4 +1,4 @@
 tests/out/
-tests/node_modules/
+tests/node_modules
 cpst-out/
 node_modules/

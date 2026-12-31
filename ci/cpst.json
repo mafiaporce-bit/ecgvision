@@ -621,6 +621,46 @@
    "name": "round2-C46",
    "cmd": "node tests/round2.test.mjs . C46",
    "sec": 60
+  },
+  {
+   "name": "round2-R01",
+   "cmd": "node tests/round2.test.mjs . R01",
+   "sec": 70
+  },
+  {
+   "name": "round2-R02",
+   "cmd": "node tests/round2.test.mjs . R02",
+   "sec": 70
+  },
+  {
+   "name": "round2-R03",
+   "cmd": "node tests/round2.test.mjs . R03",
+   "sec": 70
+  },
+  {
+   "name": "round2-R04",
+   "cmd": "node tests/round2.test.mjs . R04",
+   "sec": 70
+  },
+  {
+   "name": "round2-R05",
+   "cmd": "node tests/round2.test.mjs . R05",
+   "sec": 70
+  },
+  {
+   "name": "round2-R06",
+   "cmd": "node tests/round2.test.mjs . R06",
+   "sec": 70
+  },
+  {
+   "name": "round2-R07",
+   "cmd": "node tests/round2.test.mjs . R07",
+   "sec": 70
+  },
+  {
+   "name": "round2-R08",
+   "cmd": "node tests/round2.test.mjs . R08",
+   "sec": 70
   }
  ]
 }

@@ -1,6 +1,6 @@
 // Tests for the SECOND independent check (95 findings on v7.6, 1 Jan 2027). Same IDs as the report (C28–C50 here).
 // Each case repeats the steps that showed the bug and checks the fixed behaviour, with the report's control. Made-up data only.
-// Usage: node tests/round2.test.mjs [app dir|.] [C28,C29,... | group]   groups: reopen, flow, read, table
+// Usage: node tests/round2.test.mjs [app dir|.] [C28,C29,... | group]   groups: reopen, flow, read, table, recheck
 import fs from "node:fs";
 import { start, report, lead, LEADS, PHOTO, ROOT } from "./harness.mjs";
 
@@ -259,8 +259,70 @@ kase("C46", "table", "a third decimal is never rounded up", async (ok) => {
   ok("control: 1.00 from both readers: YES", c.dec === "met" && c.J.V4 === 1, s(c));
 });
 
+
+// ================================ found by the independent re-check of the fixes (v7.10) ================================
+kase("R01", "recheck", "one reader's printed table that only 'adds up'", async (ok) => {
+  const tb = { I: 0, II: 1.2, III: 1.2, aVR: -0.6, aVL: -0.6, aVF: 1.2, V1: 0, V2: 0, V3: 0, V4: 0, V5: 0, V6: 0 };
+  const a = await quick({ fast: F({ pm: { stj: tb } }), thorough: F({ pm: { stj: tb } }), stjLoc: { img: -1 } }, 60), c = await quick({ fast: F({}), stjLoc: { img: -1 } }, 60);
+  ok("flat photo, ONE reader copies a limb table that adds up (II, III, aVF +1.2), no close-up table: not a YES (before: immediate YES, '6 verified')", a.dec !== "met" && a.ver === 0, s(a) + " verified " + a.ver);
+  ok("control: no copy: NO", c.dec === "not_met", s(c));
+  const two = (o) => ({ stj: o, found: true, read: 2, agree: 2, a: o, b: o, same: false, errs: [] });
+  const v = await quick({ fast: F({ pm: { stj: tb } }), thorough: F({ pm: { stj: tb } }), stjLoc: LOC, stjRead: two({ II: 1.2, III: 1.2 }) }, 60);
+  ok("control: II and III confirmed by two readers: the other limb leads follow from them, YES", v.dec === "met" && v.ver >= 6, s(v) + " verified " + v.ver);
+});
+kase("R02", "recheck", "age removed while a reading is picked up", async (ok) => {
+  const hold = { fast: true }; const o = await h.open({ hold, fast: F({ L: { V2: 2, V3: 2 } }), thorough: F({ L: { V2: 2, V3: 2 } }) });
+  await patient(o.page, 35, "Male"); await add(o.page, pic("A")); await o.page.waitForTimeout(700); await tap(o.page); await o.page.waitForTimeout(2500);
+  await reopen(o.page); await clearAge(o.page); hold.fast = false; await o.page.waitForTimeout(8000); const r = await see(o.page); await o.ctx.close();
+  ok("app reopened, age cleared while 'Picking up your reading…': no result (before: YES 'confirmed by 2 reads', 'Patient ? M')", !r.shown && r.age === "" && /Age or sex was removed/.test(r.status), `shown ${r.shown} | ${r.status}`);
+});
+kase("R03", "recheck", "no signal and 'Read again anyway'", async (ok) => {
+  const hold = { thorough: true }; const o = await h.open({ fast: F({ L: { II: 1, III: 1 } }), thorough: F({ L: { II: 1, III: 1 } }), hold });
+  await patient(o.page, 55, "Male"); await add(o.page, pic("A")); await tap(o.page); await done(o.page); await o.page.waitForTimeout(900);
+  await o.page.click("#analyzeBtn"); await o.page.waitForTimeout(500); await o.ctx.setOffline(true); const again = await o.page.$(".notice.reuse .linkbtn"); if (again) await again.click(); await o.page.waitForTimeout(1200);
+  const r2 = await see(o.page); await nudge(o.page); const r3 = await see(o.page); await o.ctx.setOffline(false); hold.thorough = false; await settle(o.page, 14000); const r4 = await see(o.page); await o.ctx.close();
+  ok("offline: 'No connection', and the possible STEMI stays 'being confirmed' in the box and the handover, also after a redraw", /No connection/.test(r2.status) && r2.big === "Possible STEMI" && !/YES, activate/.test(r2.hand) && r3.big === "Possible STEMI", `${r2.big} | ${r3.big} | ${hd(r2)}`);
+  ok("back online the same second read finishes: YES confirmed by 2 reads", r4.big === "YES" && /confirmed by 2 reads/.test(r4.sub), `${r4.big} ${r4.sub}`);
+});
+kase("R04", "recheck", "lead check that answers while the table check is waited for", async (ok) => {
+  const L10 = LEADS.filter((k) => k !== "III" && k !== "aVF"); let relS; const o = await h.open({ fast: F({ L: { II: 1 } }), holdStj: new Promise((r) => { relS = r; }) }); let relL; const g = new Promise((r) => { relL = r; });
+  await front(o.page, async (route, body) => { if (body.leads) { await g; await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ leads: L10, a: L10, b: L10, errs: [] }) }); return true; } return false; });
+  await patient(o.page, 60, "Male"); await add(o.page, pic("A")); await tap(o.page); await o.page.waitForTimeout(8500); relL(); await o.page.waitForTimeout(2500); relS(); await done(o.page); await settle(o.page, 12000); const r = await see(o.page); await o.ctx.close();
+  const c = await quick({ fast: F({ L: { II: 1 } }), leads: { leads: L10, a: L10, b: L10, errs: [] } }, 60);
+  ok("II +1 with III and aVF not in the photo; the lead check answers after its own wait but before the result is made: used (Consult, as on time), no 'still running' note left", r.dec === c.dec && c.dec === "consult" && !/still running/.test(r.all), `${s(r)} | on time: ${s(c)}`);
+});
+kase("R05", "recheck", "interrupted Double-check: the mark stays and Analyze always runs it again", async (ok) => {
+  const hold = { fast: true }; const o = await h.open({ storage: DBL, hold, q: { fast: [F({ omi: ["Wellens"] })] }, fast: F({}), thorough: F({}) });
+  await front(o.page, async (route, body, n) => { if (n === 2) await new Promise(() => {}); return false; });
+  await patient(o.page, 55, "Male"); await add(o.page, pic("A")); await o.page.waitForTimeout(700); await tap(o.page); await o.page.waitForTimeout(2500);
+  await reopen(o.page); hold.fast = false; await waitShown(o.page); await settle(o.page, 12000); const r = await see(o.page);
+  ok("the one picked-up read names a pattern, so a second read runs: the result still says the Double-check did not finish (amber, not a plain NO)", r.dec === "not_met" && /only ONE of its two reads/.test(r.all) && /Double-check did not finish/.test(r.omni), s(r) + " | " + r.omni.slice(30, 90));
+  await reopen(o.page); await o.page.waitForTimeout(800); const n1 = o.log.posts.filter((p) => p.kind === "fast").length; await o.page.click("#analyzeBtn"); await o.page.waitForTimeout(2500); const n2 = o.log.posts.filter((p) => p.kind === "fast").length; await o.ctx.close();
+  ok("after another reopen, Analyze still runs the Double-check (2 new reads), not 'Nothing changed'", n2 - n1 === 2, `${n1} -> ${n2}`);
+});
+kase("R06", "recheck", "Double-check: only one reader saw the calibration pulse", async (ok) => {
+  const A = (cal) => F({ L: { II: 2, III: 2 } }, { cal }); const m = (q) => ({ storage: Object.assign({}, DBL, G(20)), q: { fast: q }, fast: A(null), thorough: A(null) });
+  const x = await quick(m([A(20), A(null)]), 60), y = await quick(m([A(null), A(20)]), 60), z = await quick(m([A(null), A(null)]), 60);
+  ok("crew gain 20, II and III 2 boxes (= 1 mm): the same value and answer whichever reader saw the pulse, or neither", x.J.II === 1 && y.J.II === 1 && z.J.II === 1 && x.dec === y.dec && y.dec === z.dec, `${s(x)} II=${x.J.II} | ${s(y)} II=${y.J.II} | ${s(z)} II=${z.J.II}`);
+});
+kase("R07", "recheck", "odd reader replies", async (ok) => {
+  const lk = (j, b) => ({ cal: 10, L: { V4: { n: 2, b, j, q: "c", w: "" }, V5: { n: 2, b, j, q: "c", w: "" } } });
+  const a = await quick({ fast: F({ L: { V4: 0.5, V5: 0.5 } }), look: lk(0.5, ["1", "1"]) }, 60), b = await quick({ fast: F({ L: { V4: 0.5, V5: 0.5 } }), look: lk(1, [0.5, 0.5]) }, 60);
+  ok("second look: beats sent as text count, and when the median and the beats contradict each other the higher one is used (Consult, never a quiet NO)", a.dec === "consult" && b.dec === "consult", `${s(a)} | ${s(b)}`);
+  const f = () => { const x = F({ L: { II: 2, III: 2 } }); x.L.ii = x.L.II; x.L.iii = x.L.III; delete x.L.II; delete x.L.III; return x; }; const c = await quick({ fast: f(), thorough: f() }, 60);
+  ok("measurements sent under 'ii' and 'iii' are used (YES), not dropped", c.dec === "met" && c.J.II === 2, s(c) + " II=" + c.J.II);
+});
+kase("R08", "recheck", "age removed while a re-read runs", async (ok) => {
+  const sc = { fast: F({ L: { II: 2, III: 2 } }), thorough: F({ L: { II: 2, III: 2 } }), hold: {} }; const o = await run(sc, 45, "Male", pic("A")); const r0 = await see(o.page);
+  sc.hold.fast = true; await o.page.click("#analyzeBtn"); await o.page.waitForTimeout(500); const again = await o.page.$(".notice.reuse .linkbtn"); if (again) await again.click(); await o.page.waitForTimeout(1500);
+  await clearAge(o.page); const r1 = await see(o.page); sc.hold.fast = false; await o.page.waitForTimeout(7000); const r2 = await see(o.page);
+  await setAge(o.page, 45); await settle(o.page, 12000); const r3 = await see(o.page); await o.ctx.close();
+  ok("YES on screen, re-read running, age removed: the old YES is taken off the screen at once, and nothing is shown when the read ends", r0.dec === "met" && !r1.shown && !r2.shown, `${r1.shown} ${r2.shown} | ${r2.status}`);
+  ok("age entered again: the result comes back for that age", r3.shown && r3.dec === "met" && r3.age === "45", s(r3));
+});
+
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));
-if (!pick.length) { console.log("No case matches '" + WANT.join(",") + "'. Cases: " + cases.map((c) => c.id).join(", ") + ". Groups: reopen, flow, read, table."); await h.close(); process.exit(2); }
+if (!pick.length) { console.log("No case matches '" + WANT.join(",") + "'. Cases: " + cases.map((c) => c.id).join(", ") + ". Groups: reopen, flow, read, table, recheck."); await h.close(); process.exit(2); }
 let i = 0; const PAR = Number(process.env.PAR) || 3;
 await Promise.all(Array.from({ length: PAR }, async () => { while (i < pick.length) { const c = pick[i++]; try { await c.fn(mk(c.id)); } catch (e) { mk(c.id)("the test ran to the end", false, String((e && e.message) || e).split("\n")[0]); } } }));
 pick.forEach((c) => { console.log("\n# " + c.id + " · " + c.title); (lines[c.id] || []).forEach((l) => console.log(l)); });

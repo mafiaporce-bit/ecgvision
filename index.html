@@ -3179,10 +3179,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   drop.addEventListener("drop",e=>{if(e.dataTransfer?.files?.length)addFiles(e.dataTransfer.files);});
 
   refreshHook=refresh;gate();
-  reEvalHook=()=>{if(!lastReport||busy)return;
+  reEvalHook=()=>{if(!lastReport)return;
     // 7.10: age or sex removed: the decision was worked out for a patient that is no longer on the card, so it is taken off
     // the screen (and its second checks stop) until both are entered again. Nothing is copied, saved or shown without them.
-    if(!patientOK()){if(!lastReport._held){lastReport._held=true;bgCancel();lookCancel();report.hidden=true;sessEdit(o=>{o.report=null;});setStatus("Age or sex is missing. Enter them to see the result again.",{err:true});refresh();}return;}
+    // This also happens while another read is running (the old result must not stay visible without an age).
+    if(!patientOK()){if(!lastReport._held){lastReport._held=true;bgCancel();lookCancel();report.hidden=true;sessEdit(o=>{o.report=null;});if(!busy){setStatus("Age or sex is missing. Enter them to see the result again.",{err:true});refresh();}}return;}
+    if(busy)return;
     const d=lastReport,pt={age:parseInt($("age").value,10),sex:$("sex").value};const wasHeld=!!d._held;if(wasHeld){d._held=false;report.hidden=false;}
     if(blocked(d)){d._pt=ptNow();return;} // photos of mixed patients: there is no decision to work out again
     const ptChanged=!samePt(d._pt,ptNow());
@@ -3393,8 +3395,13 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         else useAi();}
       else useAi();});
     // 6.7: the six limb numbers must add up (Einthoven's law).
-    const E=einthoven(table,Object.keys(EIN).filter(k=>src[k]==="verified"));const mathFixed=[];d._stjMath=E.ok?"ok":E.why;
-    if(E.ok){E.inl.forEach(k=>{if(src[k]==="ai")src[k]="math";});
+    // 7.10: the arithmetic can vouch for a limb number only when at least TWO limb leads were confirmed by two readers (two limb
+    // leads fix the other four). A table copied by one reader that merely "adds up" stays unconfirmed: a reader that invents a
+    // consistent table must not get an immediate YES.
+    const lockK=Object.keys(EIN).filter(k=>src[k]==="verified"),anchored=lockK.length>=2;
+    const E=einthoven(table,lockK);const mathFixed=[];d._stjMath=E.ok?(anchored?"ok":"adds_up"):E.why;
+    if(E.ok&&!anchored){/* nothing is promoted or corrected */}
+    else if(E.ok){E.inl.forEach(k=>{if(src[k]==="ai")src[k]="math";});
       E.out.forEach(k=>{mathFixed.push(k+" "+table[k]+" → "+E.fit[k]);table[k]=E.fit[k];src[k]="math";});
       E.miss.forEach(k=>{table[k]=E.fit[k];src[k]="math";});unclear=unclear.filter(k=>!(k in EIN));}
     else if(E.why==="inconsistent")Object.keys(EIN).forEach(k=>{if(k in table)src[k]="ai";});
@@ -3606,7 +3613,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function expandCompact(c){
     if(!c||typeof c!=="object"||!("L" in c))return c;
     const n=x=>(typeof x==="number"&&isFinite(x))?x:(x===null||x===undefined||x===""?null:(isFinite(parseFloat(x))?parseFloat(x):null));
-    const leads={};LEADS.forEach(k=>{const a=c.L&&c.L[k];
+    // 7.10: lead names in the measurement list are accepted in any letter case ("ii", "avf", "v2")
+    const Lc={};try{Object.keys(c.L||{}).forEach(x=>{const k=LEADS.find(n=>n.toLowerCase()===String(x).trim().toLowerCase());if(k&&!(k in Lc))Lc[k]=c.L[x];});}catch(e){}
+    const leads={};LEADS.forEach(k=>{const a=Lc[k];
       if(!Array.isArray(a)){leads[k]={present:false,j_mm:null};return;}
       const [j,t,sh,q,sw,jw,pol,qm]=a;
       leads[k]={present:true,j_mm:n(j),t:TC[t]||"unclear",st_shape:SH[sh]||"",q:QC[q]||"none",s_wave:sw===1||sw===true,j_wave:jw===1||jw===true,qrs:pol==="-"?"negative":pol==="0"?"isoelectric":"positive",qrs_mm:n(qm)||0,note:""};});
@@ -3994,7 +4003,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     try{if(lookFromReads(data,fast,data,"thorough"))data._conf=computeConfidence(data);}catch(e){}
     if(applyCutoffRule(data))data._conf=computeConfidence(data);
     safestOfTwo(data,fast.stemi||{},"The quick read");}
-  function joinFast(data,fast){data._from={decision:fast.stemi&&fast.stemi.decision,secs:fast._secs};if(fast._rid){data._rid=fast._rid;data._at=fast._at;}
+  function joinFast(data,fast){data._from={decision:fast.stemi&&fast.stemi.decision,secs:fast._secs};if(fast._rid){data._rid=fast._rid;data._at=fast._at;}if(fast._dblLost)data._dblLost=true;
     const a=slim(fast);data._alts=a?[a]:[];data._altKind="fast";tailFast(data,fast);}
   function joinDouble(out,c1,c2){try{if(lookFromReads(out,c1,c2,"double"))out._conf=computeConfidence(out);}catch(e){}
     if(applyCutoffRule(out))out._conf=computeConfidence(out);
@@ -4082,16 +4091,19 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // result made without it is taken down and the photo is read again; the check is then already there for the new read.
   const lateDone=new WeakSet();
   function lateSide(d,p,kind){if(!d||!p||typeof p.then!=="function")return;const ep=fileEpoch;d._late=[...new Set((d._late||[]).concat([kind]))];
-    p.then(v=>{if(ep!==fileEpoch)return;const cur=lastReport;if(!cur||!d._rid||cur._rid!==d._rid)return;
+    p.then(v=>{let tries=0;const fire=()=>{if(ep!==fileEpoch)return;
+      // the reading this belongs to is still being worked out (or another read runs): look again when that is done
+      if(busy||!d._rid){if(tries++<60)setTimeout(fire,700);return;}
+      const cur=lastReport;if(!cur||cur._rid!==d._rid)return;
       cur._late=(cur._late||[]).filter(x=>x!==kind);d._late=(d._late||[]).filter(x=>x!==kind);
       let hit=false;
       if(kind==="stj")hit=!!(v&&v.found&&v.stj&&Object.keys(v.stj).some(k=>typeof v.stj[k]==="number"))&&!(cur._stjv&&cur._stjv.found);
       else{const have=Array.isArray(v)?v.map(normLead).filter(Boolean):[];hit=have.length>0&&LEADS.some(k=>{const o=cur.leads&&cur.leads[k];return o&&o.present!==false&&typeof o.j_mm==="number"&&!have.includes(k);});}
       if(!hit||lateDone.has(p)){if(!report.hidden&&!busy){const y=window.scrollY;try{render(cur);}catch(e){}window.scrollTo({top:y});}return;}
-      lateDone.add(p);if(busy)return; // a read is running: it already waits for this same check
+      lateDone.add(p);
       const k0=cur._fpKey;bgCancel();lookCancel();lastReport=null;report.hidden=true;report.textContent="";sessEdit(o=>{o.report=null;});cacheDrop(k0);
       setStatus(kind==="stj"?"The printed STJ numbers were confirmed after the result was shown. Reading again with them…":"The lead check finished after the result was shown and does not find every lead that was read. Reading again…",{pulse:true});
-      forceRead=true;runRead("fast");}).catch(()=>{});}
+      forceRead=true;runRead("fast");};fire();}).catch(()=>{});}
   async function invFor(d){
     const list=files.slice(0,maxCount);const pInv=leadInventory(list,0);let inv=await withinMs(pInv,4000);if(inv===null)lateSide(d,pInv,"inv");
     const rot=Number(d&&(d._rot||d.rot))||0;
@@ -4220,7 +4232,8 @@ ${dyn}`;}
     const c1=Number(d.calibration&&d.calibration.mm_per_mv),c2=Number(res&&res.cal),ok1=c1>=3&&c1<=25,ok2=c2>=3&&c2<=25;const f=ok2?10/c2:lookF(d);const Lr=(res&&res.L&&typeof res.L==="object")?res.L:{};
     const med=a=>{const v=a.filter(x=>typeof x==="number"&&isFinite(x)).sort((x,y)=>x-y);if(!v.length)return null;const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2;};
     // 7.10: when the beats are listed, the median is worked out from them (a reported median that contradicts its own beats is not used)
-    const second=k=>{const r=Lr[k];if(!r||typeof r!=="object")return null;const mb=Array.isArray(r.b)?med(r.b):null;const j=mb!==null?mb:(typeof r.j==="number"&&isFinite(r.j)?r.j:null);return j===null?null:halfDown(j*f);};
+    const nn=x=>typeof x==="number"?x:(typeof x==="string"&&x.trim()!==""&&isFinite(Number(x))?Number(x):null);
+    const second=k=>{const r=Lr[k];if(!r||typeof r!=="object")return null;const mb=Array.isArray(r.b)?med(r.b.map(nn)):null,rj=nn(r.j);const j=mb!==null&&rj!==null?Math.max(mb,rj):(mb!==null?mb:rj);return j===null||!isFinite(j)?null:halfDown(j*f);};
     const look=lookRecord(d,leads,k=>J(k),second,"look",k=>{const r=Lr[k]||{};return {n:Number(r.n)||(Array.isArray(r.b)?r.b.length:0),beats:Array.isArray(r.b)?r.b.slice(0,6):[],q:r.q==="u"?"u":"c",w:S(r.w).slice(0,80)};});
     leads.forEach(k=>{const x=look.leads[k],o=d.leads[k];if(!x||!o)return;const mm=(x.b>0?"+":"")+x.b+" mm";
       o.note=((o.note?S(o.note)+"; ":"")+"second look: "+mm+" on "+x.n+" complete beat"+(x.n===1?"":"s")+(x.w?" ("+x.w+")":"")).slice(0,160);});
@@ -4375,7 +4388,7 @@ ${dyn}`;}
   async function runRead(mode){
     readMode=mode;
     if(!sample||!files.length||busy)return;
-    if(mode==="fast"&&!forceRead&&lastReport&&lastReport._key&&lastReport._key===readKey()&&!report.hidden){
+    if(mode==="fast"&&!forceRead&&lastReport&&lastReport._key&&lastReport._key===readKey()&&!report.hidden&&!lastReport._dblLost){
       const n=el("div","notice reuse");n.appendChild(el("b",null,"Nothing changed since read #"+(lastReport._rid||"")+": showing the same result (no new read, no credits). "));
       const b=el("button","linkbtn","Read again anyway →");b.type="button";b.onclick=()=>{forceRead=true;n.remove();runRead("fast");};n.appendChild(b);
       report.querySelectorAll(".notice.reuse").forEach(x=>x.remove());report.insertBefore(n,report.firstChild);report.scrollIntoView({behavior:"smooth"});setStatus("Same photos and patient as the last read: result shown again. Tap 'Read again anyway' for a fresh read.");track("reuse");return;}
@@ -4388,9 +4401,11 @@ ${dyn}`;}
     forceRead=false;
     if(files.some(f=>orienting.has(f))){setStatus("Checking which way is up… one moment.");return;}
     // 7.10: remember the result on screen and whether one of its checks is cut short by this new read (see "finally")
+    // 7.10: checked BEFORE the running second read / second look is cancelled: with no signal nothing new can start, so the
+    // checks of the result on screen keep running (before, a possible STEMI was left as a plain YES).
+    if(isNetlify&&navigator.onLine===false){setStatus("No connection. ECG analysis needs internet. Reference pages and the UMOC call still work offline.",{err:true});return;}
     const prevRep=lastReport,cutCheck=!!(prevRep&&((bg&&bg.fast===prevRep)||(lk&&lk.report===prevRep)));
     bgCancel();lookCancel();
-    if(isNetlify&&navigator.onLine===false){setStatus("No connection. ECG analysis needs internet. Reference pages and the UMOC call still work offline.",{err:true});return;}
     busy=true;ctl=new AbortController();stopBtn.hidden=false;refresh();
     const t0=Date.now();let phase=mode==="fast"?"Fast read":"Thorough read";
     readClock.t0=0;readClock.up=0;
@@ -4436,20 +4451,23 @@ ${dyn}`;}
       // read / second look, which this read interrupted, is started again. A possible STEMI never becomes a plain YES this way.
       try{if(cutCheck&&prevRep&&lastReport===prevRep&&!report.hidden&&patientOK()){resumeChecks(prevRep);const y=window.scrollY;render(prevRep);window.scrollTo({top:y});}}catch(e){}
       // 7.8: age, sex or device were changed while it was busy: the result on screen is worked out again for the details shown now.
-      try{if(lastReport&&!report.hidden&&!blocked(lastReport)&&!samePt(lastReport._pt,ptNow()))reEvalHook&&reEvalHook();}catch(e){}}
+      try{if(lastReport&&(!report.hidden||lastReport._held)&&!blocked(lastReport)&&(lastReport._held||!samePt(lastReport._pt,ptNow())))reEvalHook&&reEvalHook();}catch(e){}}
   }
   // Turn the AI's raw answer(s) into the report (also used when picking up a read after the app was closed).
   // Did this one read, on its own, find modified Sgarbossa (numbers + named)? Used to require 2 reads.
   function readCands(d){try{const c=JSON.parse(JSON.stringify(d));prep(c);applyPaper(c);applyMonitorSTJ(c);applyMonitorStatement(c);applyDevice(c);return evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value}).cands||[];}catch(e){return [];}}
   function sgbCand(d){return readCands(d).some(n=>/Sgarbossa/.test(n));}
   async function settleReads(raws,mode,t0){let data;const nPh=files.length;
-    if(raws.length>1){const a=applyVisible(expandCompact(raws[0])),b=applyVisible(expandCompact(raws[1]));const ca=readCands(a),cb=readCands(b);data=mergeReads(a,b);data._votesOther=ca.filter(n=>cb.includes(n));
+    if(raws.length>1){const a=applyVisible(expandCompact(raws[0])),b=applyVisible(expandCompact(raws[1]));applyPaper(a);applyPaper(b); // 7.10: a reader that did not see the pulse uses the crew's gain, not 10
+      const ca=readCands(a),cb=readCands(b);data=mergeReads(a,b);data._votesOther=ca.filter(n=>cb.includes(n));
       if(Array.isArray(a.visible_leads)&&Array.isArray(b.visible_leads))data.visible_leads=[...new Set([...(a._vis||[]),...(b._vis||[])])];else data.visible_leads=null;
       // 7.8: if either reader says the photos are from different patients, that stands.
       {const bad=[a,b].find(x=>x.same_patient===false);if(bad){data.same_patient=false;data.same_patient_reason=S(bad.same_patient_reason);}}
       data._invented=[...new Set([...(a._invented||[]),...(b._invented||[])])];}else data=expandCompact(raws[0]);
     data._nPhotos=nPh;
     data._inv=await invFor(data);data._stjv=await stjFor(data);
+    // 7.10: the lead check may have answered while the printed-table check was waited for: it is used, not lost
+    if(!data._inv&&isNetlify){try{const inv2=await withinMs(leadInventory(files.slice(0,maxCount),0),60);if(Array.isArray(inv2)&&inv2.length){data._inv=inv2;data._invFail="";data._late=(data._late||[]).filter(x=>x!=="inv");}}catch(e){}}
     const out=finishRead(data,mode,t0);
     if(raws.length>1&&!blocked(out)){try{const pt={age:parseInt($("age").value,10),sex:$("sex").value};
       // Each of the two reads judged on its own. Both are kept in the report, so the same comparison can be made again after an edit.
@@ -4517,14 +4535,15 @@ ${dyn}`;}
       const tick=()=>{const secs=Math.round((Date.now()-t0)/1000);setStatus("Picking up your reading… "+secs+" s",{pulse:true});monUpdate("Picking up your reading…",secs,"the app was closed; the server kept reading");};
       monStart();tick();const timer=setInterval(tick,1000);
       try{const raws=await Promise.all(pd.ids.slice(0,pd.dbl?2:1).map(id=>pollJob(id,code,ctl.signal)));
-        const data=await settleReads(raws,pd.mode||"fast",t0);try{data._h=await Promise.all(files.map(fpOf));}catch(e){}data._key=readKey();
+        if(!patientOK())throw{code:"nopatient"}; // 7.10: age or sex was removed while the reading was picked up
+        const data=await settleReads(raws,pd.mode||"fast",t0);if(!patientOK())throw{code:"nopatient"};try{data._h=await Promise.all(files.map(fpOf));}catch(e){}data._key=readKey();
         // 7.10: Double-check was on, but only one of its two reads had started (or was saved) when the app closed. It is shown as
         // what it is, a single read, and the next tap on Analyze runs the Double-check again.
         if(pd.dbl&&raws.length<2){data._dblLost=true;data._key=null;}
         lastReport=data;sessReport(data);
         if(data._mode==="fast"&&needsThorough(data)&&files.length)bgThorough(data);else if(isNetlify&&!data._double)lookStart(data);render(data);
         setStatus(data._dblLost?"Picked up ONE of the two Double-check reads (the app was closed before the second one started). Tap Analyze ECG to run the Double-check again.":"Reading picked up after the app was closed ("+timeTxt(data)+"). Confirm against your own reading before acting.",data._dblLost?{err:true}:undefined);logRead(data);}
-      catch(e){setStatus(e&&e.code==="cancelled"?"Stopped.":"The app was closed during the reading and it couldn't be picked up. Your photos are still here: tap Analyze ECG.",{err:!(e&&e.code==="cancelled")});}
+      catch(e){setStatus(e&&e.code==="cancelled"?"Stopped. Tap Analyze ECG to read the photos again.":e&&e.code==="nopatient"?"Age or sex was removed during the reading, so no result is shown. Enter them and tap Analyze ECG.":"The app was closed during the reading and it couldn't be picked up. Your photos are still here: tap Analyze ECG.",{err:!(e&&e.code==="cancelled")});}
       finally{clearInterval(timer);sessPend(null);monStop();busy=false;ctl=null;stopBtn.hidden=true;refresh();}
       return;}
     if(pd){sessPend(null);if(files.length)setStatus("The app was closed before the reading started. Your photos are still here: tap Analyze ECG.");return;}
@@ -4542,7 +4561,7 @@ ${dyn}`;}
       else if(d._mode==="fast"&&!blocked(d)&&!d._double&&!d._bgFailed&&(!d._look||d._look.pending)){let need=[];try{need=lookLeads(d);}catch(e){}
         if(files.length&&isNetlify&&need.length)lookStart(d);else if(d._look&&d._look.pending){d._look.pending=false;d._look.failed=true;d._conf=computeConfidence(d);}}
       // the saved patient details (age, sex, pacemaker) differ from the ones this result was worked out for: work it out again
-      d._late=[];
+      {const was=d._late||[];d._late=[];try{const fl=files.slice(0,maxCount);if(isNetlify&&fl.length&&store.get("eqg-code")){if(was.includes("stj"))lateSide(d,stjCheck(fl),"stj");if(was.includes("inv"))lateSide(d,leadInventory(fl,0),"inv");}}catch(e){}}
       if(!patientOK()){d._held=true;report.hidden=true;setStatus("Your last photos are back (the app was closed). Enter age and sex to see the result.",{err:true});refresh();return;} // 7.10
       if(!blocked(d)&&!samePt(d._pt,ptNow())){reEvalHook&&reEvalHook();if(lastReport!==d||report.hidden)render(d);}else render(d);
       setStatus("Your last result is back (the app was closed). Tap New patient to start a new one.");return;}
@@ -4864,7 +4883,8 @@ ${dyn}`;}
       "The second look works out the median from its own beats.",
       "A value over 20 mm in V3R, V4R or V7–V9 is named and gives 'consult', not a quiet NO.",
       "Lead names in the reader's list are accepted in any letter case (ii, iii).",
-      "A lead check or printed-number check that answers late: if it changes the picture, the result is taken down and the photo is read again by itself."]},
+      "A lead check or printed-number check that answers late: if it changes the picture, the result is taken down and the photo is read again by itself.",
+      "Found by a fresh re-check of these fixes: printed limb-lead numbers copied by ONE reader are no longer 'confirmed' just because they add up (two limb leads must be confirmed by two readers first); 'Read again anyway' with no signal keeps the possible STEMI 'being confirmed'; age removed while a reading is picked up or re-read: no result; a Double-check reader that did not see the calibration pulse uses the gain you chose; measurements and second-look beats in an unusual format are still read."]},
     {v:"7.9",d:"31 Dec 2026",t:"Part 2 of the independent check: second checks, calculators, wording",i:[
       "Still a testing version until the app has been checked again.",
       "Second checks: a YES from extra leads (V7–V9, V3R/V4R) always gets its second read. A second check that was running when the app closed starts again. Stop also stops the side checks. A second read that could not read the photo counts as failed; it no longer replaces or 'confirms' the first result.",

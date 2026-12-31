@@ -52,7 +52,7 @@ g = await call("GET"); check("  and at most 20 lessons wait for approval", g.j.l
   r = await call("POST", { verdict: "reference", id: "oldone", ref: "not_stemi" }); g = await call("GET");
   check("readings logged by the old version are still listed and can be reviewed", r.status === 200 && (g.j.log.find((x) => x.id === "oldone") || {}).ref === "not_stemi"); }
 // 7.9: packing old entries into archive files loses nothing, and a packed entry can still be found and updated
-{ const st = globalThis.__BLOBS.get("ecg-learning"); let first = "";
+{ const st = globalThis.__BLOBS.get("ecg-learning"); let first = ""; const rnd = Math.random; Math.random = () => 0.03 + rnd() * 0.97; // no packing by chance during this block (the server packs when the number is under 0.03): only when the test asks
   for (let i = 0; i < 320; i++) { const x = await call("POST", { verdict: "log", entry: { rid: "P" + i, decision: "not_met" } }); if (i === 0) first = x.j.id; }
   const before = (await call("GET")).j.log.length;
   await Promise.all([call("POST", { verdict: "log", pack: true, entry: { rid: "PK1", decision: "met" } }), call("POST", { verdict: "log", pack: true, entry: { rid: "PK2", decision: "met" } })]);
@@ -61,7 +61,7 @@ g = await call("GET"); check("  and at most 20 lessons wait for approval", g.j.l
   check("old readings are packed into archive files: none lost, none doubled (two packers at once)", g.j.log.length === before + 2 && new Set(ids).size === ids.length && rids.includes("P0") && rids.includes("P319") && rids.includes("PK1") && arcs >= 1 && singles <= 160, `${before} -> ${g.j.log.length}, single files ${singles}, archives ${arcs}`);
   r = await call("POST", { verdict: "update", id: first, entry: { decision: "consult" } }); g = await call("GET");
   check("a packed reading can still be updated", r.status === 200 && g.j.log.find((e) => e.id === first).decision === "consult" && g.j.log.filter((e) => e.id === first).length === 1);
-  check("the log is returned oldest first", g.j.log.every((e, i, a) => !i || String(a[i - 1].date) <= String(e.date))); }
+  check("the log is returned oldest first", g.j.log.every((e, i, a) => !i || String(a[i - 1].date) <= String(e.date))); Math.random = rnd; }
 // read.js: the block added to the AI prompt uses approved lessons only
 const src = fs.readFileSync(path.join(tmp, "read.mjs"), "utf8");
 check("read.js filters out pending lessons before building the AI prompt", /\.filter\(\(l\) => l && !l\.pending\)/.test(src));

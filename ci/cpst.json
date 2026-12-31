@@ -506,6 +506,121 @@
    "name": "high-M03",
    "cmd": "node tests/high.test.mjs . M03",
    "sec": 40
+  },
+  {
+   "name": "round2-C28",
+   "cmd": "node tests/round2.test.mjs . C28",
+   "sec": 60
+  },
+  {
+   "name": "round2-C29",
+   "cmd": "node tests/round2.test.mjs . C29",
+   "sec": 60
+  },
+  {
+   "name": "round2-C30",
+   "cmd": "node tests/round2.test.mjs . C30",
+   "sec": 90
+  },
+  {
+   "name": "round2-C45",
+   "cmd": "node tests/round2.test.mjs . C45",
+   "sec": 90
+  },
+  {
+   "name": "round2-C31",
+   "cmd": "node tests/round2.test.mjs . C31",
+   "sec": 60
+  },
+  {
+   "name": "round2-C32",
+   "cmd": "node tests/round2.test.mjs . C32",
+   "sec": 90
+  },
+  {
+   "name": "round2-C33",
+   "cmd": "node tests/round2.test.mjs . C33",
+   "sec": 90
+  },
+  {
+   "name": "round2-C35",
+   "cmd": "node tests/round2.test.mjs . C35",
+   "sec": 60
+  },
+  {
+   "name": "round2-C47",
+   "cmd": "node tests/round2.test.mjs . C47",
+   "sec": 90
+  },
+  {
+   "name": "round2-C48",
+   "cmd": "node tests/round2.test.mjs . C48",
+   "sec": 90
+  },
+  {
+   "name": "round2-C34",
+   "cmd": "node tests/round2.test.mjs . C34",
+   "sec": 60
+  },
+  {
+   "name": "round2-C36",
+   "cmd": "node tests/round2.test.mjs . C36",
+   "sec": 60
+  },
+  {
+   "name": "round2-C37",
+   "cmd": "node tests/round2.test.mjs . C37",
+   "sec": 60
+  },
+  {
+   "name": "round2-C39",
+   "cmd": "node tests/round2.test.mjs . C39",
+   "sec": 60
+  },
+  {
+   "name": "round2-C40",
+   "cmd": "node tests/round2.test.mjs . C40",
+   "sec": 60
+  },
+  {
+   "name": "round2-C41",
+   "cmd": "node tests/round2.test.mjs . C41",
+   "sec": 60
+  },
+  {
+   "name": "round2-C42",
+   "cmd": "node tests/round2.test.mjs . C42",
+   "sec": 60
+  },
+  {
+   "name": "round2-C49",
+   "cmd": "node tests/round2.test.mjs . C49",
+   "sec": 60
+  },
+  {
+   "name": "round2-C50",
+   "cmd": "node tests/round2.test.mjs . C50",
+   "sec": 60
+  },
+  {
+   "name": "round2-C38",
+   "cmd": "node tests/round2.test.mjs . C38",
+   "sec": 60
+  },
+  {
+   "name": "round2-C43",
+   "cmd": "node tests/round2.test.mjs . C43",
+   "sec": 60
+  },
+  {
+   "name": "round2-C44",
+   "cmd": "node tests/round2.test.mjs . C44",
+   "sec": 60
+  },
+  {
+   "name": "round2-C46",
+   "cmd": "node tests/round2.test.mjs . C46",
+   "sec": 60
   }
  ]
 }

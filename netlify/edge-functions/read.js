@@ -29,7 +29,7 @@
 // printed-STJ check could not do their job, and the app carried on without saying so.
 import { getStore } from "@netlify/blobs";
 
-const VERSION = "6.6";
+const VERSION = "6.7";
 const API = "https://api.anthropic.com/v1/messages";
 const DEFAULT_MODEL = "claude-sonnet-5", DEFAULT_FAST = "claude-haiku-5-5";
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -379,7 +379,9 @@ export default async (req) => {
       for (const k of LEAD_NAMES) {
         const x = ta ? ta[k] : null, y = tb ? tb[k] : null;
         if (x !== null || y !== null) n++;
-        if (x !== null && y !== null && Math.abs(x - y) <= 0.015) { stj[k] = x; agree++; }
+        // 6.7: the two readers agree only when they read the SAME printed hundredths. Before, 1.00 and 0.99 counted as
+        // agreed and the first reader's number was taken, so the order of the readers could turn a NO into a YES.
+        if (x !== null && y !== null && Math.round(x * 100) === Math.round(y * 100)) { stj[k] = x; agree++; }
       }
       const dead = !ta && !tb;
       return json({ stj, found: n > 0, read: n, agree, a: ta, b: tb, same, errs, ...(dead && errs.length ? { err: errs[0].err, why: errs[0].why } : {}) });

@@ -14,7 +14,7 @@ Read this first before changing anything. Keep it under 150 lines and update it 
 ## Files
 | File | What |
 |---|---|
-| `index.html` | The whole app (about 5,900 lines): styles 19–1089, pages 1091–1668, script 1 1670–5072, script 2 (Learn ECG) 5073–5879 |
+| `index.html` | The whole app (about 6,100 lines): styles 19–1093, pages 1095–1674, script 1 1676–5275, script 2 (Learn ECG) 5276–6082 |
 | `sw.js` | Offline shell. Cache name `eqg-shell-vN`. Page: network first, saved copy after 3 s (`openPage`); only HTTP 200 is saved |
 | `netlify/edge-functions/read.js` | `/api/read`: access code, photo upload, side checks, starts the read, system check. `VERSION` |
 | `netlify/functions/read-background.mjs` | The long AI read (background function, up to 15 min) |
@@ -23,27 +23,33 @@ Read this first before changing anything. Keep it under 150 lines and update it 
 | `netlify/functions/analyze.mjs` | Old, unused |
 | `tests/` | Automatic tests (see Tests) · `ci/` + `.github/workflows/cpst.yml` flash mode · `qa/atc/` helper-team records |
 
-## Pages (`<section id="page-…">`, switched by `show(p)` / `go(p)` near line 1727)
-analyze (home, 1115) · criteria (1182) · enhanced (1219) · omi (1233) · bbb (1239) · rhythms (1266) · calc (1284) ·
-pathway (1291) · learning (1312) · learnecg (1325). Bottom nav: Analyze, Criteria, Pathway, Learn ECG, Learning.
-Pop-ups ("sheets", `sheetOpen(id)` 1696, one at a time; `sheetOnClose` tells a waiter it was closed): sexSheet, ageSheet, laySheet (printout layout), setSheet (Settings),
+## Pages (`<section id="page-…">`, switched by `show(p)` / `go(p)` near line 1734)
+analyze (home, 1119) · criteria (1187) · enhanced (1224) · omi (1238) · bbb (1244) · rhythms (1271) · calc (1289) ·
+pathway (1297) · learning (1318) · learnecg (1331). Bottom nav: Analyze, Criteria, Pathway, Learn ECG, Learning.
+Pop-ups ("sheets", `sheetOpen(id)` 1703, one at a time; `sheetOnClose` tells a waiter it was closed): sexSheet, ageSheet, laySheet (printout layout), setSheet (Settings),
 nameSheet, codeSheet (access code), cxSheet. Camera guide: `cam*` functions near 2480.
 
 ## How a reading works (script 1)
-1. Photos: `shrinkAll` (1906) makes ≤1568 px JPEGs, uploads once per patient.
-2. `buildPrompt` (3149) → POST `/api/read` → job id → poll. Fast read first (effort low), then when the result is
-   risky a thorough read (`bgThorough` 4018) or a second look at borderline leads (`lookStart` 3995).
-3. `finishRead` (3901) runs the pipeline in this order — **do not reorder without tests**:
-   `expandCompact` (3477) → `applyPaper` → `applyVisible` → `applyMonitorSTJ` (3277, printed STJ table; `einthoven`
-   3263 checks limb leads) → `applyMonitorAxis` → `settleDisagreements` → `applyMonitorStatement` → `applyDevice` →
-   `evaluate` (3610, the protocol: thresholds, contiguous leads, criteria i–vi, OMI) → `stjAltDecide` →
-   `applyCutoffRule` → `monitorGuard` (monitor's own statement vs photo read) → `computeConfidence` (3366).
-4. `render` (4878): decision box → OmniHeart triage (`omniTriage` 2841) → "Check before acting" box (all warnings) →
-   interpretation card (`headline` 2876) → `leadMap` (4397) → folding sections (`fcard`).
+1. Photos: `shrinkAll` (1913) makes ≤1568 px JPEGs, uploads once per patient.
+2. `buildPrompt` (3204) → POST `/api/read` → job id → poll. Fast read first (effort low), then when the result is
+   risky a thorough read (`bgThorough` 4166) or a second look at borderline leads (`lookStart` 4143).
+3. `finishRead` (4027) runs the pipeline in this order — **do not reorder without tests**:
+   `expandCompact` (3549) → `prep` (4043: printed lines as a list; table must be on the measured photo) → `applyPaper` → `applyVisible` → `applyMonitorSTJ` (3333, printed STJ table; `einthoven`
+   3319 checks limb leads) → `applyMonitorAxis` → `settleDisagreements` → `applyMonitorStatement` → `applyDevice` →
+   `evaluate` (3689, the protocol: thresholds, contiguous leads, criteria i–vi, OMI) → `stjAltDecide` →
+   `applyCutoffRule` → `monitorGuard` (monitor's own statement vs photo read) → `computeConfidence` (3437).
+4. `render` (5075): decision box → OmniHeart triage (`omniTriage` 2857) → "Check before acting" box (all warnings) →
+   interpretation card (`headline` 2893) → `leadMap` (4576) → folding sections (`fcard`).
 - Safety helpers: `safestOfTwo`, `mergeReads` (Double-check), same-photo cache (fingerprint, 12 h), `halfDown`
-  (3607, photo values are cut down, never rounded up), `pinDecision` / `keepForced` (2799, a "reads disagree" consult
-  survives `reEvalHook` 3119 = age or sex tapped again), `isPending` (2908, a photo YES still being confirmed).
-- Pixel digitizer `DG` (2659): test mode only, off by default, never used for decisions.
+  (3686, photo values are cut down, never rounded up), `isPending` (2925, a photo YES still being confirmed).
+- **Binding (7.8):** `photosChanged` (3119) drops the result, the saved result and running reads whenever the photo list
+  changes. Each report carries `_pt` (age, sex, pacer it was decided for), `_h` (photo fingerprints), `_alts` (the fast
+  read behind a thorough read, or both reads of a Double-check). `reEvalHook` (3157) = `decideAgain` (3913) on the report
+  and its `_alts`, then `tailFast` / `joinDouble` / `relook`, so an edit gives the same answer as a fresh read.
+  `runRead` snapshots photos + patient + settings (`still()`), and drops anything that returns for other ones.
+- Saved session: one slot, owned by one tab (`TAB`, `sessEdit` 4350, `sessClaim`); a saved result is restored only
+  with photos of the same fingerprints. `v23Of` (1691) is the ONE V2–V3 cut-off function (card and decision).
+- Pixel digitizer `DG` (2666): test mode only, off by default, never used for decisions.
 - Test hooks on `window`: `__last()`, `__einthoven`, `__monFlags`, `__headline`, `__handover`, `__sysCheck`, `goPage`.
 
 ## Rules of the reading logic (never weaken these)
@@ -60,6 +66,11 @@ nameSheet, codeSheet (access code), cxSheet. Camera guide: `cam*` functions near
 - Paced = block field says so, OR rhythm read "paced" (unless the QRS is under 120 ms), OR pacing spikes with
   QRS ≥120 ms and no RBBB (`st.wide`). Fewer than 3 readable leads and nothing met → "No reading", never NO.
 - A YES read from the photo always goes through the second read, also when it appears after an age / sex change.
+- An answer belongs to ONE patient and ONE photo set: never show, save, restore or cache it for another (see Binding).
+- Printed STJ "verified" = two readers read the same hundredths. Different readings that would change the answer → consult.
+- A tracing rated "not safely measurable": never YES from the photo (any criterion); nothing found → "Retake ECG".
+- One posterior lead alone → consult. Under 16 years → consult (adult cut-offs not valid). Mixed patients → no decision.
+- Monitor statements: negation counts only inside its own clause (`monFlags`); statements of both Double-check readers are kept.
 
 ## Server and settings (Netlify environment variables — values are secret, never in code or chat)
 `ANTHROPIC_API_KEY` (create with Expires: Never) · `APP_ACCESS_CODE` · `ADMIN_CODE` · `CLAUDE_MODEL` (main reader) ·
@@ -78,13 +89,15 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 - Phone first (about 360–430 px). Small-phone rules at 320/370/380 px. Light theme only (`data-theme="light"`);
   the Learn ECG heart explorer (`.ecgx`) has its own dark look.
 - Tokens in `:root`: `--card --ink --soft --line --field --accent --crit --warn --ok`. Helpers: `el(tag,class,text)`
-  (4374), `card()`, `fcard()` folding card, `list()`.
+  (4553), `card()`, `fcard()` folding card, `list()`.
 - No generic coloured accent strips on cards. Colour only where it means something (red = meets threshold).
 
 ## Tests (made-up data only: scripted AI answers, synthetic picture, no key, no internet)
 - `node tests/server.test.mjs` — server files against a stand-in AI service (37 checks).
 - `node tests/browser.test.mjs [.] [name filter]` — the real page in Chromium (161+ checks). `PREVIEW=1` saves pictures.
 - `node tests/safety.test.mjs [.] [group]` — one check per bug fixed in the HB run of 31 Dec 2026 (87 checks, 9 groups).
+- `node tests/critical.test.mjs [.] [C01,C13 | photo | edit | read]` — the 27 Critical bugs of the independent check (73 checks).
+  `qa/chatgpt-2026-12-31/` holds the scripts that showed the 61 bugs on v7.6.
 - `node tests/lessons.test.mjs` (lesson approval, 18) · `node tests/sw.test.mjs` (offline worker, 13).
 - `tests/harness.mjs` — `start()` → `open(scenario)`, `analyze(page, age, sex)`, `settle(page)`; `report({...})` builds
   a scripted AI answer. Use it for new tests and for helper agents.
@@ -95,7 +108,7 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 - The tests cannot reach the real AI service. After a deploy: Settings → Run system check on a real phone.
 
 ## Release steps
-1. Bump `APP_VERSION` and add a `CHANGELOG` entry (4531) — every change gets its own version and entry.
+1. Bump `APP_VERSION` and add a `CHANGELOG` entry (4710) — every change gets its own version and entry.
 2. Server change: bump `VERSION` in read.js (and `SRV_NEED` if the app needs it).
 3. Shell change (icons, manifest, sw): bump `CACHE` in `sw.js`. The page itself is fetched network-first.
 4. Run all tests (or flash mode). Write "✅ CPST passed" only when everything passed.
@@ -116,9 +129,9 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 - Never share the API key in chat, WhatsApp or email. It only goes in Netlify.
 
 ## Open items
-- **61 confirmed bugs from the independent ChatGPT check of v7.6 (31 Dec 2026), all repeated in the app: 27 Critical, 25 High,
-  8 Medium, 1 Low.** Part 1 = the 27 Critical (bind every answer to its own patient + photo), Part 2 = the rest. The red
-  TESTING ONLY notice (`.testonly`, v7.7) stays until both parts are fixed and re-checked.
+- **Independent ChatGPT check of v7.6 (31 Dec 2026): 61 confirmed bugs.** Part 1 (27 Critical) fixed in v7.8. **Part 2 still
+  open: H01–H25, M01–M08, L01** (list in the ChatGPT report; `qa/chatgpt-2026-12-31/c2.mjs` repeats them; H20 and H24 are
+  already fixed). The red TESTING ONLY notice (`.testonly`, v7.7) stays until Part 2 is fixed and ChatGPT has checked again.
 - HB run 31 Dec 2026 (`qa/atc/2026-12-31-1810/report.md`): 17 Medium and 26 Low left, and 5 owner decisions.
 - ECG page inside the ADCDA app has no analysis server (always errors there).
 - Pixel measure as the main instrument; validation page from the logged photo-vs-monitor numbers.

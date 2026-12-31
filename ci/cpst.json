@@ -246,6 +246,141 @@
    "name": "safety-testing-notice",
    "cmd": "node tests/safety.test.mjs . \"=testing-notice\"",
    "sec": 15
+  },
+  {
+   "name": "critical-C01",
+   "cmd": "node tests/critical.test.mjs . C01",
+   "sec": 70
+  },
+  {
+   "name": "critical-C02",
+   "cmd": "node tests/critical.test.mjs . C02",
+   "sec": 35
+  },
+  {
+   "name": "critical-C03",
+   "cmd": "node tests/critical.test.mjs . C03",
+   "sec": 70
+  },
+  {
+   "name": "critical-C04",
+   "cmd": "node tests/critical.test.mjs . C04",
+   "sec": 35
+  },
+  {
+   "name": "critical-C05",
+   "cmd": "node tests/critical.test.mjs . C05",
+   "sec": 35
+  },
+  {
+   "name": "critical-C06",
+   "cmd": "node tests/critical.test.mjs . C06",
+   "sec": 60
+  },
+  {
+   "name": "critical-C07",
+   "cmd": "node tests/critical.test.mjs . C07",
+   "sec": 90
+  },
+  {
+   "name": "critical-C08",
+   "cmd": "node tests/critical.test.mjs . C08",
+   "sec": 35
+  },
+  {
+   "name": "critical-C09",
+   "cmd": "node tests/critical.test.mjs . C09",
+   "sec": 35
+  },
+  {
+   "name": "critical-C10",
+   "cmd": "node tests/critical.test.mjs . C10",
+   "sec": 35
+  },
+  {
+   "name": "critical-C11",
+   "cmd": "node tests/critical.test.mjs . C11",
+   "sec": 90
+  },
+  {
+   "name": "critical-C12",
+   "cmd": "node tests/critical.test.mjs . C12",
+   "sec": 50
+  },
+  {
+   "name": "critical-C13",
+   "cmd": "node tests/critical.test.mjs . C13",
+   "sec": 110
+  },
+  {
+   "name": "critical-C14",
+   "cmd": "node tests/critical.test.mjs . C14",
+   "sec": 40
+  },
+  {
+   "name": "critical-C15",
+   "cmd": "node tests/critical.test.mjs . C15",
+   "sec": 50
+  },
+  {
+   "name": "critical-C16",
+   "cmd": "node tests/critical.test.mjs . C16",
+   "sec": 50
+  },
+  {
+   "name": "critical-C17",
+   "cmd": "node tests/critical.test.mjs . C17",
+   "sec": 130
+  },
+  {
+   "name": "critical-C18",
+   "cmd": "node tests/critical.test.mjs . C18",
+   "sec": 60
+  },
+  {
+   "name": "critical-C19",
+   "cmd": "node tests/critical.test.mjs . C19",
+   "sec": 70
+  },
+  {
+   "name": "critical-C20",
+   "cmd": "node tests/critical.test.mjs . C20",
+   "sec": 50
+  },
+  {
+   "name": "critical-C21",
+   "cmd": "node tests/critical.test.mjs . C21",
+   "sec": 70
+  },
+  {
+   "name": "critical-C22",
+   "cmd": "node tests/critical.test.mjs . C22",
+   "sec": 80
+  },
+  {
+   "name": "critical-C23",
+   "cmd": "node tests/critical.test.mjs . C23",
+   "sec": 45
+  },
+  {
+   "name": "critical-C24",
+   "cmd": "node tests/critical.test.mjs . C24",
+   "sec": 110
+  },
+  {
+   "name": "critical-C25",
+   "cmd": "node tests/critical.test.mjs . C25",
+   "sec": 35
+  },
+  {
+   "name": "critical-C26",
+   "cmd": "node tests/critical.test.mjs . C26",
+   "sec": 45
+  },
+  {
+   "name": "critical-C27",
+   "cmd": "node tests/critical.test.mjs . C27",
+   "sec": 35
   }
  ]
 }

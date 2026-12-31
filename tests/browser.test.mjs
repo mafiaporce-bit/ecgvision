@@ -421,7 +421,7 @@ async function main() {
     await ctx.close();
   });
   await run("system check: expired key", async () => {
-    const st = { body: { v: "6.6", key: true, admin: true, models: { main: "claude-sonnet-5", first: "claude-sonnet-5", help: "claude-haiku-5-5" }, effort: { fast: "low", thorough: "medium" }, custom: {}, store: { ok: true, ms: 80 }, background: { ok: true, status: 202, ms: 150 }, pings: [{ ok: false, model: "claude-sonnet-5", http: 401, why: "authentication_error: invalid x-api-key", ms: 200 }, { ok: false, model: "claude-haiku-5-5", http: 401, why: "authentication_error: invalid x-api-key", ms: 200 }] } };
+    const st = { body: { v: "6.7", key: true, admin: true, models: { main: "claude-sonnet-5", first: "claude-sonnet-5", help: "claude-haiku-5-5" }, effort: { fast: "low", thorough: "medium" }, custom: {}, store: { ok: true, ms: 80 }, background: { ok: true, status: 202, ms: 150 }, pings: [{ ok: false, model: "claude-sonnet-5", http: 401, why: "authentication_error: invalid x-api-key", ms: 200 }, { ok: false, model: "claude-haiku-5-5", http: 401, why: "authentication_error: invalid x-api-key", ms: 200 }] } };
     const { page, ctx } = await open({ fast: report(), selftest: st });
     const rows = await sysRows(page);
     rows.forEach((x) => console.log("        " + x));

@@ -116,6 +116,9 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 - Never share the API key in chat, WhatsApp or email. It only goes in Netlify.
 
 ## Open items
+- **61 confirmed bugs from the independent ChatGPT check of v7.6 (31 Dec 2026), all repeated in the app: 27 Critical, 25 High,
+  8 Medium, 1 Low.** Part 1 = the 27 Critical (bind every answer to its own patient + photo), Part 2 = the rest. The red
+  TESTING ONLY notice (`.testonly`, v7.7) stays until both parts are fixed and re-checked.
 - HB run 31 Dec 2026 (`qa/atc/2026-12-31-1810/report.md`): 17 Medium and 26 Low left, and 5 owner decisions.
 - ECG page inside the ADCDA app has no analysis server (always errors there).
 - Pixel measure as the main instrument; validation page from the logged photo-vs-monitor numbers.

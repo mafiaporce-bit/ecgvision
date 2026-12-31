@@ -239,6 +239,7 @@ group("testing-notice", async () => {
   // 7.7: the red "testing only" notice must be visible until the known errors are fixed.
   const o = await h.open({ viewport: { width: 390, height: 844 }, fast: F({}) });
   check("the Analyze page shows 'TESTING ONLY' with the UMOC number", await o.page.evaluate(() => { const n = document.querySelector("#page-analyze > .testonly"); return !!n && n.getBoundingClientRect().height > 40 && /do not use/i.test(n.textContent) && /02 504 8555/.test(n.textContent); }));
+  check("nothing covers the notice text", await o.page.evaluate(() => { const n = document.querySelector("#page-analyze > .testonly"), a = n.querySelector("a").getBoundingClientRect(), e = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2), t = document.querySelector(".toprow").getBoundingClientRect(); return n.contains(e) && t.top >= n.getBoundingClientRect().bottom - 1; }));
   await h.analyze(o.page, "60", "Male"); await h.settle(o.page, 6000);
   check("every result starts with the notice", await o.page.evaluate(() => /TESTING ONLY/.test((document.querySelector("#report > .testonly") || {}).textContent || "")));
   check("the handover line says it is a testing version", /TESTING VERSION/.test(await o.page.evaluate(() => window.__handover())));

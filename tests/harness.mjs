@@ -41,6 +41,8 @@ export async function start(APP = ROOT, opt = {}) {
   // one page per case: fresh storage, scripted server
   async function open(sc = {}) {
     const ctx = await browser.newContext(Object.assign({ viewport: sc.viewport || opt.viewport || { width: 420, height: 900 }, serviceWorkers: "block", deviceScaleFactor: Number(process.env.DSF) || 1 }, sc.context || {}));
+    // Tests are offline by design: anything that is not this computer (Google Fonts) fails at once, the same on every machine.
+    if (!sc.allowInternet) await ctx.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (r) => r.abort());
     const page = await ctx.newPage();
     const log = { posts: [], errors: [] };
     page.on("pageerror", (e) => log.errors.push(String(e)));

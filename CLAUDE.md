@@ -129,8 +129,7 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 - Split big changes into Part 1 and Part 2, delivered one after the other.
 - Before each change, suggest model and effort (FH, OH, OM) and wait for his OK. Ask: preview first (SPF) or apply.
 - "SPF" = show preview first: screenshots, wait for OK. Answer first when he reports a problem.
-- Step-by-step short updates on jobs with several changes. Questions as clickable choices.
-- After each update write "✅ CPST passed" or say what failed.
+- Step-by-step short updates on jobs with several changes. Questions as clickable choices. After each update write "✅ CPST passed" or say what failed.
 - Plain, simple English. Client-facing text says "I", not "we".
 - Credit line in this app: `© 2026 JPS_dev. All rights reserved.`
 - Patient privacy: cover patient stickers before photographing; never put real ECG photos, names or IDs in the

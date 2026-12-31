@@ -2795,7 +2795,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // STEMI, the final answer is at least "consult UMOC"; NO only when both reads say NO.
   // 7.5: a decision that was set from OUTSIDE the criteria (two reads disagree) is pinned on the result, so that
   // re-running the criteria later (age or sex tapped again, app reopened) can never drop it back to a plain NO.
-  function pinDecision(st){if(st)st.forced={decision:st.decision,criterion:st.criterion,reasoning:st.reasoning,warn:(st.warnings||[])[0]||""};}
+  function pinDecision(st){if(st)st.unreadable=false;if(st)st.forced={decision:st.decision,criterion:st.criterion,reasoning:st.reasoning,warn:(st.warnings||[])[0]||""};}
   function keepForced(st,prev){const f=prev&&prev.forced;if(!st||!f)return;const rank={not_met:0,consult:1,met:2};
     if(rank[st.decision]<rank[f.decision]){st.decision=f.decision;st.criterion=f.criterion;st.reasoning=f.reasoning;if(f.warn)st.warnings=[f.warn].concat((st.warnings||[]).filter(x=>x!==f.warn));}
     st.forced=f;if(prev.safest)st.safest=prev.safest;}
@@ -2811,7 +2811,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const sig=sigLevel(d),q=d.quality||{},summ=S(q.summary),c=d.conduction||{},f=d.flags||{};
     const why=[];
     if(sig==="RE-ACQUIRE")why.push("the reader rated the tracing as not safely measurable"+(summ?" ("+summ+")":""));
-    else if(sig==="SUB-OPTIMAL")why.push("the tracing quality is sub-optimal"+(summ?" ("+summ+")":""));
+    else if(sig==="SUB-OPTIMAL")why.push((d._verifyFailed||d._changedYes)&&!Q_BAD.test(summ)?"this photo read could not be double-checked by a second read":"the tracing quality is sub-optimal"+(summ?" ("+summ+")":""));
     if(c.lvh)why.push("LVH voltage is present (tall R waves often carry a benign ST elevation)");if(f.early_repol)why.push("an early repolarisation pattern was also seen");if(f.pericarditis)why.push("a pericarditis pattern was also seen");
     if(f.brugada)why.push("a Brugada pattern was also seen (it lifts the ST in V1–V2 without an occlusion)");if(f.hyperk)why.push("hyperkalaemia signs were also seen (they can lift the ST without an occlusion)");
     const look=d._look&&d._look.done?d._look:null;
@@ -3132,6 +3132,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(lastReport.stemi.decision==="met"&&wasDec!=="met"&&yesFromPhoto(lastReport)&&!lastReport._confirmedYes){newYes=true;
       if(lastReport._mode==="fast"&&isNetlify&&files.length){lastReport._changedYes=false;bgThorough(lastReport);}else lastReport._changedYes=true;}
     else if(lastReport.stemi.decision!=="met")lastReport._changedYes=false;
+    if(lastReport._changedYes&&applyCutoffRule(lastReport))lastReport._conf=computeConfidence(lastReport);
+    // 7.6: save the updated result for "app reopened" (NOT into the same-photo cache: its key belongs to the old age / sex).
+    try{const o=sessGet();if(o.report){o.report={data:JSON.parse(JSON.stringify(lastReport)),at:o.report.at||Date.now()};sessPut(o);}}catch(e){}
     const y=window.scrollY;render(lastReport);window.scrollTo({top:y});
     setStatus(newYes?(lastReport._changedYes?"Decision updated with the new patient details: now a YES that is NOT double-checked. Tap Analyze ECG to read it again.":"Decision updated with the new patient details. A second read is checking the possible STEMI…"):"Decision updated using the same measurements. No new read needed.");};
   try{$("dblChk").checked=store.get("eqg-dbl")==="1";}catch(e){}
@@ -3417,6 +3420,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       else if(lk&&lk.failed){sc-=5;why.push("Second look at "+(lk.names||[]).join(", ")+" didn't finish");}
       else if(lk&&lk.pending)why.push("Second look at "+(lk.names||[]).join(", ")+" in progress");
       sc=Math.max(5,sc);}
+    if(st.unreadable){sc=Math.min(sc,20);why.unshift("The leads could not be read from this photo");} // 7.6
     return {score:sc,level:sc>=80?"High":sc>=55?"Moderate":"Low",why};
   }
   function applyMonitorAxis(d){
@@ -3645,7 +3649,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const c=d.conduction||{};const bbb=String(c.bbb||"none");
     // 7.5: a ventricular paced rhythm is treated like LBBB even when the "bbb" field does not say so
     // (rhythm read as paced, or pacing spikes with a wide QRS): the standard mm thresholds do not apply.
-    const pacedV=S(d.rhythm_class).toLowerCase()==="paced"||(!!(d.flags&&d.flags.pacer_spikes)&&Number(c.qrs_ms)>=120);
+    const qw=Number(c.qrs_ms)||0,pacedV=(S(d.rhythm_class).toLowerCase()==="paced"&&!(qw>0&&qw<120))||(!!(d.flags&&d.flags.pacer_spikes)&&qw>=120&&!/RBBB/i.test(bbb));
     const lbbb=/LBBB|paced/i.test(bbb)||pacedV;const rbbb=/RBBB|bifascicular/i.test(bbb);const lvh=c.lvh===true;r.wide=lbbb;r.lvh=lvh;
     const fmt=k=>k+" "+(J(k)>0?"+":"")+J(k)+" mm (needs ≥"+thr(k)+")";
     const up=(dec,crit,why)=>{const rank={not_met:0,consult:1,met:2};if(rank[dec]>rank[r.decision]){r.decision=dec;r.criterion=crit;r.reasoning=why;}else if(rank[dec]===rank[r.decision]&&!r.criterion){r.criterion=crit;r.reasoning=why;}};
@@ -3811,8 +3815,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(d._viaStj&&d._viaStj.length)r.warnings.push("The lead check couldn't find "+d._viaStj.join(", ")+" in the photo. Their values are the monitor's printed STJ numbers: check these leads on the paper.");
     r.incomplete=miss.length>=3;
     // 7.5: when not one lead could be read there is nothing to decide on. That is "no reading", never a NO.
-    if(r.missing.length>=LEADS.length){r.unreadable=true;r.decision="consult";r.criterion="No lead could be read from this photo";
-      r.reasoning="The reader did not return a usable measurement for any lead, so the criteria could not be checked. This is NOT a NO. Retake the photo (whole printout, flat, good light, no glare) and analyze again. If the paper itself shows ST elevation, call UMOC now.";}
+    const nRead=LEADS.filter(k=>k!=="aVR"&&J(k)!==null).length;
+    if(nRead<3&&r.decision==="not_met"){r.unreadable=true;r.decision="consult";r.criterion=nRead?"Too few leads could be read from this photo":"No lead could be read from this photo";
+      r.checks=[{ok:null,t:(nRead?"Only "+nRead+" lead"+(nRead===1?"":"s")+" could be read":"No lead could be read")+", so the criteria could not be checked. Retake the photo."}];
+      r.warnings=r.warnings.filter(x=>!/NOT in this photo|Leads not in this photo/.test(x));r.warnings.unshift((nRead?"Only "+nRead+" of 12 leads":"None of the 12 leads")+" could be read from this photo. Retake it: whole printout, flat, good light, no glare.");
+      r.reasoning="The reader did not return a usable measurement for "+(nRead?"enough leads":"any lead")+", so the criteria could not be checked. This is NOT a NO. Retake the photo (whole printout, flat, good light, no glare) and analyze again. If the paper itself shows ST elevation, call UMOC now.";}
     else if(wild.length&&r.decision==="not_met"){r.decision="consult";r.criterion="A value from the reader is not believable";
       r.reasoning="The reader gave a value of more than 20 mm for "+wild.join(", ")+", which no ECG shows. "+(wild.length===1?"That lead was":"Those leads were")+" left out, so this is not a safe NO. Check "+(wild.length===1?"it":"them")+" on the paper, analyze again, and call UMOC if the paper shows ST elevation.";}
     if(r.decision==="not_met"){r.criterion="No activation criterion met";r.reasoning="Measured J-points are below this patient's thresholds and no enhanced criterion applies."+(miss.length?" Limited to the leads visible in the photo.":"");}
@@ -4046,8 +4053,9 @@ ${dyn}`;}
     }catch(e){
       if(bg!==me)return;clearInterval(me.timer);bg=null;
       if(e&&e.code==="cancelled")return;
-      if(lastReport===fast&&yesFromPhoto(fast)){fast._verifyFailed=true;const y=window.scrollY;render(fast);window.scrollTo({top:y});
-        setStatus("The second read did not finish, so the YES above is not double-checked. Check the leads on the paper.",{err:true});}
+      if(lastReport===fast&&yesFromPhoto(fast)){fast._verifyFailed=true;try{if(applyCutoffRule(fast))fast._conf=computeConfidence(fast);sessReport(fast);}catch(e2){}
+        const y=window.scrollY;render(fast);window.scrollTo({top:y});
+        setStatus(fast.stemi.decision==="met"?"The second read did not finish, so the YES above is not double-checked. Check the leads on the paper.":"The second read did not finish, so the possible STEMI could not be double-checked: see the result above.",{err:true});}
       const c=document.getElementById("bgCard");if(c){c.textContent="";c.appendChild(el("h3",null,"Thorough read didn't finish"));c.appendChild(el("p","lbl","The fast result above stands. You can try again."));const b=el("button","btn","Run thorough read");b.type="button";b.onclick=()=>runRead("thorough");c.appendChild(b);}
     }
   }
@@ -4452,7 +4460,7 @@ ${dyn}`;}
     });
     // 7.3: the count first, so the grid can be read at a glance.
     {const sum=el("div","lsum"),n=(x,one,many)=>x+" "+(x===1?one:many);
-      if(!lb){if(cnt.ste)sum.appendChild(el("span","c-ste",n(cnt.ste,"lead meets threshold","leads meet threshold")));else sum.appendChild(el("span",null,lvhNA?"LVH: standard thresholds not valid":"No lead meets threshold"));
+      if(!lb){if(cnt.ste)sum.appendChild(el("span","c-ste",n(cnt.ste,"lead meets threshold","leads meet threshold")));else sum.appendChild(el("span",null,r.unreadable?"Leads could not be read":lvhNA?"LVH: standard thresholds not valid":"No lead meets threshold"));
         if(cnt.sub)sum.appendChild(el("span","c-sub",cnt.sub+" elevated, below threshold"));if(cnt.std)sum.appendChild(el("span","c-std",cnt.std+" ST depression"));}
       else if(cnt.ste)sum.appendChild(el("span","c-ste",n(cnt.ste,"lead Sgarbossa-positive","leads Sgarbossa-positive")));
       if(cnt.chk)sum.appendChild(el("span","c-chk",cnt.chk+" to check on the paper"));
@@ -4543,6 +4551,7 @@ ${dyn}`;}
       "Calculators: the HEART 'ECG' points follow the score's own definition: LBBB, pacing and LVH give 1 point; a normal ECG gives 0; aVR and small elevation below the cut-off are not counted.",
       "While a possible STEMI is still being confirmed by the second read, the call button, the Field actions and the copied handover line no longer already say YES.",
       "The handover line of an incomplete reading now says it is incomplete and names the missing leads. With LVH the lead boxes are amber 'LVH: not valid' instead of red 'meets threshold'.",
+      "Found by the re-check: after the age or sex is corrected, the updated answer is what comes back when the app is reopened (before, the old answer could come back). With fewer than 3 readable leads the screen says 'No reading' instead of NO. A paced rhythm with a narrow QRS keeps the standard rule. A YES whose second read failed is judged by the cut-off rule at once.",
       "Small things: QTc and shock index refuse numbers no patient can have; pop-ups fit a phone held sideways; the 'maximum 5 photos' message stays on screen; the status line resets when the last photo is removed."]},
     {v:"7.5",d:"31 Dec 2026",t:"Safer YES and NO: fixes from a full check by a team of test helpers",i:[
       "A photo measurement is never rounded UP to a cut-off any more. Before, 0.75 mm was shown as 1 mm and could give a YES (for example at gain 20 mm/mV). Values are now cut down to the half millimetre below.",
@@ -4915,6 +4924,7 @@ ${dyn}`;}
     if(st.reasoning)box.appendChild(el("p","dz-why",S(st.reasoning)));
     if(dec!=="not_met"){const a=el("a","call"),sp=el("span");a.href="tel:+97125048555";sp.innerHTML=PHONE;sp.appendChild(document.createTextNode("Call UMOC 02 504 8555"));a.appendChild(sp);
       a.appendChild(el("small",null,pending?"Say: possible STEMI, the app is still confirming":dec==="met"?"Say: “STEMI Pathway Activation”":"For a conference call with the receiving facility"));box.appendChild(a);}
+    else if(st.incomplete){} // 7.6: an incomplete reading is told to add the missing page (above), not to transport as a NO
     else if((st.omi||[]).length)box.appendChild(el("p","pend","A possible OMI pattern was seen (not confirmed): "+st.omi.map(x=>x.n).join(", ")+". Standard criteria are not met, but call UMOC to discuss. See the yellow box below."));
     else box.appendChild(el("p","dz-why","Manage per working diagnosis. Transport to the nearest appropriate facility."));
     if(rhCard&&rhCrit)report.appendChild(rhCard);

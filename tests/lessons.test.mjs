@@ -33,6 +33,9 @@ r = await call("DELETE", null, { query: "?id=" + id1 }); check("with no ADMIN_CO
 r = await call("POST", lesson("MARKER-NOADMIN lesson"), { admin: "" }); check("with no ADMIN_CODE set, a new lesson stays pending", r.j.pending === true && !promptLessons().join("|").includes("NOADMIN"));
 process.env.ADMIN_CODE = "adm";
 r = await call("DELETE", null, { query: "?id=" + id1, admin: "adm" }); check("removing with the admin code works", r.status === 200 && promptLessons().length === 1, promptLessons().join("|"));
+for (let i = 0; i < 70; i++) await call("POST", lesson("FLOOD lesson number " + i));
+check("70 more lessons sent with the team code cannot push the approved lesson out", promptLessons().join("|").includes("MARKER-ADMIN"), promptLessons().join("|"));
+g = await call("GET"); check("  and at most 20 lessons wait for approval", g.j.lessons.filter((l) => l.pending).length === 20, g.j.lessons.filter((l) => l.pending).length);
 // read.js: the block added to the AI prompt uses approved lessons only
 const src = fs.readFileSync(path.join(tmp, "read.mjs"), "utf8");
 check("read.js filters out pending lessons before building the AI prompt", /\.filter\(\(l\) => l && !l\.pending\)/.test(src));

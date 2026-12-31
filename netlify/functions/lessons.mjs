@@ -6,7 +6,7 @@ import { getStore } from "@netlify/blobs";
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const clip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
 const LEADS = new Set(["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]);
-const MAX_LESSONS = 60, MAX_LOG = 2000;
+const MAX_LESSONS = 60, MAX_PENDING = 20, MAX_LOG = 2000;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 // 7.5: a lesson is sent to the AI with every later reading on every phone, so adding one is an admin job.
@@ -91,7 +91,9 @@ export default async (req) => {
         app_reading: clip(b.reading, 240),
         ...(isAdmin(req) ? {} : { pending: true }),
       });
-      if (doc.lessons.length > MAX_LESSONS) doc.lessons = doc.lessons.slice(-MAX_LESSONS);
+      // 7.6: waiting lessons have their own small limit, so a flood of them can never push an approved lesson out.
+      const approved = doc.lessons.filter((x) => !x.pending).slice(-MAX_LESSONS), waiting = doc.lessons.filter((x) => x.pending).slice(-MAX_PENDING);
+      doc.lessons = approved.concat(waiting).sort((x, y) => String(x.date).localeCompare(String(y.date)));
       doc.stats.corrected = (doc.stats.corrected || 0) + 1;
     } else return json({ error: "bad_request" }, 400);
 

@@ -210,7 +210,7 @@
   {
    "name": "safety-missing-and-extra-leads",
    "cmd": "node tests/safety.test.mjs . \"=missing-and-extra-leads\"",
-   "sec": 55
+   "sec": 75
   },
   {
    "name": "safety-omi-pattern",
@@ -220,7 +220,7 @@
   {
    "name": "safety-recheck-and-pending",
    "cmd": "node tests/safety.test.mjs . \"=recheck-and-pending\"",
-   "sec": 70
+   "sec": 110
   },
   {
    "name": "safety-popups",
@@ -230,7 +230,7 @@
   {
    "name": "safety-calculators",
    "cmd": "node tests/safety.test.mjs . \"=calculators\"",
-   "sec": 60
+   "sec": 80
   },
   {
    "name": "safety-upload-and-fonts",

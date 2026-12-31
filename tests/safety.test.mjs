@@ -62,6 +62,10 @@ group("wide-qrs-and-lvh", async () => {
   check("pacing spikes with a wide QRS (IVCD) are treated as paced: NOT a YES", r.decision === "consult", r.decision + " " + r.criterion);
   r = await read({ fast: F({ rc: "sinus", bbb: "none", qrs_ms: 90, fl: [null, 0, 0, 0, 0, 0, 1, 0, 0], L: { II: 2, III: 2, aVF: 2 } }) });
   check("pacing spikes with a NARROW QRS (atrial pacing) keep the standard rule: still met", r.decision === "met", r.decision + " " + r.criterion);
+  r = await read({ fast: F({ rc: "paced", bbb: "none", qrs_ms: 90, fl: [null, 0, 0, 0, 0, 0, 1, 0, 0], L: { II: 2, III: 3, aVF: 2.5 } }) });
+  check("rhythm 'paced' with a NARROW QRS (90 ms, atrial pacing) keeps the standard rule: clear inferior STEMI is still YES", r.decision === "met", r.decision + " " + r.criterion);
+  r = await read({ fast: F({ rc: "sinus", bbb: "RBBB", qrs_ms: 130, fl: [null, 0, 0, 0, 0, 0, 1, 0, 0], L: { II: 2, III: 3, aVF: 2.5 } }) });
+  check("RBBB with a pacing-spike flag is not turned into 'paced': clear inferior STEMI is still YES", r.decision === "met", r.decision + " " + r.criterion);
   // A5: with LVH the lead boxes must not say "meets threshold" in red while the decision says the thresholds are not valid.
   r = await read({ fast: F({ lvh: 1, L: { V5: 2, V6: 2 } }) });
   check("LVH: decision is consult", r.decision === "consult", r.decision);
@@ -99,6 +103,13 @@ group("missing-and-extra-leads", async () => {
   r = await read({ fast: F({ dx: "acute inferior STEMI", L: Object.fromEntries(LEADS.map((k) => [k, null])) }) });
   check("an answer with no readable lead shows 'No reading', never NO", r.big === "No reading" && r.decision === "consult" && !/Transport to the nearest appropriate facility/.test(r.box), r.big + " | " + r.sub);
   check("  the triage line says the tracing is not good enough to rule out", /not good enough to rule out/.test(r.omni), r.omni);
+  check("  the 'No reading' screen has no 'meets threshold' line, no all-crosses Protocol check and low confidence", /could not be read/.test(r.chips) && !r.checks.some((c) => /^\[N\]/.test(c)), r.chips + " | " + r.checks.join(" / ").slice(0, 200));
+  r = await read({ fast: F({ L: Object.fromEntries(LEADS.map((k) => [k, k === "I" || k === "II" ? 0 : null])) }) });
+  check("only 2 leads readable is also 'No reading', not NO", r.big === "No reading" && !/Transport to the nearest appropriate facility/.test(r.box), r.big + " | " + r.sub);
+  r = await read({ fast: F({ L: Object.fromEntries(LEADS.map((k) => [k, null])) }, { xl: { V7: [1, "u"], V8: [1, "u"], V9: [1, "u"] } }) });
+  check("a photo of only V7-V9 with ST elevation still shows the met criterion (iii), not 'No reading'", r.decision === "met" && r.big === "YES" && /LCx/.test(r.criterion), r.big + " | " + r.criterion);
+  r = await read({ fast: F({ L: { V4: null, V5: null, V6: null } }) });
+  check("an incomplete NO (3 leads missing) asks for the missing page and does not say 'Transport to the nearest facility'", r.big === "NO" && /incomplete/.test(r.sub) && !/Transport to the nearest appropriate facility/.test(r.box), r.sub + " | " + r.box.slice(0, 200));
 });
 
 group("omi-pattern", async () => {
@@ -145,6 +156,30 @@ group("recheck-and-pending", async () => {
   await h.settle(o.page, 12000); r = await see(o.page);
   check("  a second read was started for the new YES", o.log.posts.filter((p) => p.kind === "thorough").length > before, o.log.posts.map((p) => p.kind || "").join(","));
   check("  the second read did not see it, so the final answer is consult, not YES", r.decision === "consult" && r.big !== "YES", r.big + " | " + r.criterion);
+  await o.ctx.close();
+
+  // N1: the decision after an age change is what comes back when the app is reopened.
+  o = await h.open({ viewport: { width: 390, height: 844 }, fast: F({ L: { V2: 2, V3: 2 } }), thorough: F({ L: { V2: 2, V3: 2 } }) });
+  await h.analyze(o.page, "40", "Male"); await h.settle(o.page, 12000); r = await see(o.page);
+  check("man of 40 with V2/V3 2 mm: YES confirmed by 2 reads", r.big === "YES", r.big + " | " + r.sub);
+  await setAge(o.page, "39"); await o.page.waitForTimeout(600); r = await see(o.page);
+  check("  age corrected to 39 (needs 2.5): consult", r.decision === "consult" && r.big !== "YES", r.big + " | " + r.criterion);
+  await o.page.reload({ waitUntil: "load" }); await o.page.waitForFunction(() => typeof window.__last === "function" && window.__last() && window.__last().stemi, null, { timeout: 20000 }).catch(() => {});
+  await o.page.waitForTimeout(1500); r = await see(o.page);
+  const ageNow = await o.page.evaluate(() => document.getElementById("age").value);
+  check("  app reopened: it is still consult for age 39 (the old YES does not come back)", ageNow === "39" && r.decision === "consult" && r.big !== "YES", ageNow + " | " + r.big + " | " + r.criterion);
+  await o.ctx.close();
+
+  // N5: a YES whose second read failed is judged once, at once: same answer before and after tapping Sex.
+  o = await h.open({ viewport: { width: 390, height: 844 }, fast: F({ L: { II: 1, III: 1, aVF: 1 } }), jobError: { kind: "thorough", body: { error: "upstream", http: 429 } } });
+  await h.analyze(o.page, "60", "Male"); await h.settle(o.page, 12000); r = await see(o.page);
+  const first = r.decision + " | " + r.big;
+  await o.page.click("#sexBtn"); await o.page.waitForTimeout(250); await o.page.keyboard.press("Escape"); await o.page.waitForTimeout(500); const r2 = await see(o.page);
+  check("YES exactly at the cut-off whose second read failed: the answer is the same before and after tapping Sex", first === r2.decision + " | " + r2.big && r.decision === "consult", first + "  ->  " + r2.decision + " | " + r2.big);
+  await o.ctx.close();
+  o = await h.open({ viewport: { width: 390, height: 844 }, fast: STEMI(), jobError: { kind: "thorough", body: { error: "upstream", http: 429 } } });
+  await h.analyze(o.page, "60", "Male"); await h.settle(o.page, 12000); r = await see(o.page);
+  check("clear STEMI whose second read failed stays YES, marked as not double-checked, and the status line says so", r.big === "YES" && /not double-checked/.test(r.box) && /did not finish/.test(r.status), r.big + " | " + r.status);
   await o.ctx.close();
 
   // A3: while a photo YES is still being confirmed, nothing on the page may already say YES.

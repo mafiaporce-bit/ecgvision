@@ -103,12 +103,14 @@ async function main() {
     check("decision is NO", r.decision === "not_met", r.decision + " / " + r.criterion);
     check("II corrected by the arithmetic: 0.84 -> 0.04", Math.abs(r.J.II - 0.04) <= 0.011, "II=" + r.J.II + " fixed=" + r.mathFixed.join("; "));
     check("aVF corrected by the arithmetic: -0.18 -> about -0.10", Math.abs(r.J.aVF + 0.10) <= 0.011, "aVF=" + r.J.aVF);
-    check("limb leads count as confirmed, chest leads do not", ["I", "II", "III", "aVR", "aVL", "aVF"].every((k) => r.verified.includes(k)) && ["V1", "V2", "V3", "V4", "V5", "V6"].every((k) => r.unverified.includes(k)), "confirmed " + r.verified.join(",") + " | not " + r.unverified.join(","));
+    // 7.10 (rule change): the arithmetic still corrects a row that breaks the sums, but a table copied by ONE reader is never
+    // "confirmed" (before: the six limb leads counted as confirmed). Confirmed = two readers, or worked out from two confirmed limb leads.
+    check("with the close-up check down no number counts as confirmed: limb and chest leads are all 'not confirmed'", r.verified.length === 0 && ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"].every((k) => r.unverified.includes(k)), "confirmed " + r.verified.join(",") + " | not " + r.unverified.join(","));
     check("V1 misread (0.86) is NOT used as the monitor's number: the trace value stays and the lead is flagged", r.J.V1 === 0 && r.check.some((x) => x.startsWith("V1")), "V1=" + r.J.V1 + " check=" + r.check.join("; "));
     check("the report says the lead check did not run, and why", /lead.*did not run.*API key was rejected/i.test(r.warnings.join(" ")), r.invFail);
     check("the report says the STJ close-up could not run", /could NOT be confirmed|not confirmed/i.test(r.text), (r.warnings.find((w) => /STJ/.test(w)) || "").slice(0, 160));
     check("confidence is not 'High' when half the table is unconfirmed and a check did not run", r.conf.score <= 75, r.conf.score + "% " + r.conf.level);
-    check("unconfirmed numbers are marked in the Monitor printout card", /V1 0\.86 \?/.test(r.text) && /6 NOT confirmed/.test(r.text), (r.text.match(/Printed STJ level[^\n]*/) || [""])[0]);
+    check("unconfirmed numbers are marked in the Monitor printout card", /V1 0\.86 \?/.test(r.text) && /as copied by the AI, NOT confirmed/.test(r.text) /* 7.10: none of the 12 is confirmed by one reader (before: "6 NOT confirmed") */, (r.text.match(/Printed STJ level[^\n]*/) || [""])[0]);
     await page.screenshot({ path: OUT + "/shot_misread_checks_down.png", fullPage: true });
     check("no script errors", log.errors.length === 0, log.errors.join(" | "));
     await ctx.close();
@@ -314,7 +316,8 @@ async function main() {
     const { page, ctx, log } = await open(sc);
     await analyze(page, "20", "Female");
     const r = await settle(page);
-    check("signs and values are kept (III -0.25, aVR -0.17, aVL +0.27, aVF -0.1) and the limb numbers add up", r.J.III === -0.25 && r.J.aVR === -0.17 && r.J.aVL === 0.27 && r.J.aVF === -0.1 && r.J.II === 0.04 && r.math === "ok", JSON.stringify(r.J) + " math=" + r.math);
+    // 7.10: the numbers add up, but they were copied by ONE reader only (the close-up found no table), so they are not "confirmed"
+    check("signs and values are kept (III -0.25, aVR -0.17, aVL +0.27, aVF -0.1); the limb numbers add up, but one reader's copy is not counted as confirmed", r.J.III === -0.25 && r.J.aVR === -0.17 && r.J.aVL === 0.27 && r.J.aVF === -0.1 && r.J.II === 0.04 && r.math === "adds_up" && r.verified.length === 0, JSON.stringify(r.J) + " math=" + r.math + " confirmed=" + r.verified.join(","));
     check("result is NO with no script errors", r.decision === "not_met" && log.errors.length === 0, r.decision + " " + log.errors.join(" | "));
     await ctx.close();
     // a reader that returns nothing usable in the table must not break the read

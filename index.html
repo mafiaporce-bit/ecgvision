@@ -3400,7 +3400,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // consistent table must not get an immediate YES.
     const lockK=Object.keys(EIN).filter(k=>src[k]==="verified"),anchored=lockK.length>=2;
     const E=einthoven(table,lockK);const mathFixed=[];d._stjMath=E.ok?(anchored?"ok":"adds_up"):E.why;
-    if(E.ok&&!anchored){/* nothing is promoted or corrected */}
+    if(E.ok&&!anchored){ // one reader's copy that adds up: a row that breaks the sums is still corrected, but NOTHING becomes "confirmed"
+      E.out.forEach(k=>{mathFixed.push(k+" "+table[k]+" → "+E.fit[k]);table[k]=E.fit[k];src[k]="ai";});}
     else if(E.ok){E.inl.forEach(k=>{if(src[k]==="ai")src[k]="math";});
       E.out.forEach(k=>{mathFixed.push(k+" "+table[k]+" → "+E.fit[k]);table[k]=E.fit[k];src[k]="math";});
       E.miss.forEach(k=>{table[k]=E.fit[k];src[k]="math";});unclear=unclear.filter(k=>!(k in EIN));}

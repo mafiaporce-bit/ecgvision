@@ -57,7 +57,8 @@ nameSheet, codeSheet (access code), cxSheet. Camera guide: `cam*` functions near
 - Never a plain NO for: a confirmed OMI pattern (→ consult, UMOC decides), a lead over its cut-off beside a lead that
   is not in the photo, ST depression ≥1 mm in V1–V3, no lead readable ("No reading"), two reads that disagree.
 - Extra leads need two neighbours: V3R+V4R, V7+V8 or V8+V9. LBBB / paced / LVH never activate through (iv).
-- Paced = block field says so, OR rhythm read "paced", OR pacing spikes with QRS ≥120 ms (`st.wide`).
+- Paced = block field says so, OR rhythm read "paced" (unless the QRS is under 120 ms), OR pacing spikes with
+  QRS ≥120 ms and no RBBB (`st.wide`). Fewer than 3 readable leads and nothing met → "No reading", never NO.
 - A YES read from the photo always goes through the second read, also when it appears after an age / sex change.
 
 ## Server and settings (Netlify environment variables — values are secret, never in code or chat)
@@ -83,8 +84,8 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 ## Tests (made-up data only: scripted AI answers, synthetic picture, no key, no internet)
 - `node tests/server.test.mjs` — server files against a stand-in AI service (37 checks).
 - `node tests/browser.test.mjs [.] [name filter]` — the real page in Chromium (161+ checks). `PREVIEW=1` saves pictures.
-- `node tests/safety.test.mjs [.] [group]` — one check per bug fixed in the HB run of 31 Dec 2026 (71 checks, 9 groups).
-- `node tests/lessons.test.mjs` (lesson approval, 16) · `node tests/sw.test.mjs` (offline worker, 13).
+- `node tests/safety.test.mjs [.] [group]` — one check per bug fixed in the HB run of 31 Dec 2026 (87 checks, 9 groups).
+- `node tests/lessons.test.mjs` (lesson approval, 18) · `node tests/sw.test.mjs` (offline worker, 13).
 - `tests/harness.mjs` — `start()` → `open(scenario)`, `analyze(page, age, sex)`, `settle(page)`; `report({...})` builds
   a scripted AI answer. Use it for new tests and for helper agents.
 - Needs `playwright` (`cd tests && npm i`, or `NODE_PATH` to a global install). Output goes to `tests/out/` (ignored).
@@ -115,6 +116,7 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 - Never share the API key in chat, WhatsApp or email. It only goes in Netlify.
 
 ## Open items
+- HB run 31 Dec 2026 (`qa/atc/2026-12-31-1810/report.md`): 17 Medium and 26 Low left, and 5 owner decisions.
 - ECG page inside the ADCDA app has no analysis server (always errors there).
 - Pixel measure as the main instrument; validation page from the logged photo-vs-monitor numbers.
 - Reading from the ePCR / digital ECG instead of a photo (needs the service's IT).

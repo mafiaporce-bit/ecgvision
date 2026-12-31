@@ -1,0 +1,24 @@
+[
+ {
+  "date": "2026-12-31",
+  "run": "2026-12-31-1810",
+  "version": "7.4 -> 7.6",
+  "mode": "HB",
+  "depth": "Full",
+  "before": 0,
+  "after": 6,
+  "critical": 3,
+  "high": 16,
+  "medium": 37,
+  "low": 32,
+  "fixed": 45,
+  "left": 43,
+  "left_critical": 0,
+  "left_high": 0,
+  "left_medium": 17,
+  "left_low": 26,
+  "minutes": 135,
+  "cpst": "passed, 48 of 48 tests on GitHub (16 computers), run 52996378424",
+  "commit": "57ac039"
+ }
+]

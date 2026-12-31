@@ -12,7 +12,10 @@
 <meta name="color-scheme" content="light only">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@500;600;700;800&display=swap" rel="stylesheet">
+<!-- 7.6: the font list must never hold up the page. It loads as a "print" sheet (does not block drawing) and is
+     switched on when it arrives; until then, and with no signal, the phone's own font is used. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Inter+Tight:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
 <style>
 :root{
   --h1:#18222D; --h2:#4A6178;
@@ -1668,7 +1671,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 (function(){
   // ===== Protocol version stamp: edit these three lines when the protocol is reviewed =====
   const PROTOCOL={name:"STEMI PPCI Pathway V1.0 – 03/2025 (UMOC & ADCDA) · ESC 2023 activation criteria",reviewedBy:"Not yet signed off",reviewDate:""};
-  const APP_VERSION="7.4";
+  const APP_VERSION="7.6";
   const $=id=>document.getElementById(id);
   let refreshHook=null,reEvalHook=null;const lastReportRef=()=>{try{return lastReport;}catch(e){return null;}};
   const root=document.documentElement;
@@ -1687,9 +1690,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   }
   function updThr(){const t=threshold(),el=$("thr");el.textContent="";if(!t){el.textContent="Enter age and sex to see the V2–V3 STE threshold.";return;}
     const b=document.createElement("b");b.textContent=t;const b2=document.createElement("b");b2.textContent="≥1 mm";el.append("V2–V3: ",b," · other leads: ",b2);}
-  const scrim=$("scrim");let openSheet=null;
-  function sheetOpen(id){openSheet=$(id);scrim.hidden=false;openSheet.hidden=false;const f=openSheet.querySelector("button");f&&f.focus();}
-  function sheetClose(){if(!openSheet)return;openSheet.hidden=true;scrim.hidden=true;openSheet=null;}
+  const scrim=$("scrim");let openSheet=null,sheetOnClose=null;
+  // 7.6: only one pop-up at a time (a second one closes the first), and a pop-up that something is waiting for
+  // (the access code) tells the waiter when it is closed by a tap outside or by Escape, so the app never hangs.
+  function sheetOpen(id){if(openSheet&&openSheet!==$(id))sheetClose();openSheet=$(id);scrim.hidden=false;openSheet.hidden=false;const f=openSheet.querySelector("button");f&&f.focus();}
+  function sheetClose(){if(!openSheet)return;openSheet.hidden=true;scrim.hidden=true;openSheet=null;const cb=sheetOnClose;sheetOnClose=null;if(cb){try{cb();}catch(e){}}}
   scrim.onclick=sheetClose;document.querySelectorAll("[data-close]").forEach(b=>b.onclick=sheetClose);
   document.addEventListener("keydown",e=>{if(e.key==="Escape")sheetClose();});
   const MALE=document.querySelector('[data-sex="Male"] .sx').innerHTML,FEMALE=document.querySelector('[data-sex="Female"] .sx').innerHTML;
@@ -1878,7 +1883,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function askCode(btn){
     return new Promise(res=>{
       const sh=$("codeSheet"),inp=$("codeInput");inp.value="";$("codeSave").textContent=btn||"Save and analyze";sheetOpen("codeSheet");setTimeout(()=>inp.focus(),50);
-      const done=v=>{$("codeSave").onclick=null;sh.querySelector("[data-close]").onclick=sheetClose;sheetClose();res(v);};
+      let fin=false;const done=v=>{if(fin)return;fin=true;sheetOnClose=null;$("codeSave").onclick=null;sh.querySelector("[data-close]").onclick=sheetClose;sheetClose();res(v);};
+      sheetOnClose=()=>done(null); // tap outside or Escape = Cancel
       $("codeSave").onclick=()=>{const v=inp.value.trim();if(v){store.set("eqg-code",v);done(v);}};
       inp.onkeydown=e=>{if(e.key==="Enter")$("codeSave").click();};
       sh.querySelector("[data-close]").onclick=()=>done(null);
@@ -1962,17 +1968,21 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const c={imgs,code,done:false,pct:0,key:null};upCache=c;
     c.p=new Promise((res,rej)=>{
       const x=new XMLHttpRequest();c.xhr=x;
-      const fail=e=>{c.done=true;const mine=upCache===c;if(mine)upCache=null;rej(e);if(mine&&e&&e.code!=="cancelled"){upErr=e.code||"error";upUI();}};
+      // 7.6: a photo is about 2 MB. On a weak signal that can take longer than the old fixed 2 minutes, and the
+      // upload was cut off while it was still moving. Now it is stopped only when NOTHING has moved for UP_IDLE_MS
+      // (or after UP_MAX_MS in all), so a slow but working upload finishes.
+      const UP_IDLE_MS=45000,UP_MAX_MS=480000;let idle=null,stalled=false;
+      const stall=()=>{stalled=true;try{x.abort();}catch(e){}};const arm=()=>{clearTimeout(idle);idle=setTimeout(stall,UP_IDLE_MS);};const cap=setTimeout(stall,UP_MAX_MS);
+      const fail=e=>{clearTimeout(idle);clearTimeout(cap);c.done=true;const mine=upCache===c;if(mine)upCache=null;rej(e);if(mine&&e&&e.code!=="cancelled"){upErr=e.code||"error";upUI();}};
       x.open("POST","/api/read");x.setRequestHeader("content-type","application/json");x.setRequestHeader("x-access-code",code);
-      x.timeout=120000;x.ontimeout=()=>fail({code:"network"});
-      x.upload.onprogress=e=>{if(e.lengthComputable){c.pct=Math.min(99,Math.round(e.loaded/e.total*100));if(upCache===c)upUI();}};
-      x.onload=()=>{let j={};try{j=JSON.parse(x.responseText);}catch(e){}
+      x.upload.onprogress=e=>{arm();if(e.lengthComputable){c.pct=Math.min(99,Math.round(e.loaded/e.total*100));if(upCache===c)upUI();}};
+      x.onload=()=>{clearTimeout(idle);clearTimeout(cap);let j=null;try{j=JSON.parse(x.responseText);}catch(e){}if(!j||typeof j!=="object")j={};
         if(x.status===200&&j.img){c.done=true;c.pct=100;c.key=j.img;upErr="";res(j.img);if(upCache===c)upUI();return;}
         if(x.status===401){store.set("eqg-code","");fail({code:"bad_code"});return;}
         if(x.status===400||x.status===404&&!j.error)fail({code:"legacy"}); // older server without photo upload
         else fail({code:"server",message:"Photo upload failed (server "+x.status+"). Try again."});};
-      x.onerror=()=>fail({code:"network"});x.onabort=()=>fail({code:"cancelled"});
-      x.send(JSON.stringify({upload:true,images:imgs}));
+      x.onerror=()=>fail({code:"network"});x.onabort=()=>fail(stalled?{code:"network"}:{code:"cancelled"});
+      arm();x.send(JSON.stringify({upload:true,images:imgs}));
     });
     c.p.catch(()=>{});return c.p;
   }
@@ -2065,7 +2075,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     let code=store.get("eqg-code");if(!code){code=await askCode();if(!code)throw new Error("cancelled");}
     const h={"content-type":"application/json","x-access-code":code};if(admin)h["x-admin-code"]=admin;
     const r=await fetch("/api/lessons"+(query||""),{method,headers:h,body:body?JSON.stringify(body):undefined});
-    if(r.status===403&&!admin&&method==="DELETE"){const a=prompt("Admin code required to remove lessons:");if(!a)throw new Error("Not removed.");return api(method,body,query,a);}
+    if(r.status===403&&!admin&&(method==="DELETE"||(body&&body.verdict==="approve"))){const a=prompt(method==="DELETE"?"Admin code required to remove lessons:":"Admin code required to approve lessons:");if(!a)throw new Error(method==="DELETE"?"Not removed.":"Not approved.");return api(method,body,query,a);}
     if(r.status===401){store.set("eqg-code","");throw new Error("Access code incorrect.");}
     if(r.status===404)throw new Error("Learning server not deployed yet (lessons.mjs).");
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Error "+r.status));return j;
@@ -2097,7 +2107,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         if(t1.value.trim().length<5){toast("Describe what was wrong.");return;}
         if(!cb.checked){toast("Tick the ACP / physician review box.");return;}
         sv.disabled=true;
-        try{await api("POST",{verdict:"corrected",reading,logId:d._logId,lesson:{text:t1.value.trim(),final:t2.value.trim(),leads:[...picked],role:sel.value,reviewed:true}});done("Saved. Future reads will use this lesson.");}
+        try{await api("POST",{verdict:"corrected",reading,logId:d._logId,lesson:{text:t1.value.trim(),final:t2.value.trim(),leads:[...picked],role:sel.value,reviewed:true}}).then(j=>done(j&&j.pending?"Saved. An admin must approve this lesson (Learning page) before future reads use it.":"Saved. Future reads will use this lesson."));}
         catch(e){sv.disabled=false;toast(e.message);}
       };
       c.appendChild(f);
@@ -2147,7 +2157,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       renderLog(j.log||[]);
       ll.textContent="";const ls=(j.lessons||[]).slice().reverse();
       if(!ls.length){ll.appendChild(el("p","lbl","No lessons yet."));return;}
-      ls.forEach(x=>{const d=el("div","lesson");d.appendChild(el("div","meta",S(x.date).slice(0,10)+" · "+S(x.role)+(x.leads&&x.leads.length?" · "+x.leads.join(", "):"")));d.appendChild(el("p",null,S(x.text)));if(x.final)d.appendChild(el("p","lbl","Correct reading: "+S(x.final)));
+      ls.forEach(x=>{const d=el("div","lesson");d.appendChild(el("div","meta",S(x.date).slice(0,10)+" · "+S(x.role)+(x.leads&&x.leads.length?" · "+x.leads.join(", "):"")+(x.pending?" · WAITING FOR ADMIN APPROVAL":"")));d.appendChild(el("p",null,S(x.text)));if(x.final)d.appendChild(el("p","lbl","Correct reading: "+S(x.final)));
+        // 7.5: a lesson is used by the AI only after an admin approved it.
+        if(x.pending){d.appendChild(el("p","lbl","Not used by the reader yet."));const ok=el("button","btn ghost","Approve lesson (admin)");ok.type="button";ok.onclick=async()=>{try{await api("POST",{verdict:"approve",id:x.id});toast("Lesson approved");loadLearning();}catch(e){toast(e.message);}};d.appendChild(ok);}
         const del=el("button","btn ghost del","Remove lesson");del.onclick=async()=>{if(!confirm("Remove this lesson? Future reads will no longer use it."))return;try{await api("DELETE",null,"?id="+encodeURIComponent(x.id));loadLearning();}catch(e){toast(e.message);}};d.appendChild(del);ll.appendChild(d);});
     }catch(e){msg.textContent=e.message;}
   }
@@ -2777,16 +2789,22 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // Signal rating shared by the rule and the OmniHeart banner: RE-ACQUIRE (the reader says it could not measure safely),
   // SUB-OPTIMAL (noise, wander, glare, cut-off or missing leads, a lead the check could not find, a failed second look), OPTIMAL.
   function sigLevel(d){const st=d.stemi||{},q=d.quality||{},summ=S(q.summary),lim=Array.isArray(q.limitations)?q.limitations:[];
-    const poor=!!(st.incomplete||Q_BAD.test(summ)||lim.some(x=>Q_BAD.test(S(x)))||(d._invented||[]).length||(d._look&&d._look.failed)||d._verifyFailed);
+    const poor=!!(st.incomplete||Q_BAD.test(summ)||lim.some(x=>Q_BAD.test(S(x)))||(d._invented||[]).length||(d._look&&d._look.failed)||d._verifyFailed||d._changedYes);
     return q.adequate===false?"RE-ACQUIRE":poor?"SUB-OPTIMAL":"OPTIMAL";}
   // 6.3: when two reads of the same photo disagree, the safer one wins. If either read found criteria met or a possible
   // STEMI, the final answer is at least "consult UMOC"; NO only when both reads say NO.
+  // 7.5: a decision that was set from OUTSIDE the criteria (two reads disagree) is pinned on the result, so that
+  // re-running the criteria later (age or sex tapped again, app reopened) can never drop it back to a plain NO.
+  function pinDecision(st){if(st)st.forced={decision:st.decision,criterion:st.criterion,reasoning:st.reasoning,warn:(st.warnings||[])[0]||""};}
+  function keepForced(st,prev){const f=prev&&prev.forced;if(!st||!f)return;const rank={not_met:0,consult:1,met:2};
+    if(rank[st.decision]<rank[f.decision]){st.decision=f.decision;st.criterion=f.criterion;st.reasoning=f.reasoning;if(f.warn)st.warnings=[f.warn].concat((st.warnings||[]).filter(x=>x!==f.warn));}
+    st.forced=f;if(prev.safest)st.safest=prev.safest;}
   function safestOfTwo(d,other,who){const t=d&&d.stemi;if(!t||t.decision!=="not_met"||!other||!(other.decision==="met"||other.decision==="consult"||other.cutoff))return false;
     const fl=((other.cutoff&&other.cutoff.leads)||other.metLeads||[]).join(", ");const st=other.decision==="met"||!!other.cutoff;
     t.decision="consult";t.safest={from:other.decision,leads:fl,st};t.criterion="Two reads disagree: the safer result is kept";
     t.reasoning=who+" found "+(st?"ST elevation meeting criteria"+(fl?" in "+fl:""):"a borderline result ("+S(other.criterion)+")")+"; the other read of the same photo found no criterion met. When two reads of one photo disagree, the app keeps the safer one: measure "+(fl||"the leads")+" on the paper (photo viewer → Measure) and call UMOC to discuss.";
     t.warnings=["Two reads of this photo disagree"+(fl?" about "+fl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(t.warnings||[]);
-    d._conf=computeConfidence(d);return true;}
+    pinDecision(t);d._conf=computeConfidence(d);return true;}
   function applyCutoffRule(d){const st=d&&d.stemi;if(!st||st.decision!=="met"||typeof st.J!=="function"||typeof st.thr!=="function")return false;
     const L=d.leads||{},met=st.metLeads||[];if(!met.length)return false;const J=st.J,thr=st.thr;
     const photo=met.filter(k=>!(L[k]||{}).stj_exact);if(!photo.length)return false; // every met lead backed by the monitor's printed STJ number: nothing to doubt
@@ -2795,6 +2813,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(sig==="RE-ACQUIRE")why.push("the reader rated the tracing as not safely measurable"+(summ?" ("+summ+")":""));
     else if(sig==="SUB-OPTIMAL")why.push("the tracing quality is sub-optimal"+(summ?" ("+summ+")":""));
     if(c.lvh)why.push("LVH voltage is present (tall R waves often carry a benign ST elevation)");if(f.early_repol)why.push("an early repolarisation pattern was also seen");if(f.pericarditis)why.push("a pericarditis pattern was also seen");
+    if(f.brugada)why.push("a Brugada pattern was also seen (it lifts the ST in V1–V2 without an occlusion)");if(f.hyperk)why.push("hyperkalaemia signs were also seen (they can lift the ST without an occlusion)");
     const look=d._look&&d._look.done?d._look:null;
     if(look&&look.disagree&&look.disagree.length){const terr=new Set(met.map(k=>TERR[k]).filter(Boolean));
       const near=look.disagree.filter(k=>{const x=look.leads[k];return x&&typeof x.a==="number"&&typeof x.b==="number"&&Math.abs(x.a-x.b)>=1&&(met.includes(k)||terr.has(TERR[k])||CONTIG.some(([p,r])=>(p===k&&met.includes(r))||(r===k&&met.includes(p))));});
@@ -2810,6 +2829,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     st.cutoff={leads:met.slice(),weak,why:why.slice(),criterion:S(st.criterion),sig,need};
     st.decision="consult";st.criterion=(sig==="RE-ACQUIRE"?"Possible STEMI on a tracing the reader could not measure safely: ":"At the cut-off on a doubtful tracing: ")+S(st.criterion);
     st.reasoning="Possible STEMI, not activated by the app: "+met.map(k=>k+" "+mmTxt(J(k))+" (needs ≥"+thr(k)+")").join(", ")+" are photo measurements with no printed STJ number behind them, "+(sig==="RE-ACQUIRE"?"and ":"the margin above the cut-off is less than "+need+" mm in "+weak.join(", ")+", and ")+why.join("; ")+". "+(sig==="RE-ACQUIRE"?"Record a new 12-lead now. If the paper itself clearly shows ST elevation, call UMOC without waiting.":"Call UMOC for a conference call, measure these leads on the paper (Measure in the photo viewer), and repeat the 12-lead in 10–15 minutes.");
+    // 7.5: the Protocol check must say the same as the decision box.
+    (st.checks||[]).forEach(x=>{if(x&&x.ok===true&&/^\(i\) Standard STEMI MET/.test(S(x.t))){x.ok=null;x.t=S(x.t).replace("(i) Standard STEMI MET:","(i) Standard STEMI at the cut-off, NOT activated by the app (see the decision):");}});
     st.edge=[...new Set([...(st.edge||[]),...weak])];return true;}
 
   // ---------- 5.8: OmniHeart v3.0 triage directive ----------
@@ -2825,6 +2846,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const why=[];if(rev)why.push("Possible lead reversal: check electrode placement and record a new 12-lead.");
     let lv,label,action;
     if(dec==="met"){lv="red";label="🔴 CODE OMI — STEMI PPCI criteria met";action="Activate per protocol: call UMOC 02 504 8555 · \u201cSTEMI Pathway Activation\u201d.";}
+    else if(st.unreadable){lv="amber";label="🟡 HIGH-RISK — tracing not good enough to rule out";action="No lead could be read. Retake the photo of the whole printout and analyze again. Until then do not treat this as a NO.";}
     else if(conf.length){lv="red";label="🔴 CODE OMI — OMI pattern confirmed";action="Per protocol this is not an automatic activation: call UMOC 02 504 8555 to discuss STEMI PPCI activation ("+conf.map(x=>x.n).join(", ")+").";}
     else if(dec==="consult"&&st.cutoff){lv="amber";label=st.cutoff.sig==="RE-ACQUIRE"?"🟡 HIGH-RISK — possible STEMI, tracing not measurable":"🟡 HIGH-RISK — possible STEMI at the cut-off";action=(st.cutoff.sig==="RE-ACQUIRE"?"Record a new 12-lead now and analyze again. ":"Measure "+(st.cutoff.weak||[]).join(", ")+" on the paper (photo viewer → Measure). ")+"Call UMOC 02 504 8555 to discuss; if the paper clearly shows ST elevation, activate per protocol.";}
     else if(dec==="consult"||omi.length){lv="amber";label="🟡 HIGH-RISK — borderline / possible OMI";action="Call UMOC 02 504 8555 to discuss. Repeat the 12-lead every 10–15 minutes, or at once if symptoms change.";}
@@ -2862,7 +2884,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     while((m=STE.exec(raw))){const before=raw.slice(Math.max(0,m.index-48),m.index),after=raw.slice(m.index+m[0].length,m.index+m[0].length+60);if(!NEG_B.test(before)&&!NEG_A.test(after)){claim=true;break;}}
     const saysNone=!claim&&/\bnormal ecg\b|\bno (significant |acute |definite |evidence of )*st[- ]?(segment[- ])?(elevation|deviation|changes?)\b|\bwithin normal limits\b|\bno acute (ischa?emi\w*|mi\b|infarct\w*)/i.test(raw);
     const ste=LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)),sub=LEADS.filter(k=>J(k)!==null&&J(k)>=0.5&&J(k)<thr(k));
-    const rc=S(d.rhythm_class).toLowerCase(),rhythm=RC_TXT[rc]||"Rhythm: see below",wide=/LBBB|paced/i.test(S(c.bbb));
+    const rc=S(d.rhythm_class).toLowerCase(),rhythm=RC_TXT[rc]||"Rhythm: see below",wide=typeof st.wide==="boolean"?st.wide:/LBBB|paced/i.test(S(c.bbb));
     const src=(d._stjVerified&&d._stjVerified.length)?" (with the monitor's confirmed STJ values)":"";
     if(st.decision==="not_met"&&claim&&!wide)return {changed:"ste",
       text:rhythm+", "+(sub.length?"ST elevation below this patient's threshold ("+sub.map(mm).join(", ")+" mm)":"no ST elevation meeting the criteria"),
@@ -2874,6 +2896,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(st._mon==="stemi")return {text:raw,note:"This is the photo read's wording. The monitor's own analysis printed "+q(S(d._mon&&d._mon.stemi&&d._mon.stemi.text)||"STEMI")+": see the decision above."};
     return {text:raw,note:""};}
   window.__headline=d=>headline(d||lastReport);
+  window.__handover=d=>{try{return handoverText(d||lastReport);}catch(e){return "";}};
   function glanceData(d){const rc=S(d.rhythm_class).toLowerCase(),rate=Number(d.rate_bpm)||null;
     const c=d.conduction||{},q=Number(c.qrs_ms)||null,bbb=S(c.bbb),bb=bbb&&!/^none$/i.test(bbb)?bbb:"";
     const f=d.flags||{},o=[];if(c.lvh)o.push("LVH voltage");if(f.delta_wave)o.push("delta wave (pre-excitation)");if(f.brugada)o.push("Brugada pattern");if(f.hyperk)o.push("hyperkalaemia signs");if(f.pericarditis)o.push("pericarditis pattern");if(f.early_repol)o.push("early repolarisation");if(f.pacer_spikes)o.push("pacing spikes");if(f.capture_failure)o.push("failure to capture");if(f.diffuse_std_avr)o.push("diffuse ST depression with STE in aVR");if(Number(f.qtc_ms)>=500)o.push("QTc "+f.qtc_ms+" ms (long)");if(d._lowv)o.push("low voltage");
@@ -2881,11 +2904,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   const RID_CH="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   function ensureRid(d){if(!d._rid){const a=new Uint8Array(4);try{crypto.getRandomValues(a);}catch(e){for(let i=0;i<4;i++)a[i]=Math.floor(Math.random()*256);}let s="";a.forEach(b=>{s+=RID_CH[b%RID_CH.length];});d._rid=s;}if(!d._at)d._at=Date.now();}
   function fmtAt(t){const x=new Date(t);return x.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+x.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});}
-  function handoverText(d){ensureRid(d);const st=d.stemi||{},J=st.J||(()=>null);const dec=st.decision==="met"?"STEMI PPCI criteria MET (YES, activate)":st.decision==="consult"?"not fully met, consult UMOC":"NOT met (NO)";
+  // 7.5: one place that says "a photo YES is still being confirmed by the second read".
+  function isPending(d){try{return !!(d&&d.stemi&&d.stemi.decision==="met"&&d._mode==="fast"&&bg&&bg.fast===d&&yesFromPhoto(d));}catch(e){return false;}}
+  function handoverText(d){ensureRid(d);const st=d.stemi||{},J=st.J||(()=>null);const nMiss=(st.missing||[]).length;
+    const dec=isPending(d)?"POSSIBLE STEMI, a second read is still confirming it (not yet a YES)":st.decision==="met"?"STEMI PPCI criteria MET (YES, activate)"+(d._verifyFailed||d._changedYes?" · NOT double-checked":""):st.decision==="consult"?"not fully met, consult UMOC":st.incomplete?"NOT met in the "+(12-nMiss)+" leads shown · INCOMPLETE, "+nMiss+" leads missing ("+(st.missing||[]).join(", ")+")":"NOT met (NO)";
     const js=LEADS.map(k=>{const j=J(k);return k+" "+(j===null?"n/a":(j>0?"+":"")+j);}).join(", ");
     const c=d.conduction||{},rate=Number(d.rate_bpm)||null,rc=RC_TXT[S(d.rhythm_class).toLowerCase()]||S(d.rhythm_class)||"";const nv=(d._stjVerified||[]).length;
     const stj=nv?"printed STJ verified "+nv+"/12":(d.printed&&d.printed.stj&&Object.keys(d.printed.stj).length?"printed STJ copied, not verified":"photo measurement");
-    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+($("age").value||"?")+" "+($("sex").value||"").slice(0,1)+" · Triage: "+omniTriage(d).label.replace(/^[^A-Za-z]+/,"")+" · Decision: "+dec+(st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate+"/min":"")+(c.qrs_ms?", QRS "+c.qrs_ms+" ms":"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · Decision support only; UMOC decides · App v"+APP_VERSION;}
+    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+($("age").value||"?")+" "+($("sex").value||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate+"/min":"")+(c.qrs_ms?", QRS "+c.qrs_ms+" ms":"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · Decision support only; UMOC decides · App v"+APP_VERSION;}
   // 6.5: list prices in US$ per million tokens (input, output), November 2026. Only for the "about $ for this read" hint.
   const PRICE={"claude-fable-5-2":[8,40],"claude-opus-5-5":[4,20],"claude-sonnet-5-5":[2,10],"claude-sonnet-5":[2,10]};
   function srvText(d){const a=[d._srv,d._srv2].filter(x=>x&&x.model);if(!a.length)return "";const tok=n=>n>=1000?(Math.round(n/100)/10)+"k":String(n);
@@ -2912,7 +2938,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(!d||!d.leads)return p;const st=d.stemi||{},J=st.J||(()=>null),L=d.leads||{},c=d.conduction||{},f=d.flags||{};
     p.read=true;p.rate=Number(d.rate_bpm)||null;p.qtc=Number(f.qtc_ms)||null;p.bbb=S(c.bbb);p.lvh=!!c.lvh;
     const anyDev=LEADS.some(k=>{const j=J(k);return j!==null&&(j>=1||j<=-1);}),anyT=LEADS.some(k=>["inverted","biphasic","hyperacute"].includes(S((L[k]||{}).t).toLowerCase())&&!tExpected(d,k)),anyUp=LEADS.some(k=>{const j=J(k);return j!==null&&j>0;});
-    p.ecg=st.decision==="met"||anyDev?2:(anyT||p.lvh||/LBBB|paced|IVCD/i.test(p.bbb)||anyUp)?1:0;
+    // 7.6: HEART "ECG" item. 2 = significant ST deviation (not explained by LBBB, pacing or LVH); 1 = LBBB, paced,
+    // LVH, other conduction block or abnormal T waves; 0 = normal. aVR is not counted (its ST is normally negative),
+    // elevation counts only when it reaches that lead's own cut-off, and small elevation below the cut-off is 0.
+    p.wide=typeof st.wide==="boolean"?st.wide:/LBBB|paced/i.test(p.bbb);const thrOf=typeof st.thr==="function"?st.thr:(()=>1);
+    const sigDep=LEADS.some(k=>{const j=J(k);return k!=="aVR"&&j!==null&&j<=-1;}),sigUp=LEADS.some(k=>{const j=J(k);return k!=="aVR"&&j!==null&&j>=thrOf(k);});
+    p.ecg=st.decision==="met"?2:(p.wide||p.lvh)?1:(sigDep||sigUp)?2:(anyT||/RBBB|IVCD|bifascicular/i.test(p.bbb))?1:0;
     const pq=S(d.printed&&d.printed.qtc);const m=/(\d{2,3})\s*\/\s*(\d{2,3})/.exec(pq);if(m){p.qt=+m[1];p.qtcPrinted=+m[2];}else{const m2=/(\d{3})/.exec(pq);if(m2)p.qtcPrinted=+m2[1];}
     const ph=parseInt(S(d.printed&&d.printed.hr),10);if(ph>0&&!p.rate)p.rate=ph;
     const conc1=LEADS.some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="positive"&&J(k)>=1;}),conc2=["V1","V2","V3"].some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="negative"&&J(k)<=-1;});
@@ -2936,14 +2967,22 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       show(three==="low"?"low":three==="moderate"?"mod":"high","Wells "+s+" · "+(s>4?"PE likely":"PE unlikely"),"Three-tier: "+three+" probability. "+(s>4?"Treat as likely PE: oxygen, IV access, monitoring; the hospital decides on imaging.":"Unlikely by score: a D-dimer or the PERC rule in hospital can exclude PE. Reconsider if the picture changes."));};
     items.forEach(([k,t,pt])=>cQ(c,t,"",[[0,"No",0],[1,"Yes",pt]],v[k],x=>{v[k]=x;upd();},k==="hr"&&p.rate!=null));
     show=cRes(c);c.appendChild(el("p","csrc","Wells PS et al. 2000–2001; two-tier cut-off (> 4) from the Christopher study, van Belle 2006."));upd();return c;}
-  function calcSgarbossa(p){const lb=/LBBB|paced/i.test(p.bbb||"");const c=cCard("Modified Sgarbossa (Smith)","LBBB or ventricular paced rhythm only. Any ONE positive criterion suggests acute occlusion: discuss activation with UMOC."+(p.read&&!lb?" This reading did not show LBBB or pacing.":""));
-    const v={a:p.read?(p.sg[0]?1:0):null,b:p.read?(p.sg[1]?1:0):null,c:p.read?(p.sg[2]?1:0):null,ste:p.exc?p.exc.j:null,s:p.exc?p.exc.s:null};let show=null;
-    const upd=()=>{if(!show)return;let c3=v.c;if(v.ste>0&&v.s>0)c3=v.ste/v.s>=0.25?1:0;if(v.a==null||v.b==null||c3==null){show("","Answer the three criteria","");return;}const pos=!!(v.a||v.b||c3);
-      show(pos?"high":"low",pos?"POSITIVE · modified Sgarbossa":"Negative · modified Sgarbossa",(pos?"Suggests acute coronary occlusion despite the "+(/paced/i.test(p.bbb||"")?"paced rhythm":"LBBB")+". Call UMOC 02 504 8555 to discuss STEMI PPCI activation.":"No concordant ST change and no excessively discordant ST elevation. Occlusion is not excluded: repeat the ECG and go by the patient.")+(v.ste>0&&v.s>0?" ST/S ratio "+(v.ste/v.s).toFixed(2)+(p.exc?" (lead "+p.exc.k+")":"")+".":""));};
-    cQ(c,"1. Concordant ST elevation ≥ 1 mm in any lead","ST going the same way as a mainly positive QRS",[[0,"No",null],[1,"Yes",null]],v.a,x=>{v.a=x;upd();},p.read);
-    cQ(c,"2. Concordant ST depression ≥ 1 mm in V1, V2 or V3","",[[0,"No",null],[1,"Yes",null]],v.b,x=>{v.b=x;upd();},p.read);
-    cQ(c,"3. Excessively discordant ST elevation","ST elevation ≥ 1 mm that is ≥ 25% of the preceding S-wave depth (ST/S ≥ 0.25). Enter the lead's numbers below, or answer directly.",[[0,"No",null],[1,"Yes",null]],v.c,x=>{v.c=x;upd();},p.read);
-    cNum(c,[{label:"ST elevation at the J-point",unit:"mm",val:v.ste,ph:"e.g. 3",on:x=>{v.ste=x;upd();},pre:!!p.exc},{label:"S-wave depth, same lead",unit:"mm",val:v.s,ph:"e.g. 10",on:x=>{v.s=x;upd();},pre:!!p.exc}]);
+  function calcSgarbossa(p){const lb=!!p.wide||/LBBB|paced/i.test(p.bbb||"");
+    // 7.6: this score is only for LBBB / a ventricular paced rhythm. A reading WITHOUT them is not pre-filled
+    // (a normal ECG has "concordant" ST by definition), and the card says the score does not apply.
+    const pre=!!(p.read&&lb),exc=pre?p.exc:null;
+    const c=cCard("Modified Sgarbossa (Smith)","LBBB or ventricular paced rhythm only. Any ONE positive criterion suggests acute occlusion: discuss activation with UMOC."+(p.read&&!lb?" This reading did NOT show LBBB or pacing, so this score does not apply to it and nothing is filled in.":""));
+    const v={a:pre?(p.sg[0]?1:0):null,b:pre?(p.sg[1]?1:0):null,c:pre?(p.sg[2]?1:0):null,ste:exc?exc.j:null,s:exc?exc.s:null};let show=null;
+    // Criterion 3 from typed numbers: ST elevation of at least 1 mm AND at least 25% of the S-wave depth.
+    // The S depth can be typed as 10 or -10; a depth of 0 cannot be used.
+    const upd=()=>{if(!show)return;let c3=v.c;const ste=Number(v.ste),sw=Math.abs(Number(v.s)),typed=isFinite(ste)&&isFinite(sw)&&v.ste!=null&&v.s!=null&&!isNaN(v.ste)&&!isNaN(v.s),ratioOk=typed&&sw>0&&ste>0;
+      if(typed&&sw>0)c3=(ste>=1&&ste/sw>=0.25)?1:0;
+      if(v.a==null||v.b==null||c3==null){show("","Answer the three criteria",typed&&!(sw>0)?"S-wave depth must be more than 0 mm.":"");return;}const pos=!!(v.a||v.b||c3);
+      show(pos?"high":"low",pos?"POSITIVE · modified Sgarbossa":"Negative · modified Sgarbossa",(pos?(p.read&&!lb?"Only valid if this patient has LBBB or a ventricular paced rhythm (this reading did not show one). If so, it suggests":"Suggests")+" acute coronary occlusion"+(lb?" despite the "+(/paced/i.test(p.bbb||"")?"paced rhythm":"LBBB"):"")+". Call UMOC 02 504 8555 to discuss STEMI PPCI activation.":"No concordant ST change and no excessively discordant ST elevation. Occlusion is not excluded: repeat the ECG and go by the patient.")+(ratioOk?" ST/S ratio "+(ste/sw).toFixed(2)+(exc?" (lead "+exc.k+")":"")+(ste<1?" (ST elevation under 1 mm does not count)":"")+".":""));};
+    cQ(c,"1. Concordant ST elevation ≥ 1 mm in any lead","ST going the same way as a mainly positive QRS",[[0,"No",null],[1,"Yes",null]],v.a,x=>{v.a=x;upd();},pre);
+    cQ(c,"2. Concordant ST depression ≥ 1 mm in V1, V2 or V3","",[[0,"No",null],[1,"Yes",null]],v.b,x=>{v.b=x;upd();},pre);
+    cQ(c,"3. Excessively discordant ST elevation","ST elevation ≥ 1 mm that is ≥ 25% of the preceding S-wave depth (ST/S ≥ 0.25). Enter the lead's numbers below, or answer directly.",[[0,"No",null],[1,"Yes",null]],v.c,x=>{v.c=x;upd();},pre);
+    cNum(c,[{label:"ST elevation at the J-point",unit:"mm",val:v.ste,ph:"e.g. 3",on:x=>{v.ste=x;upd();},pre:!!exc},{label:"S-wave depth, same lead",unit:"mm",val:v.s,ph:"e.g. 10",on:x=>{v.s=x;upd();},pre:!!exc}]);
     show=cRes(c);c.appendChild(el("p","csrc","Smith SW et al. 2012; validation Meyers HP et al. 2015."));upd();return c;}
   function calcSmith(p){const c=cCard("Subtle anterior OMI vs early repolarisation (Smith 4-variable)","Only when it is unclear: ST elevation in V2–V4 below criteria, no obvious STEMI, no LVH, no anterior Q waves, no terminal QRS distortion, no T inversion, and the patient has symptoms.");
     const v={qtc:p.qtcPrinted||p.qtc||null,v2:null,v4:p.v4||null,st:null};let show=null;
@@ -3078,9 +3117,18 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 
   refreshHook=refresh;gate();
   reEvalHook=()=>{if(!lastReport||busy||!patientOK())return;
-    applyDevice(lastReport);lastReport.stemi=evaluate(lastReport,{age:parseInt($("age").value,10),sex:$("sex").value});stjAltDecide(lastReport);applyCutoffRule(lastReport);monitorGuard(lastReport);lastReport._lowv=lowVoltageNote(lastReport);lastReport._conf=computeConfidence(lastReport);lastReport._rhythm=rhythmAssess(lastReport,{age:parseInt($("age").value,10)});if(lastReport._fast)lastReport.evidence=buildEvidence(lastReport);
+    const prevSt=lastReport.stemi||{},wasDec=prevSt.decision;
+    applyDevice(lastReport);lastReport.stemi=evaluate(lastReport,{age:parseInt($("age").value,10),sex:$("sex").value});stjAltDecide(lastReport);
+    try{if(lastReport._look&&lastReport._look.src==="look")lookDecide(lastReport);}catch(e){}
+    applyCutoffRule(lastReport);monitorGuard(lastReport);keepForced(lastReport.stemi,prevSt);lastReport._lowv=lowVoltageNote(lastReport);lastReport._conf=computeConfidence(lastReport);lastReport._rhythm=rhythmAssess(lastReport,{age:parseInt($("age").value,10)});if(lastReport._fast)lastReport.evidence=buildEvidence(lastReport);
+    // 7.5: the new age or sex turned the answer into a YES read from the photo: it goes through the same second
+    // read as any other photo YES. If that read cannot run, the YES is clearly marked as not double-checked.
+    let newYes=false;
+    if(lastReport.stemi.decision==="met"&&wasDec!=="met"&&yesFromPhoto(lastReport)&&!lastReport._confirmedYes){newYes=true;
+      if(lastReport._mode==="fast"&&isNetlify&&files.length){lastReport._changedYes=false;bgThorough(lastReport);}else lastReport._changedYes=true;}
+    else if(lastReport.stemi.decision!=="met")lastReport._changedYes=false;
     const y=window.scrollY;render(lastReport);window.scrollTo({top:y});
-    setStatus("Decision updated using the same measurements. No new read needed.");};
+    setStatus(newYes?(lastReport._changedYes?"Decision updated with the new patient details: now a YES that is NOT double-checked. Tap Analyze ECG to read it again.":"Decision updated with the new patient details. A second read is checking the possible STEMI…"):"Decision updated using the same measurements. No new read needed.");};
   try{$("dblChk").checked=store.get("eqg-dbl")==="1";}catch(e){}
   const syncDbl=()=>$("dblChk").closest(".tog").classList.toggle("on",$("dblChk").checked);
   $("dblChk").addEventListener("change",syncDbl);syncDbl();
@@ -3301,7 +3349,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const m=JSON.parse(JSON.stringify(a));m._double=true;m._disagree=[];m._srv2=b._srv||null;
     LEADS.forEach(k=>{const x=(a.leads||{})[k]||{},y=(b.leads||{})[k]||{};const o=m.leads[k]||(m.leads[k]={});
       const xj=typeof x.j_mm==="number"?x.j_mm:null,yj=typeof y.j_mm==="number"?y.j_mm:null;
-      if(xj!==null&&yj!==null){o.j_mm=Math.round((xj+yj))/2;if(Math.abs(xj-yj)>0.5)m._disagree.push(k+" J "+xj+" vs "+yj);}
+      if(xj!==null&&yj!==null){o.j_mm=(xj+yj)/2;if(Math.abs(xj-yj)>0.5)m._disagree.push(k+" J "+xj+" vs "+yj);}
       else if(xj===null&&yj!==null){o.j_mm=yj;o.present=y.present;}
       const xt=S(x.t).toLowerCase(),yt=S(y.t).toLowerCase();
       if(xt&&yt&&xt!==yt&&!((xt==="flat"||yt==="flat")&&(xt==="upright"||yt==="upright"))){m._disagree.push(k+" T "+xt+" vs "+yt);o.t="unclear";o.note=((o.note?S(o.note)+"; ":"")+"reads disagree on T").slice(0,160);}});
@@ -3499,7 +3547,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     return r;
   }
   function mimicNote(d){const f=d.flags||{},st=d.stemi||{};const m=[];if(f.pericarditis)m.push("pericarditis (diffuse concave STE with PR depression, no reciprocal change)");if(f.early_repol)m.push("early repolarisation (J-point notch, concave STE)");
-    if(!m.length)return null;return st.decision==="met"?"The AI also notes features of "+m.join(" and ")+", which can mimic STEMI. Activation stands per the criteria; tell UMOC so they can weigh it.":"Features of "+m.join(" and ")+" noted, which can mimic STEMI. No activation criterion is met.";}
+    if(!m.length)return null;return st.decision==="met"?"The AI also notes features of "+m.join(" and ")+", which can mimic STEMI. Activation stands per the criteria; tell UMOC so they can weigh it.":"Features of "+m.join(" and ")+" noted, which can mimic STEMI. "+(st.decision==="consult"?"Tell UMOC so they can weigh it.":"No activation criterion is met.");}
   // Extra leads and next ECG steps suggested by the result (workbook enhanced criteria ii and iii).
   function nextSteps(d){
     const st=d.stemi||{},J=st.J||(()=>null),out=[];const ge=(k,v)=>J(k)!==null&&J(k)>=v,le=(k,v)=>J(k)!==null&&J(k)<=v;
@@ -3554,6 +3602,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(m.stemi&&!m.stemi.hard&&st.decision==="not_met"){st._mon="stemi_soft";st.warnings=(st.warnings||[]).concat(["The monitor's statement mentions "+q(m.stemi.text)+". This read found no criterion met: look at those leads on the paper."]);}
     return false;}
   // ---------- Service protocol: ESC 2023 STEMI activation table, applied in code ----------
+  // 7.5: a photo value is cut DOWN to the half box below it (0.75 -> 0.5, 2.3 -> 2, -0.9 -> -0.5), never rounded up:
+  // a value that does not reach a cut-off must never be shown or counted as reaching it.
+  function halfDown(x){const a=Math.floor(Math.abs(x)*2+1e-6)/2;return a===0?0:(x<0?-a:a);}
   const CONTIG=[["II","III"],["III","aVF"],["II","aVF"],["I","aVL"],["I","V5"],["I","V6"],["aVL","V5"],["aVL","V6"],["V5","V6"],["V1","V2"],["V2","V3"],["V3","V4"],["V4","V5"]];
   const TERR={II:"inferior",III:"inferior",aVF:"inferior",I:"lateral",aVL:"lateral",V5:"lateral",V6:"lateral",V1:"septal",V2:"septal",V3:"anterior",V4:"anterior"};
   function evaluate(d,pt){
@@ -3567,11 +3618,15 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(pap&&pap.printedGain&&Math.abs(pap.printedGain-pap.gain)>0.6)r.warnings.push("You chose "+pap.gain+" mm/mV but the calibration pulse on the printout reads "+pap.printedGain+" mm/mV: the pulse was used. Check the gain printed in the corner of the paper.");
     if(pap&&pap.printedSpeed&&pap.printedSpeed!==pap.speed)r.warnings.push("You chose "+pap.speed+" mm/s but the printout appears to read "+pap.printedSpeed+" mm/s: the printed speed was used for the rate and intervals.");
     const L=d.leads||{};
-    // Photo readings are rounded to the nearest 0.5 mm (a photo can't be read more finely). The monitor's own
-    // printed STJ numbers are exact and are NOT rounded (4.4): 0.98 mm stays 0.98 and does not meet ≥1 mm.
-    const J=k=>{const o=L[k];if(!o||o.present===false||typeof o.j_mm!=="number"||!isFinite(o.j_mm))return null;return (o.stj_exact||o.stj_val)?Math.round(o.j_mm*f*100)/100:Math.round(o.j_mm*f*2)/2;};
+    // Photo readings are kept in 0.5 mm steps (a photo can't be read more finely), cut DOWN, never up (7.5):
+    // 0.75 mm is shown as 0.5 and does not meet ≥1 mm. The monitor's own printed STJ numbers are exact and
+    // are NOT rounded (4.4): 0.98 mm stays 0.98 and does not meet ≥1 mm.
+    // 7.5: more than 20 mm of ST shift is not a measurement (a slip or a broken answer): that lead counts as not read.
+    const wild=LEADS.filter(k=>{const o=L[k];return o&&o.present!==false&&typeof o.j_mm==="number"&&!(Math.abs(o.j_mm*f)<=20);});
+    if(wild.length)r.warnings.push("The reader gave a value that is not believable for "+wild.join(", ")+" (more than 20 mm). "+(wild.length===1?"That lead is":"Those leads are")+" treated as not read: check "+(wild.length===1?"it":"them")+" on the paper and analyze again.");
+    const J=k=>{const o=L[k];if(!o||o.present===false||typeof o.j_mm!=="number"||!isFinite(o.j_mm)||wild.includes(k))return null;return (o.stj_exact||o.stj_val)?Math.round(o.j_mm*f*100)/100:halfDown(o.j_mm*f);};
     const exact=k=>!!(L[k]&&L[k].stj_exact);r.exact=exact;
-    const X=k=>{const o=d.extra_leads&&d.extra_leads[k];if(!o||o.present===false||typeof o.j_mm!=="number")return null;return Math.round(o.j_mm*f*2)/2;};
+    const X=k=>{const o=d.extra_leads&&d.extra_leads[k];if(!o||o.present===false||typeof o.j_mm!=="number"||!isFinite(o.j_mm)||Math.abs(o.j_mm*f)>20)return null;return halfDown(o.j_mm*f);};
     r.J=J;
     const v23=pt.sex==="Female"?1.5:pt.sex==="Male"?(pt.age>0&&pt.age<40?2.5:2.0):1.5;
     const thr=k=>(k==="V2"||k==="V3")?v23:1.0;r.thr=thr;
@@ -3582,7 +3637,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // The criteria are unchanged: one lead alone never activates.
     r.edge=LEADS.filter(k=>meets(k)&&!exact(k)&&J(k)<thr(k)+0.5&&!CONTIG.some(([a,b])=>{const p=a===k?b:b===k?a:null;return p&&J(p)!==null&&J(p)>=thr(p)-0.5;}));
     const near=k=>J(k)!==null&&!meets(k)&&J(k)>=(exact(k)?thr(k)-0.1:Math.max(0.5,thr(k)-0.5));
-    const c=d.conduction||{};const bbb=String(c.bbb||"none");const lbbb=/LBBB|paced/i.test(bbb);const rbbb=/RBBB|bifascicular/i.test(bbb);const lvh=c.lvh===true;
+    const c=d.conduction||{};const bbb=String(c.bbb||"none");
+    // 7.5: a ventricular paced rhythm is treated like LBBB even when the "bbb" field does not say so
+    // (rhythm read as paced, or pacing spikes with a wide QRS): the standard mm thresholds do not apply.
+    const pacedV=S(d.rhythm_class).toLowerCase()==="paced"||(!!(d.flags&&d.flags.pacer_spikes)&&Number(c.qrs_ms)>=120);
+    const lbbb=/LBBB|paced/i.test(bbb)||pacedV;const rbbb=/RBBB|bifascicular/i.test(bbb);const lvh=c.lvh===true;r.wide=lbbb;r.lvh=lvh;
     const fmt=k=>k+" "+(J(k)>0?"+":"")+J(k)+" mm (needs ≥"+thr(k)+")";
     const up=(dec,crit,why)=>{const rank={not_met:0,consult:1,met:2};if(rank[dec]>rank[r.decision]){r.decision=dec;r.criterion=crit;r.reasoning=why;}else if(rank[dec]===rank[r.decision]&&!r.criterion){r.criterion=crit;r.reasoning=why;}};
 
@@ -3602,23 +3661,49 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         if(bl.length){const leads=[...new Set(bl.flat())];
           if(leads.every(k=>meets(k)||exact(k)))up("consult","Borderline ST elevation (monitor STJ)","The monitor's own STJ measurement is just below the threshold in contiguous leads ("+leads.map(fmt).join(", ")+"). Not met by the numbers. Reassess the patient, repeat the 12-lead in a few minutes, and discuss with UMOC if the symptoms suggest ischaemia.");
           else up("consult","Borderline ST elevation","J-point within 0.5 mm of the threshold in contiguous leads ("+leads.map(fmt).join(", ")+"). Photo measurement can't settle this; check on the monitor and discuss with UMOC.");}
+        // 7.5: one lead meets its cut-off and the lead beside it is not in the photo: this is not a NO.
+        const gap=CONTIG.filter(([a,b])=>(meets(a)&&J(b)===null)||(J(a)===null&&meets(b)));
+        if(gap.length){const have=[...new Set(gap.flat().filter(k=>J(k)!==null))],lost=[...new Set(gap.flat().filter(k=>J(k)===null))];r.gap={have,lost};
+          r.checks.push({ok:null,t:"(i) "+have.map(fmt).join(", ")+" meet"+(have.length===1?"s":"")+" the threshold, but the neighbouring lead"+(lost.length===1?" ":"s ")+lost.join(", ")+(lost.length===1?" is":" are")+" not in the photo. Two contiguous leads are needed."});
+          up("consult","ST elevation beside a lead that is not in the photo","ST elevation meets the threshold in "+have.map(fmt).join(", ")+", but the neighbouring lead"+(lost.length===1?" ":"s ")+lost.join(", ")+(lost.length===1?" is":" are")+" not in the photo, so two contiguous leads could not be checked. Add a photo that shows "+lost.join(", ")+" and analyze again; if you cannot, read "+(lost.length===1?"it":"them")+" on the paper and call UMOC.");}
       }
     }
     // (ii) Posterior
-    const pd=["V1","V2","V3"].filter(k=>J(k)!==null&&J(k)<=-1&&!/invert/i.test(String(L[k]&&L[k].t)));
+    const pdAll=["V1","V2","V3"].filter(k=>J(k)!==null&&J(k)<=-1);
+    const pd=pdAll.filter(k=>!/invert/i.test(String(L[k]&&L[k].t)));
     const post=["V7","V8","V9"].filter(k=>X(k)!==null&&X(k)>=0.5);
-    if(pd.length>=2&&post.length>=2){up("met","(ii) Posterior STEMI","ST depression in "+pd.join(", ")+" with STE ≥0.5 mm in "+post.join(", ")+".");r.checks.push({ok:true,t:"(ii) Posterior STEMI MET."});}
+    // 7.5: the posterior leads must be two CONTIGUOUS leads (V7+V8 or V8+V9), like every other territory.
+    const postPair=(post.includes("V7")&&post.includes("V8"))||(post.includes("V8")&&post.includes("V9"));
+    if(pd.length>=2&&postPair){up("met","(ii) Posterior STEMI","ST depression in "+pd.join(", ")+" with STE ≥0.5 mm in "+post.join(", ")+".");r.checks.push({ok:true,t:"(ii) Posterior STEMI MET."});}
     else if(pd.length>=2){up("consult","(ii) Posterior STEMI suspected","ST depression in "+pd.join(", ")+" with upright T. Record V7–V9: STE ≥0.5 mm confirms posterior STEMI.");r.checks.push({ok:null,t:"(ii) Posterior: ST depression "+pd.join(", ")+". V7–V9 needed."});}
+    else if(pdAll.length>=2){
+      // 7.5: ST depression of 1 mm or more in V1–V3 with inverted T is not the classic posterior picture, but it is not a NO either.
+      up("consult","ST depression in V1–V3","ST depression of 1 mm or more in "+pdAll.join(", ")+" with inverted T waves. This is not the classic posterior pattern (upright T), but it can still be posterior or anterior ischaemia. Record V7–V9 and discuss with UMOC.");
+      r.checks.push({ok:null,t:"(ii) Posterior: ST depression "+pdAll.join(", ")+" with inverted T (not the classic pattern). Record V7–V9 and discuss with UMOC."});}
     else r.checks.push({ok:false,t:"(ii) Posterior STEMI: no ST depression pattern in V1–V3."});
     // (iii) LCx / RV
     const rv=["V3R","V4R"].filter(k=>X(k)!==null&&X(k)>=1);
-    if(post.length>=2&&!(pd.length>=2)){up("met","(iii) LCx occlusion","STE ≥0.5 mm in "+post.join(", ")+".");r.checks.push({ok:true,t:"(iii) LCx occlusion MET."});}
-    else if(rv.length){up("met","(iii) Right ventricular MI","STE ≥1 mm in "+rv.join(", ")+".");r.checks.push({ok:true,t:"(iii) RV MI MET."});}
+    if(postPair&&!(pd.length>=2)){up("met","(iii) LCx occlusion","STE ≥0.5 mm in "+post.join(", ")+".");r.checks.push({ok:true,t:"(iii) LCx occlusion MET."});}
+    else if(rv.length>=2){up("met","(iii) Right ventricular MI","STE ≥1 mm in "+rv.join(", ")+".");r.checks.push({ok:true,t:"(iii) RV MI MET."});}
+    else if(rv.length===1){
+      // 7.5: the protocol asks for V3R AND V4R (two contiguous leads); one right-sided lead alone does not activate.
+      const other=rv[0]==="V3R"?"V4R":"V3R",ov=X(other);
+      up("consult","(iii) Possible right ventricular MI","STE ≥1 mm in "+rv[0]+" only ("+other+(ov===null?" not recorded":" "+(ov>0?"+":"")+ov+" mm")+"). The protocol needs two contiguous leads (V3R and V4R). Record both right-sided leads again and discuss with UMOC.");
+      r.checks.push({ok:null,t:"(iii) RV MI: STE in "+rv[0]+" only; V3R and V4R are both needed. Discuss with UMOC."});}
+    else if(post.length>=2){
+      up("consult","(iii) Possible LCx occlusion","STE ≥0.5 mm in "+post.join(", ")+", but these are not two neighbouring posterior leads (V8 is below 0.5 mm or not recorded). Check the V7–V9 positions, record them again and discuss with UMOC.");
+      r.checks.push({ok:null,t:"(iii) LCx: STE in "+post.join(", ")+" only, not two neighbouring leads. Record V7–V9 again and discuss with UMOC."});}
     else r.checks.push({ok:false,t:"(iii) LCx / RV MI: V7–V9 and V3R/V4R not recorded or not elevated."});
     // (iv) Multivessel / left main
     const dep=LEADS.filter(k=>k!=="aVR"&&J(k)!==null&&J(k)<=-1);
     const aVRe=Math.max(J("aVR")??-9,J("V1")??-9);
-    if(dep.length>=6&&aVRe>=1){up("met","(iv) Multivessel ischaemia / left main","ST depression ≥1 mm in "+dep.length+" leads ("+dep.join(", ")+") with ST elevation in aVR/V1.");r.checks.push({ok:true,t:"(iv) Left main / multivessel MET."});}
+    if(dep.length>=6&&aVRe>=1&&(lbbb||lvh)){
+      // 7.5: with LBBB, a paced rhythm or LVH the ST segments are shifted by the conduction / the strain itself,
+      // so this picture cannot activate by the numbers (same as criterion i). It goes to UMOC.
+      const wy=lbbb?"LBBB / paced rhythm":"LV hypertrophy";
+      up("consult","(iv) Possible left main / multivessel ("+wy+" present)","ST depression ≥1 mm in "+dep.length+" leads ("+dep.join(", ")+") with ST elevation in aVR/V1, but "+wy+" is present and can cause this picture by itself. Not activated by the app: call UMOC to discuss, and manage as STEMI if the clinical suspicion is high.");
+      r.checks.push({ok:null,t:"(iv) Left main / multivessel picture, but not valid with "+wy+". Discuss with UMOC."});}
+    else if(dep.length>=6&&aVRe>=1){up("met","(iv) Multivessel ischaemia / left main","ST depression ≥1 mm in "+dep.length+" leads ("+dep.join(", ")+") with ST elevation in aVR/V1.");r.checks.push({ok:true,t:"(iv) Left main / multivessel MET."});}
     else if(dep.length>=6&&aVRe>=0.5){up("consult","(iv) Possible left main / multivessel","ST depression in "+dep.length+" leads with slight STE in aVR/V1.");r.checks.push({ok:null,t:"(iv) Borderline."});}
     else{
       // Safety net: the pattern is seen (by the AI's overall read, or as smaller ST depression in many leads)
@@ -3640,7 +3725,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const R=[]; // {n:name, hit:boolean, why:string, look:boolean(named but not confirmed), block:reason}
       // Wellens A / B
       {const inv=k=>tv(k)==="inverted",bi=k=>tv(k)==="biphasic";const pat=(inv("V2")||bi("V2"))&&(inv("V3")||bi("V3"));
-        const stOk=has("V2",x=>x<1)&&has("V3",x=>x<1);const qs=/qs/i.test(S(L.V2&&L.V2.q))||/qs/i.test(S(L.V3&&L.V3.q));
+        const stOk=has("V2",x=>x<1&&x>-1)&&has("V3",x=>x<1&&x>-1);const qs=/qs/i.test(S(L.V2&&L.V2.q))||/qs/i.test(S(L.V3&&L.V3.q));
         const nm=(bi("V2")||bi("V3"))?"Wellens pattern A":"Wellens pattern B";
         R.push({n:nm,hit:pat&&stOk&&!qs,why:"V2 "+tv("V2")+", V3 "+tv("V3")+" T, ST below 1 mm"+(qs?"; QS present":""),look:named("wellens"),block:rbbb?"RBBB":null});}
       // De Winter
@@ -3707,6 +3792,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         else if(x.hit||x.look){any=true;const why=x.hit?blocker+" could explain it":"suggested by the AI but not confirmed in every required lead";r.omi.push({n:x.n,why,confirmed:false});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+": "+why+"."});}
       });
       if(!any)r.checks.push({ok:false,t:"(OMI) None of the 12 OMI patterns found in the measurements."});
+      // 7.5: service rule (workbook page 4): an OMI pattern does not activate by itself, UMOC decides.
+      // So a CONFIRMED pattern makes the answer "Consult UMOC", never a plain NO.
+      {const cf=r.omi.filter(x=>x.confirmed);if(cf.length){const was=r.decision;
+        up("consult","OMI pattern seen: "+cf.map(x=>x.n).join(", "),"The standard STEMI criteria are not met, but "+(cf.length===1?"an occlusion (OMI) pattern from the workbook is":"occlusion (OMI) patterns from the workbook are")+" confirmed by the measurements: "+cf.map(x=>x.n).join(", ")+". This is not an automatic activation: call UMOC to discuss STEMI PPCI activation.");
+        if(was==="not_met")r.omiRaised=true;}}
     }
     // Incomplete
     const miss=r.missing.filter(k=>k!=="aVR");
@@ -3715,6 +3805,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(d._invented&&d._invented.length)r.warnings.unshift("The AI gave readings for "+d._invented.join(", ")+", but the lead check found these leads are not in the photo. Those readings were ignored.");
     if(d._viaStj&&d._viaStj.length)r.warnings.push("The lead check couldn't find "+d._viaStj.join(", ")+" in the photo. Their values are the monitor's printed STJ numbers: check these leads on the paper.");
     r.incomplete=miss.length>=3;
+    // 7.5: when not one lead could be read there is nothing to decide on. That is "no reading", never a NO.
+    if(r.missing.length>=LEADS.length){r.unreadable=true;r.decision="consult";r.criterion="No lead could be read from this photo";
+      r.reasoning="The reader did not return a usable measurement for any lead, so the criteria could not be checked. This is NOT a NO. Retake the photo (whole printout, flat, good light, no glare) and analyze again. If the paper itself shows ST elevation, call UMOC now.";}
+    else if(wild.length&&r.decision==="not_met"){r.decision="consult";r.criterion="A value from the reader is not believable";
+      r.reasoning="The reader gave a value of more than 20 mm for "+wild.join(", ")+", which no ECG shows. "+(wild.length===1?"That lead was":"Those leads were")+" left out, so this is not a safe NO. Check "+(wild.length===1?"it":"them")+" on the paper, analyze again, and call UMOC if the paper shows ST elevation.";}
     if(r.decision==="not_met"){r.criterion="No activation criterion met";r.reasoning="Measured J-points are below this patient's thresholds and no enhanced criterion applies."+(miss.length?" Limited to the leads visible in the photo.":"");}
     return r;
   }
@@ -3822,7 +3917,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const ls=st.metLeads&&st.metLeads.length?st.metLeads:LEADS;return !ls.every(k=>L[k]&&L[k].stj_exact);}
   // Automatic thorough read: (1) NO STEMI but an OMI pattern seen; (2) YES STEMI based only on the photo.
   function needsThorough(d){const st=d.stemi||{};const sgbOpen=!!st.sgbCandidate&&!(st.omi||[]).some(x=>x.confirmed&&/Sgarbossa/.test(x.n));
-    return (st.decision==="not_met"&&!!(st.omi&&st.omi.length))||yesFromPhoto(d)||sgbOpen||!!st.smallOpen||!!st.cutoff;}
+    return ((st.decision==="not_met"||!!st.omiRaised)&&!!(st.omi&&st.omi.length))||yesFromPhoto(d)||sgbOpen||!!st.smallOpen||!!st.cutoff;}
   // ST elevation claimed only in leads with small complexes is easy to misread from a photo.
   function lowVoltageNote(d){const st=d.stemi||{};if(st.decision!=="met"||!st.metLeads||!st.metLeads.length)return null;const L=d.leads||{};
     const small=st.metLeads.filter(k=>{const q=Number(L[k]&&L[k].qrs_mm)||0;return q>0&&q<=5;});
@@ -3869,7 +3964,7 @@ ${dyn}`;}
   // The second look's own answer (API) compared with the first read.
   function applyLook(d,leads,res){const st=d.stemi||{},J=st.J;const f=lookF(d);const Lr=(res&&res.L&&typeof res.L==="object")?res.L:{};
     const med=a=>{const v=a.filter(x=>typeof x==="number"&&isFinite(x)).sort((x,y)=>x-y);if(!v.length)return null;const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2;};
-    const second=k=>{const r=Lr[k];if(!r||typeof r!=="object")return null;const j=typeof r.j==="number"&&isFinite(r.j)?r.j:(Array.isArray(r.b)?med(r.b):null);return j===null?null:Math.round(j*f*2)/2;};
+    const second=k=>{const r=Lr[k];if(!r||typeof r!=="object")return null;const j=typeof r.j==="number"&&isFinite(r.j)?r.j:(Array.isArray(r.b)?med(r.b):null);return j===null?null:halfDown(j*f);};
     const look=lookRecord(d,leads,k=>J(k),second,"look",k=>{const r=Lr[k]||{};return {n:Number(r.n)||(Array.isArray(r.b)?r.b.length:0),beats:Array.isArray(r.b)?r.b.slice(0,6):[],q:r.q==="u"?"u":"c",w:S(r.w).slice(0,80)};});
     leads.forEach(k=>{const x=look.leads[k],o=d.leads[k];if(!x||!o)return;const mm=(x.b>0?"+":"")+x.b+" mm";
       o.note=((o.note?S(o.note)+"; ":"")+"second look: "+mm+" on "+x.n+" complete beat"+(x.n===1?"":"s")+(x.w?" ("+x.w+")":"")).slice(0,160);});
@@ -3893,7 +3988,7 @@ ${dyn}`;}
         st.warnings=(st.warnings||[]).concat(["Second look disagreed on "+dis.map(k=>k+" ("+mm(look.leads[k].a)+" first read, "+mm(look.leads[k].b)+" on complete beats)").join(", ")+". "+(lower?"With the second look's value"+(dis.length>1?"s":"")+" the decision would be "+(DEC_TXT[alt.decision]||alt.decision)+"; the first read's value is kept so that nothing is hidden.":"Neither value changes the decision.")+" Check "+(dis.length>1?"these leads":"this lead")+" on the paper."]);}}
     catch(e){}}
   // Two full reads (Double-check, or the fast read followed by the thorough read) act as each other's second look.
-  function lookFromReads(d,A,B,src){const f=lookF(d);const raw=x=>k=>{const o=(x.leads||{})[k];return o&&o.present!==false&&typeof o.j_mm==="number"&&isFinite(o.j_mm)?Math.round(o.j_mm*f*2)/2:null;};
+  function lookFromReads(d,A,B,src){const f=lookF(d);const raw=x=>k=>{const o=(x.leads||{})[k];return o&&o.present!==false&&typeof o.j_mm==="number"&&isFinite(o.j_mm)?halfDown(o.j_mm*f):null;};
     const leads=LEADS.filter(k=>[d,A,B].some(x=>{try{return lookLeads(x).includes(k);}catch(e){return false;}}));if(!leads.length)return null;return lookRecord(d,leads,raw(A),raw(B),src);}
   let lk=null;
   function lookCancel(){if(lk){lk.ctl.abort();clearInterval(lk.timer);lk=null;}}
@@ -3934,7 +4029,7 @@ ${dyn}`;}
       if(data._from.decision==="met"&&data.stemi.decision!=="met"&&!(data.stemi.decision==="consult"&&(data.stemi.cutoff||/LVH|cut-off|mimic|repolari/i.test(S(data.stemi.criterion)+" "+S(data.stemi.reasoning))))){const fl=(fast.stemi.metLeads||[]).join(", ");
         data.stemi.decision="consult";data.stemi.criterion="Reads disagree on ST elevation";
         data.stemi.reasoning="The fast read found ST elevation meeting criteria"+(fl?" in "+fl:"")+", but a second, deeper read of the same photo did not. Check these leads on the paper yourself and call UMOC to discuss.";
-        data.stemi.warnings=["Two reads of this photo disagree about ST elevation"+(fl?" in "+fl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(data.stemi.warnings||[]);}
+        data.stemi.warnings=["Two reads of this photo disagree about ST elevation"+(fl?" in "+fl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(data.stemi.warnings||[]);pinDecision(data.stemi);}
       else if(data._from.decision==="met"&&data.stemi.decision==="met")data._confirmedYes=true;
       lookCancel();try{if(lookFromReads(data,fast,data,"thorough"))data._conf=computeConfidence(data);}catch(e){}
       if(applyCutoffRule(data))data._conf=computeConfidence(data);
@@ -3946,7 +4041,8 @@ ${dyn}`;}
     }catch(e){
       if(bg!==me)return;clearInterval(me.timer);bg=null;
       if(e&&e.code==="cancelled")return;
-      if(lastReport===fast&&yesFromPhoto(fast)){fast._verifyFailed=true;const y=window.scrollY;render(fast);window.scrollTo({top:y});}
+      if(lastReport===fast&&yesFromPhoto(fast)){fast._verifyFailed=true;const y=window.scrollY;render(fast);window.scrollTo({top:y});
+        setStatus("The second read did not finish, so the YES above is not double-checked. Check the leads on the paper.",{err:true});}
       const c=document.getElementById("bgCard");if(c){c.textContent="";c.appendChild(el("h3",null,"Thorough read didn't finish"));c.appendChild(el("p","lbl","The fast result above stands. You can try again."));const b=el("button","btn","Run thorough read");b.type="button";b.onclick=()=>runRead("thorough");c.appendChild(b);}
     }
   }
@@ -4127,7 +4223,7 @@ ${dyn}`;}
     if(pd){sessPend(null);if(files.length)setStatus("The app was closed before the reading started. Your photos are still here: tap Analyze ECG.");return;}
     const rp=o.report;
     if(rp&&rp.data&&Date.now()-rp.at<SESS_MAX){const d=rp.data;lastReport=d;
-      if(d.stemi&&typeof d.stemi.J!=="function"){try{d.stemi=Object.assign(evaluate(d,{age:parseInt($("age").value,10),sex:$("sex").value}),{decision:d.stemi.decision,criterion:d.stemi.criterion,reasoning:d.stemi.reasoning,warnings:d.stemi.warnings});}catch(e){}}
+      if(d.stemi&&typeof d.stemi.J!=="function"){try{d.stemi=Object.assign(evaluate(d,{age:parseInt($("age").value,10),sex:$("sex").value}),{decision:d.stemi.decision,criterion:d.stemi.criterion,reasoning:d.stemi.reasoning,warnings:d.stemi.warnings},d.stemi.forced?{forced:d.stemi.forced}:{},d.stemi.safest?{safest:d.stemi.safest}:{});}catch(e){}}
       if(d._mode==="fast"&&yesFromPhoto(d)&&!d._confirmedYes){if(files.length&&isNetlify)bgThorough(d);else d._verifyFailed=true;}
       else if(d._look&&d._look.pending){if(files.length&&isNetlify)lookStart(d);else{d._look.pending=false;d._look.failed=true;d._conf=computeConfidence(d);}}
       render(d);setStatus("Your last result is back (the app was closed). Tap New patient to start a new one.");return;}
@@ -4180,7 +4276,7 @@ ${dyn}`;}
   // A phone becomes the admin phone after the admin code is entered once; on a new phone, tap
   // "Built by JPS" in the Update log 5 times to open the admin login.
   // ---------- 6.6: System check ----------
-  const SRV_NEED="6.5";let srvOld="";
+  const SRV_NEED="6.6";let srvOld="";
   const verNum=v=>{const m=String(v||"").match(/^(\d+)\.(\d+)/);return m?Number(m[1])*1000+Number(m[2]):0;};
   // On opening: are the server files new enough for this app? (A partial upload to GitHub leaves old ones in place.)
   function srvVerCheck(){if(!isNetlify||navigator.onLine===false)return;fetch("/api/read?ver=1",{cache:"no-store"}).then(async r=>{let v="";if(r.ok&&/json/.test(r.headers.get("content-type")||""))v=String((await r.json()).v||"");
@@ -4304,7 +4400,7 @@ ${dyn}`;}
     const bbb=S((d.conduction||{}).bbb);
     // LBBB / paced: the standard mm thresholds don't apply. ST normally goes the OPPOSITE way to the QRS
     // ("discordant", expected). Only concordant ST, or ST/S ≥25%, is highlighted (modified Sgarbossa).
-    const lb=/LBBB|paced/i.test(bbb);
+    const lb=typeof r.wide==="boolean"?r.wide:/LBBB|paced/i.test(bbb);const lvhNA=r.lvh===true;
     const wrap=el("div");const g=el("div","leadmap");const cnt={ste:0,sub:0,std:0,chk:0};
     order.forEach(k=>{
       const o=L[k]||{},j=J(k),t=S(o.t).toLowerCase(),qp=S(o.qrs).toLowerCase(),qm=Number(o.qrs_mm)||0;
@@ -4319,8 +4415,9 @@ ${dyn}`;}
           else if(exc){cls+=" ste";badge="ST/S ≥25%";}
           else if(disc&&Math.abs(j)>=0.5){cls+=" disc";badge="expected";bcls="need dexp";}
         }else{
-          if(j>=thr(k))cls+=(r.edge||[]).includes(k)?" edge":" ste";else if(j<=-0.5)cls+=" std";else if(j>=0.5)cls+=" sub";
-          if(k==="V2"||k==="V3"||j>=0.5)badge="needs ≥"+thr(k);
+          // 7.5: with LVH the standard cut-offs are not valid, so a lead over the cut-off is amber "check", not red "meets".
+          if(j>=thr(k))cls+=((r.edge||[]).includes(k)||lvhNA)?" edge":" ste";else if(j<=-0.5)cls+=" std";else if(j>=0.5)cls+=" sub";
+          if(k==="V2"||k==="V3"||j>=0.5)badge=(lvhNA&&j>=thr(k))?"LVH: not valid":"needs ≥"+thr(k);
           if(o.stj_exact&&j<thr(k)&&j>=thr(k)-0.1){badge="just below ≥"+thr(k);bcls="need nearb";}
         }}
       const tx=tExpected(d,k);const tAbn=j!==null&&["inverted","biphasic","hyperacute"].includes(t)&&!tx;
@@ -4350,7 +4447,7 @@ ${dyn}`;}
     });
     // 7.3: the count first, so the grid can be read at a glance.
     {const sum=el("div","lsum"),n=(x,one,many)=>x+" "+(x===1?one:many);
-      if(!lb){if(cnt.ste)sum.appendChild(el("span","c-ste",n(cnt.ste,"lead meets threshold","leads meet threshold")));else sum.appendChild(el("span",null,"No lead meets threshold"));
+      if(!lb){if(cnt.ste)sum.appendChild(el("span","c-ste",n(cnt.ste,"lead meets threshold","leads meet threshold")));else sum.appendChild(el("span",null,lvhNA?"LVH: standard thresholds not valid":"No lead meets threshold"));
         if(cnt.sub)sum.appendChild(el("span","c-sub",cnt.sub+" elevated, below threshold"));if(cnt.std)sum.appendChild(el("span","c-std",cnt.std+" ST depression"));}
       else if(cnt.ste)sum.appendChild(el("span","c-ste",n(cnt.ste,"lead Sgarbossa-positive","leads Sgarbossa-positive")));
       if(cnt.chk)sum.appendChild(el("span","c-chk",cnt.chk+" to check on the paper"));
@@ -4432,6 +4529,25 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
+    {v:"7.6",d:"31 Dec 2026",t:"Opens fast on a weak signal, safer calculators, no stuck screens",i:[
+      "Weak signal: the installed app now opens from its saved copy after 3 seconds instead of waiting up to a minute for the network, and an error page from the site can no longer replace the saved copy.",
+      "The page no longer waits for the font download before it shows.",
+      "Photo upload: a slow upload is no longer cut off after 2 minutes while it is still moving. It stops only when nothing has moved for 45 seconds.",
+      "Access-code pop-up: closing it with a tap outside or the Back key no longer leaves the app stuck on 'Analyzing'. Only one pop-up can be open at a time.",
+      "Calculators: modified Sgarbossa is filled in from the reading only when the reading shows LBBB or a paced rhythm (a normal ECG was shown as POSITIVE). Its third criterion now needs ST elevation of at least 1 mm, and the S depth can be typed with or without a minus sign.",
+      "Calculators: the HEART 'ECG' points follow the score's own definition: LBBB, pacing and LVH give 1 point; a normal ECG gives 0; aVR and small elevation below the cut-off are not counted.",
+      "While a possible STEMI is still being confirmed by the second read, the call button, the Field actions and the copied handover line no longer already say YES.",
+      "The handover line of an incomplete reading now says it is incomplete and names the missing leads. With LVH the lead boxes are amber 'LVH: not valid' instead of red 'meets threshold'."]},
+    {v:"7.5",d:"31 Dec 2026",t:"Safer YES and NO: fixes from a full check by a team of test helpers",i:[
+      "A photo measurement is never rounded UP to a cut-off any more. Before, 0.75 mm was shown as 1 mm and could give a YES (for example at gain 20 mm/mV). Values are now cut down to the half millimetre below.",
+      "A 'Consult UMOC' that came from two reads disagreeing no longer turns into NO when Age or Sex is tapped again or the app is reopened.",
+      "A YES that only appears because the age or sex was changed now goes through the second read like any other photo YES.",
+      "LBBB, a paced rhythm or LVH can no longer give a YES through the left main / multivessel rule (iv): it goes to UMOC. A paced rhythm is recognised from the rhythm read or pacing spikes with a wide QRS, not only from the block field.",
+      "A confirmed OMI pattern now shows 'Consult UMOC' as the big answer instead of NO (service rule: OMI patterns go to UMOC). A NO with a possible, unconfirmed pattern says so inside the box.",
+      "Not a plain NO any more: a lead over the cut-off whose neighbour is not in the photo; ST depression of 1 mm or more in V1–V3 with inverted T; a reading where no lead could be read ('No reading: retake the photo'); a value that no ECG can show (over 20 mm).",
+      "Right-sided and posterior leads need two neighbouring leads, as the protocol says: V4R alone, or V7 with V9 but not V8, is 'Consult', not YES.",
+      "A Brugada or hyperkalaemia pattern at the cut-off is treated like the other look-alikes (consult unless the margin is clear), and the Protocol check now says the same as the decision box.",
+      "Learning: a new lesson is used by the reader only after an admin approved it on the Learning page. Removing a lesson always needs the admin code."]},
     {v:"7.4",d:"20 Nov 2026",t:"Cleaner Analyze page",i:[
       "The moving ECG strip moved from the top of the Analyze page to the top of the Learn ECG page, where it plays the rhythms from the guide.",
       "New patient moved into the Patient card, under the age-and-sex note. Analyze ECG now has the full width.",
@@ -4775,23 +4891,25 @@ ${dyn}`;}
       const mn=mimicNote(d);if(mn){d.stemi.warnings=(d.stemi.warnings||[]).concat([mn]);}}
     const st=d.stemi||{};const dec=["met","consult","not_met"].includes(st.decision)?st.decision:"consult";
     // A YES read only from the photo is shown as "Possible STEMI — confirming" until the second read agrees.
-    const pending=dec==="met"&&d._mode==="fast"&&!!bg&&bg.fast===d&&yesFromPhoto(d);
+    const pending=isPending(d);
     const box=el("div","stemi dz "+dec+(pending?" pending":""));box.setAttribute("role",dec==="met"?"alert":"note");
     box.appendChild(el("p","q","STEMI PPCI criteria met?"));
     const SV=x=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+x+'</svg>';
     const PHONE=SV('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>');
     {const IC={met:SV('<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>'),consult:PHONE,not_met:SV('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'),wait:SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')};
       const top=el("div","dz-top"),ic=el("span","dz-ic"),tx=el("div");ic.innerHTML=pending?IC.wait:IC[dec];
-      const big=pending?"Possible STEMI":dec==="met"?"YES":dec==="consult"?"Consult UMOC":"NO";
-      const sub=pending?"Confirming with a second read…":dec==="met"?"Activate STEMI pathway"+(d._confirmedYes?" · confirmed by 2 reads":""):dec==="consult"?"Criteria not fully met":st.incomplete?"In the "+(12-(st.missing||[]).length)+" leads shown — incomplete":"";
+      const big=pending?"Possible STEMI":dec==="met"?"YES":st.unreadable?"No reading":dec==="consult"?"Consult UMOC":"NO";
+      const sub=pending?"Confirming with a second read…":dec==="met"?"Activate STEMI pathway"+(d._confirmedYes?" · confirmed by 2 reads":""):st.unreadable?"Retake the photo and analyze again":dec==="consult"?"Criteria not fully met":st.incomplete?"In the "+(12-(st.missing||[]).length)+" leads shown — incomplete":"";
       tx.appendChild(el("div","a"+(big.length>3?" long":""),big));if(sub)tx.appendChild(el("p","dz-sub",sub));top.append(ic,tx);box.appendChild(top);}
-    if(dec!=="met"&&st.incomplete)box.appendChild(el("p","pend","Only "+(12-(st.missing||[]).length)+" of 12 leads are in this photo ("+(st.missing||[]).join(", ")+" missing). Add the missing page and analyze again before ruling out STEMI."));
+    if(dec!=="met"&&st.incomplete&&!st.unreadable)box.appendChild(el("p","pend","Only "+(12-(st.missing||[]).length)+" of 12 leads are in this photo ("+(st.missing||[]).join(", ")+" missing). Add the missing page and analyze again before ruling out STEMI."));
     if(pending)box.appendChild(el("p","pend",'A second, deeper read is checking this photo (about 45 s). If the monitor\'s own report says STEMI, or the patient is unstable, call UMOC now.'));
     if(d._verifyFailed&&dec==="met")box.appendChild(el("p","pend","The second read didn't finish, so this YES is not double-checked. Check the leads on the paper."));
+    else if(d._changedYes&&dec==="met"&&!pending)box.appendChild(el("p","pend","This YES appeared after the age or sex was changed, and it is not double-checked by a second read. Tap Analyze ECG to read the photo again, and check the leads on the paper."));
     if(st.criterion)box.appendChild(el("p","dz-crit",S(st.criterion)+(st.territory&&!S(st.criterion).includes(S(st.territory))?" · "+S(st.territory):"")));
     if(st.reasoning)box.appendChild(el("p","dz-why",S(st.reasoning)));
-    if(dec!=="not_met"){const a=el("a","call"),sp=el("span");a.href="tel:025048555";sp.innerHTML=PHONE;sp.appendChild(document.createTextNode("Call UMOC 02 504 8555"));a.appendChild(sp);
-      a.appendChild(el("small",null,dec==="met"?"Say: “STEMI Pathway Activation”":"For a conference call with the receiving facility"));box.appendChild(a);}
+    if(dec!=="not_met"){const a=el("a","call"),sp=el("span");a.href="tel:+97125048555";sp.innerHTML=PHONE;sp.appendChild(document.createTextNode("Call UMOC 02 504 8555"));a.appendChild(sp);
+      a.appendChild(el("small",null,pending?"Say: possible STEMI, the app is still confirming":dec==="met"?"Say: “STEMI Pathway Activation”":"For a conference call with the receiving facility"));box.appendChild(a);}
+    else if((st.omi||[]).length)box.appendChild(el("p","pend","A possible OMI pattern was seen (not confirmed): "+st.omi.map(x=>x.n).join(", ")+". Standard criteria are not met, but call UMOC to discuss. See the yellow box below."));
     else box.appendChild(el("p","dz-why","Manage per working diagnosis. Transport to the nearest appropriate facility."));
     if(rhCard&&rhCrit)report.appendChild(rhCard);
     report.appendChild(box);
@@ -4921,8 +5039,10 @@ ${dyn}`;}
       met:["Defib pads on; continuous monitoring.","Call UMOC 02 504 8555: \"STEMI Pathway Activation\", nearest approved PPCI facility, exact location. Stay on the call.","Give CASMEET on the conference call; depart scene as soon as possible.","Treat per Clinical Guidelines and Medication Formulary (antiplatelet, nitrate if SBP allows and no RV infarct / PDE-5 use, oxygen only if SpO₂ low).","Upload ECG and vitals; complete the STEMI Pathway tabs in SPMS.","Repeat 12-lead with any change; I-MIST-AMBO handover on arrival."],
       consult:["Call UMOC 02 504 8555 for a conference call with the receiving facility.","Repeat the 12-lead every 10–15 minutes or with any change in symptoms.","Record V7–V9 / V3R–V4R if posterior or right-ventricular involvement is suspected.","Manage per working diagnosis and Clinical Guidelines while awaiting advice."],
       not_met:["Manage per working diagnosis and Clinical Guidelines.","Repeat the 12-lead if symptoms change or persist.","Transport to the nearest appropriate receiving facility."]};
-    const fdec=(d.stemi&&d.stemi.decision)||"consult";
-    const fw=el("div");cxFlags(true).forEach(x=>fw.appendChild(el("div","flagline","⚠ "+x)));fw.appendChild(list(PROTO[fdec]||PROTO.consult));
+    const fpend=isPending(d),fdec=fpend?"consult":(d.stemi&&d.stemi.decision)||"consult";
+    const fw=el("div");cxFlags(true).forEach(x=>fw.appendChild(el("div","flagline","⚠ "+x)));
+    if(fpend)fw.appendChild(el("p","lbl","Possible STEMI: a second read is confirming it. This list changes to the activation steps if it is confirmed."));
+    fw.appendChild(list(PROTO[fdec]||PROTO.consult));
     const fc=arr(d.field).slice(0,3);if(fc.length){fw.appendChild(el("p","lbl","Rhythm-specific"));fw.appendChild(list(fc));}
     report.appendChild(fcard("actions","Field actions",fw,{sub:"service protocol",open:true}));
     const df=arr(d.differential);if(df.length)report.appendChild(fcard("diff","Differential",list(df),{sub:df.length+" to consider"}));

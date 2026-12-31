@@ -3,15 +3,20 @@
 // The log holds no photos and no patient details: only the app's decision and the reviewer's confirmed answer.
 import { getStore } from "@netlify/blobs";
 
-const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
+const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const clip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
 const LEADS = new Set(["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]);
 const MAX_LESSONS = 60, MAX_LOG = 2000;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
+// 7.5: a lesson is sent to the AI with every later reading on every phone, so adding one is an admin job.
+// A lesson saved with the team code alone waits as "pending" (shown on the Learning page, NOT sent to the AI)
+// until someone with the admin code approves it.
+const isAdmin = (req) => { const a = (process.env.ADMIN_CODE || "").trim(); return !!a && (req.headers.get("x-admin-code") || "").trim() === a; };
+
 export default async (req) => {
-  const code = process.env.APP_ACCESS_CODE;
-  if (!code || req.headers.get("x-access-code") !== code) return json({ error: "bad_code" }, 401);
+  const code = (process.env.APP_ACCESS_CODE || "").trim();
+  if (!code || (req.headers.get("x-access-code") || "").trim() !== code) return json({ error: "bad_code" }, 401);
 
   const store = getStore("ecg-learning");
   const doc = (await store.get("doc", { type: "json" })) || { lessons: [], stats: { correct: 0, corrected: 0 } };
@@ -64,6 +69,15 @@ export default async (req) => {
       return json({ ok: true });
     }
 
+    if (b.verdict === "approve") {
+      if (!isAdmin(req)) return json({ error: "Only an admin can approve lessons." }, 403);
+      const l = doc.lessons.find((x) => x.id === b.id);
+      if (!l) return json({ error: "not_found" }, 404);
+      delete l.pending;
+      await store.set("doc", JSON.stringify(doc));
+      return json({ ok: true });
+    }
+
     if (b.verdict === "correct") {
       doc.stats.correct = (doc.stats.correct || 0) + 1;
     } else if (b.verdict === "corrected") {
@@ -75,6 +89,7 @@ export default async (req) => {
         leads: Array.isArray(l.leads) ? l.leads.filter((x) => LEADS.has(x)) : [],
         role: ["ACP", "Physician", "Paramedic"].includes(l.role) ? l.role : "ACP",
         app_reading: clip(b.reading, 240),
+        ...(isAdmin(req) ? {} : { pending: true }),
       });
       if (doc.lessons.length > MAX_LESSONS) doc.lessons = doc.lessons.slice(-MAX_LESSONS);
       doc.stats.corrected = (doc.stats.corrected || 0) + 1;
@@ -82,12 +97,12 @@ export default async (req) => {
 
     if (b.logId) { const e = log.entries.find((x) => x.id === b.logId); if (e) { e.review = b.verdict; await store.set("log", JSON.stringify(log)); } }
     await store.set("doc", JSON.stringify(doc));
-    return json({ ok: true, stats: doc.stats });
+    return json({ ok: true, stats: doc.stats, pending: b.verdict === "corrected" && !isAdmin(req) });
   }
 
   if (req.method === "DELETE") {
-    const admin = process.env.ADMIN_CODE;
-    if (admin && req.headers.get("x-admin-code") !== admin && req.headers.get("x-access-code") !== admin) return json({ error: "Only an admin can remove lessons." }, 403);
+    // 7.5: removing a lesson always needs the admin code (before, a site without ADMIN_CODE let any phone delete).
+    if (!isAdmin(req)) return json({ error: "Only an admin can remove lessons." }, 403);
     const id = new URL(req.url).searchParams.get("id");
     doc.lessons = doc.lessons.filter((x) => x.id !== id);
     await store.set("doc", JSON.stringify(doc));

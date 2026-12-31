@@ -9,7 +9,7 @@
   },
   {
    "name": "syntax",
-   "cmd": "node --check netlify/functions/read-background.mjs && node --check netlify/functions/lessons.mjs && node --check netlify/functions/usage.mjs && cp netlify/edge-functions/read.js /tmp/read-check.mjs && node --check /tmp/read-check.mjs && node tests/page-syntax.mjs",
+   "cmd": "node --check sw.js && node --check netlify/functions/read-background.mjs && node --check netlify/functions/lessons.mjs && node --check netlify/functions/usage.mjs && cp netlify/edge-functions/read.js /tmp/read-check.mjs && node --check /tmp/read-check.mjs && node tests/page-syntax.mjs",
    "sec": 5
   },
   {
@@ -185,6 +185,56 @@
   {
    "name": "app-flow-old-server-files-no-model-info-no-reasons",
    "cmd": "node tests/browser.test.mjs . \"=flow: old server files (no model info, no reasons)\"",
+   "sec": 25
+  },
+  {
+   "name": "lessons-server",
+   "cmd": "node tests/lessons.test.mjs",
+   "sec": 10
+  },
+  {
+   "name": "offline-worker",
+   "cmd": "node tests/sw.test.mjs",
+   "sec": 10
+  },
+  {
+   "name": "safety-rounding",
+   "cmd": "node tests/safety.test.mjs . \"=rounding\"",
+   "sec": 40
+  },
+  {
+   "name": "safety-wide-qrs-and-lvh",
+   "cmd": "node tests/safety.test.mjs . \"=wide-qrs-and-lvh\"",
+   "sec": 60
+  },
+  {
+   "name": "safety-missing-and-extra-leads",
+   "cmd": "node tests/safety.test.mjs . \"=missing-and-extra-leads\"",
+   "sec": 55
+  },
+  {
+   "name": "safety-omi-pattern",
+   "cmd": "node tests/safety.test.mjs . \"=omi-pattern\"",
+   "sec": 30
+  },
+  {
+   "name": "safety-recheck-and-pending",
+   "cmd": "node tests/safety.test.mjs . \"=recheck-and-pending\"",
+   "sec": 70
+  },
+  {
+   "name": "safety-popups",
+   "cmd": "node tests/safety.test.mjs . \"=popups\"",
+   "sec": 30
+  },
+  {
+   "name": "safety-calculators",
+   "cmd": "node tests/safety.test.mjs . \"=calculators\"",
+   "sec": 60
+  },
+  {
+   "name": "safety-upload-and-fonts",
+   "cmd": "node tests/safety.test.mjs . \"=upload-and-fonts\"",
    "sec": 25
   }
  ]

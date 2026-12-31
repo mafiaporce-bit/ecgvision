@@ -79,7 +79,8 @@ nameSheet, codeSheet (access code), cxSheet. Camera guide: `cam*` functions near
 - Monitor statements: negation counts only inside its own clause (`monFlags`); statements of both Double-check readers are kept.
 - 7.10: no age or sex → no decision on screen. Second read YES after a first read with nothing over the cut-off → consult.
   Double-check keeps a pacing / block finding of either reader. Numbers confirmed by two readers are never rewritten by the
-  limb-lead arithmetic. An unconfirmed printed number never supplies the margin. A third decimal is cut, never rounded up.
+  limb-lead arithmetic, and ONE reader's copy is never "confirmed" (it needs two readers, or two confirmed limb leads).
+  An unconfirmed printed number never supplies the margin. A third decimal is cut, never rounded up.
 
 ## Server and settings (Netlify environment variables — values are secret, never in code or chat)
 `ANTHROPIC_API_KEY` (create with Expires: Never) · `APP_ACCESS_CODE` · `ADMIN_CODE` · `CLAUDE_MODEL` (main reader) ·
@@ -106,7 +107,7 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 - `node tests/safety.test.mjs [.] [group]` — one check per bug fixed in the HB run of 31 Dec 2026 (87 checks, 9 groups).
 - `node tests/critical.test.mjs [.] [C01,C13 | photo | edit | read]` — the 27 Critical bugs of the independent check (73 checks).
 - `node tests/high.test.mjs [.] [H01,M03 | checks | calc | text | log]` — the 25 High, 8 Medium, 1 Low of that check (57 checks).
-- `node tests/round2.test.mjs [.] [C28,C47 | reopen | flow | read | table]` — the Critical bugs of the SECOND check (54 checks).
+- `node tests/round2.test.mjs [.] [C28,R01 | reopen | flow | read | table | recheck]` — the Critical bugs of the SECOND check (68 checks).
   `qa/chatgpt-2026-12-31/` and `qa/chatgpt-2027-01-01/` hold the scripts and result lists of the two ChatGPT checks.
 - `node tests/lessons.test.mjs` (lesson approval and review log, 26) · `node tests/sw.test.mjs` (offline worker, 13).
 - `tests/harness.mjs` — `start()` → `open(scenario)`, `analyze(page, age, sex)`, `settle(page)`; `report({...})` builds

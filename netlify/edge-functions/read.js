@@ -29,7 +29,7 @@
 // printed-STJ check could not do their job, and the app carried on without saying so.
 import { getStore } from "@netlify/blobs";
 
-const VERSION = "6.7";
+const VERSION = "6.8";
 const API = "https://api.anthropic.com/v1/messages";
 const DEFAULT_MODEL = "claude-sonnet-5", DEFAULT_FAST = "claude-haiku-5-5";
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -208,7 +208,8 @@ const stjNum = (v) => {
   if (v === null || v === undefined || v === "") return null;
   // A typographic minus (−, –) is a minus: without this the sign would be dropped and a depression read as an elevation.
   const n = parseFloat(String(v).replace(/[\u2212\u2013\u2014]/g, "-").replace(",", ".").replace(/[^0-9.+-]/g, ""));
-  return isFinite(n) && Math.abs(n) <= 10 ? Math.round(n * 100) / 100 : null;
+  // 6.8: the printout has two decimals. A third decimal is cut off towards zero (0.995 stays 0.99): it is never rounded up to a cut-off.
+  return isFinite(n) && Math.abs(n) <= 10 ? Math.trunc(n * 100 + (n < 0 ? -1e-6 : 1e-6)) / 100 + 0 : null;
 };
 function stjTable(o) {
   if (failed(o)) return null;

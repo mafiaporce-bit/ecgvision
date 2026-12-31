@@ -57,13 +57,13 @@ export async function start(APP = ROOT, opt = {}) {
       if (url.pathname === "/api/lessons") return method === "GET" ? j({ lessons: [], stats: { correct: 0, corrected: 0 }, log: [] }) : (() => { let b = {}; try { b = JSON.parse(req.postData() || "{}"); } catch {} (log.lessons = log.lessons || []).push(b); return j({ ok: true, id: "log" + log.lessons.length }); })();
       if (url.pathname !== "/api/read") return route.fulfill({ status: 404, body: "nf" });
       if (sc.noServer) return route.fulfill({ status: 404, contentType: "text/html", body: "<h1>Not found</h1>" });
-      if (method === "GET" && url.searchParams.get("ver")) return sc.oldServer ? route.fulfill({ status: 204, body: "" }) : j({ v: sc.ver || "6.7" });
+      if (method === "GET" && url.searchParams.get("ver")) return sc.oldServer ? route.fulfill({ status: 204, body: "" }) : j({ v: sc.ver || "6.8" });
       if (method === "GET" && !url.searchParams.get("id")) return route.fulfill({ status: 204, body: "" });
       if (method === "DELETE") return j({ ok: true });
       if (method === "GET") { const job = jobs.get(url.searchParams.get("id")); if (job && sc.hold && sc.hold[job.kind]) return j({ status: "running", phase: "thinking" }); if (!job) return j({ status: "lost" }); job.polls++; if (job.polls < 2) return j({ status: "running", phase: "thinking" }); return j(job.result); }
       let body = {}; try { body = JSON.parse(req.postData() || "{}"); } catch {}
       log.posts.push(body.upload ? { upload: true, n: (body.images || []).length, bytes: (req.postData() || "").length, dims: body.images } : body.prompt ? { prompt: true, effort: body.effort, kind: /second-look measurer/.test(body.prompt) ? "look" : body.effort === "fast" ? "fast" : "thorough" } : Object.assign({}, body, { images: undefined }));
-      if (body.selftest) return sc.selftest ? j(sc.selftest.body, sc.selftest.status || 200) : j({ v: "6.7", key: true, admin: true, models: { main: "claude-sonnet-5", first: "claude-sonnet-5", help: "claude-haiku-5-5" }, effort: { fast: "low", thorough: "medium" }, custom: {}, store: { ok: true, ms: 80 }, background: { ok: true, status: 202, ms: 150 }, pings: [{ ok: true, model: "claude-sonnet-5", ms: 1300 }, { ok: true, model: "claude-haiku-5-5", ms: 700 }] });
+      if (body.selftest) return sc.selftest ? j(sc.selftest.body, sc.selftest.status || 200) : j({ v: "6.8", key: true, admin: true, models: { main: "claude-sonnet-5", first: "claude-sonnet-5", help: "claude-haiku-5-5" }, effort: { fast: "low", thorough: "medium" }, custom: {}, store: { ok: true, ms: 80 }, background: { ok: true, status: 202, ms: 150 }, pings: [{ ok: true, model: "claude-sonnet-5", ms: 1300 }, { ok: true, model: "claude-haiku-5-5", ms: 700 }] });
       if (body.upload) return j({ img: "abc123-" + "x".repeat(8) + (n++) });
       if (body.leads) return j(sc.leads || { leads: LEADS, a: LEADS, b: LEADS, errs: [] });
       if (body.stj && sc.holdStj) await sc.holdStj; if (body.stj && body.crop) return j(sc.stjRead || { stj: {}, found: false, read: 0, agree: 0, a: null, b: null, errs: [] });

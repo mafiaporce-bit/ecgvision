@@ -381,6 +381,131 @@
    "name": "critical-C27",
    "cmd": "node tests/critical.test.mjs . C27",
    "sec": 35
+  },
+  {
+   "name": "high-H01",
+   "cmd": "node tests/high.test.mjs . H01",
+   "sec": 40
+  },
+  {
+   "name": "high-H02",
+   "cmd": "node tests/high.test.mjs . H02",
+   "sec": 40
+  },
+  {
+   "name": "high-H03",
+   "cmd": "node tests/high.test.mjs . H03",
+   "sec": 40
+  },
+  {
+   "name": "high-H04",
+   "cmd": "node tests/high.test.mjs . H04",
+   "sec": 40
+  },
+  {
+   "name": "high-H05",
+   "cmd": "node tests/high.test.mjs . H05",
+   "sec": 40
+  },
+  {
+   "name": "high-H06",
+   "cmd": "node tests/high.test.mjs . H06",
+   "sec": 40
+  },
+  {
+   "name": "high-H18",
+   "cmd": "node tests/high.test.mjs . H18",
+   "sec": 40
+  },
+  {
+   "name": "high-H22",
+   "cmd": "node tests/high.test.mjs . H22",
+   "sec": 40
+  },
+  {
+   "name": "high-H07",
+   "cmd": "node tests/high.test.mjs . H07",
+   "sec": 40
+  },
+  {
+   "name": "high-H08",
+   "cmd": "node tests/high.test.mjs . H08",
+   "sec": 40
+  },
+  {
+   "name": "high-H09",
+   "cmd": "node tests/high.test.mjs . H09",
+   "sec": 40
+  },
+  {
+   "name": "high-H10",
+   "cmd": "node tests/high.test.mjs . H10",
+   "sec": 40
+  },
+  {
+   "name": "high-H11",
+   "cmd": "node tests/high.test.mjs . H11",
+   "sec": 40
+  },
+  {
+   "name": "high-M06",
+   "cmd": "node tests/high.test.mjs . M06",
+   "sec": 40
+  },
+  {
+   "name": "high-H14",
+   "cmd": "node tests/high.test.mjs . H14",
+   "sec": 40
+  },
+  {
+   "name": "high-H15",
+   "cmd": "node tests/high.test.mjs . H15",
+   "sec": 40
+  },
+  {
+   "name": "high-H16",
+   "cmd": "node tests/high.test.mjs . H16",
+   "sec": 40
+  },
+  {
+   "name": "high-H17",
+   "cmd": "node tests/high.test.mjs . H17",
+   "sec": 40
+  },
+  {
+   "name": "high-H19",
+   "cmd": "node tests/high.test.mjs . H19",
+   "sec": 40
+  },
+  {
+   "name": "high-H20",
+   "cmd": "node tests/high.test.mjs . H20",
+   "sec": 40
+  },
+  {
+   "name": "high-H21",
+   "cmd": "node tests/high.test.mjs . H21",
+   "sec": 40
+  },
+  {
+   "name": "high-H24",
+   "cmd": "node tests/high.test.mjs . H24",
+   "sec": 40
+  },
+  {
+   "name": "high-M07",
+   "cmd": "node tests/high.test.mjs . M07",
+   "sec": 40
+  },
+  {
+   "name": "high-H23",
+   "cmd": "node tests/high.test.mjs . H23",
+   "sec": 40
+  },
+  {
+   "name": "high-M03",
+   "cmd": "node tests/high.test.mjs . M03",
+   "sec": 40
   }
  ]
 }

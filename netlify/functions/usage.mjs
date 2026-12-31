@@ -53,7 +53,8 @@ export default async (req) => {
     if (ev !== "ping") {
       const d = b.d && typeof b.d === "object" ? b.d : {};
       const e = { t: now, dev, ev, d: { decision: clip(d.decision, 12), secs: Math.max(0, Math.min(900, Number(d.secs) || 0)), mode: clip(d.mode, 10), double: d.double === true, msg: clip(d.msg, 80) } };
-      writes.push(st.setJSON("ev/" + day(now) + "/" + now.toString(36) + "-" + Math.random().toString(36).slice(2, 7), e));
+      // 7.9: the phone and the kind of event are also in the key, so the day's totals can be counted from the keys alone.
+      writes.push(st.setJSON("ev/" + day(now) + "/" + now.toString(36) + "-" + Math.random().toString(36).slice(2, 7) + "~" + dev + "~" + ev, e));
     }
     await Promise.all(writes);
     return json({ ok: true });
@@ -82,10 +83,15 @@ export default async (req) => {
     ]);
     const devices = (await Promise.all(devKeys.slice(0, 300).map((b) => st.get(b.key, { type: "json" }).catch(() => null)))).filter(Boolean).sort((a, b) => b.last - a.last);
     const evKeys = today.concat(yday).map((b) => b.key).sort().reverse().slice(0, 150);
-    const events = (await Promise.all(evKeys.map((k) => st.get(k, { type: "json" }).catch(() => null)))).filter(Boolean);
+    const evRaw = await Promise.all(evKeys.map((k) => st.get(k, { type: "json" }).catch(() => null)));
+    const events = evRaw.filter(Boolean);
     const todayStats = { events: today.length, phones: new Set(), results: 0 };
-    // Count today's phones and readings from the newest 150 events (enough for a team).
-    events.filter((e) => day(e.t) === day(now)).forEach((e) => { todayStats.phones.add(e.dev); if (e.ev === "result") todayStats.results++; });
+    // 7.9: today's phones and readings are counted over the WHOLE day (from the keys), not only the newest 150 events.
+    const loaded = new Map(evKeys.map((k, i) => [k, evRaw[i]]));
+    const olderToday = today.map((b) => b.key).filter((k) => !k.includes("~") && !loaded.has(k)).slice(0, 400);
+    const olderEv = (await Promise.all(olderToday.map((k) => st.get(k, { type: "json" }).catch(() => null)))).filter(Boolean);
+    today.forEach((b) => { const m = /~([^~]+)~([a-z_]+)$/.exec(b.key); if (m) { todayStats.phones.add(m[1]); if (m[2] === "result") todayStats.results++; } else { const e = loaded.get(b.key); if (e) { todayStats.phones.add(e.dev); if (e.ev === "result") todayStats.results++; } } });
+    olderEv.forEach((e) => { todayStats.phones.add(e.dev); if (e.ev === "result") todayStats.results++; });
     // Remove events older than 30 days now and then.
     if (Math.random() < 0.1) {
       try {

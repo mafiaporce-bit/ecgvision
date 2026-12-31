@@ -36,6 +36,32 @@ r = await call("DELETE", null, { query: "?id=" + id1, admin: "adm" }); check("re
 for (let i = 0; i < 70; i++) await call("POST", lesson("FLOOD lesson number " + i));
 check("70 more lessons sent with the team code cannot push the approved lesson out", promptLessons().join("|").includes("MARKER-ADMIN"), promptLessons().join("|"));
 g = await call("GET"); check("  and at most 20 lessons wait for approval", g.j.lessons.filter((l) => l.pending).length === 20, g.j.lessons.filter((l) => l.pending).length);
+// 7.9 (M02, H23): the review log
+{ const two = await Promise.all(["AAA1", "BBB2"].map((rid) => call("POST", { verdict: "log", entry: { rid, decision: "not_met" } })));
+  g = await call("GET"); const rids = g.j.log.map((e) => e.rid);
+  check("two readings logged at the same moment are BOTH kept", two.every((x) => x.status === 200) && rids.includes("AAA1") && rids.includes("BBB2"), rids.join(","));
+  const id = two[0].j.id;
+  r = await call("POST", { verdict: "update", id, entry: { decision: "consult", criterion: "Second look found more ST elevation", conf: 60 } });
+  g = await call("GET"); const e = g.j.log.find((x) => x.id === id);
+  check("a later change of the decision updates the SAME log entry and keeps the first answer", r.status === 200 && e.decision === "consult" && e.first === "not_met" && g.j.log.filter((x) => x.rid === "AAA1").length === 1, JSON.stringify(e));
+  r = await call("POST", { verdict: "reference", id, ref: "stemi" }); g = await call("GET");
+  check("the confirmed answer is attached to that entry", r.status === 200 && g.j.log.find((x) => x.id === id).ref === "stemi");
+  r = await call("POST", { verdict: "update", id: "nope", entry: { decision: "consult" } }); check("updating an unknown entry is refused", r.status === 404, r.status);
+  // an entry from the OLD single list can still be found and updated
+  const st = globalThis.__BLOBS.get("ecg-learning"); st.set("log", JSON.stringify({ entries: [{ id: "oldone", rid: "OLD1", decision: "not_met" }] }));
+  r = await call("POST", { verdict: "reference", id: "oldone", ref: "not_stemi" }); g = await call("GET");
+  check("readings logged by the old version are still listed and can be reviewed", r.status === 200 && (g.j.log.find((x) => x.id === "oldone") || {}).ref === "not_stemi"); }
+// 7.9: packing old entries into archive files loses nothing, and a packed entry can still be found and updated
+{ const st = globalThis.__BLOBS.get("ecg-learning"); let first = "";
+  for (let i = 0; i < 320; i++) { const x = await call("POST", { verdict: "log", entry: { rid: "P" + i, decision: "not_met" } }); if (i === 0) first = x.j.id; }
+  const before = (await call("GET")).j.log.length;
+  await Promise.all([call("POST", { verdict: "log", pack: true, entry: { rid: "PK1", decision: "met" } }), call("POST", { verdict: "log", pack: true, entry: { rid: "PK2", decision: "met" } })]);
+  g = await call("GET"); const ids = g.j.log.map((e) => e.id), rids = g.j.log.map((e) => e.rid);
+  const singles = [...st.keys()].filter((k) => k.startsWith("log/")).length, arcs = [...st.keys()].filter((k) => k.startsWith("logarc/")).length;
+  check("old readings are packed into archive files: none lost, none doubled (two packers at once)", g.j.log.length === before + 2 && new Set(ids).size === ids.length && rids.includes("P0") && rids.includes("P319") && rids.includes("PK1") && arcs >= 1 && singles <= 160, `${before} -> ${g.j.log.length}, single files ${singles}, archives ${arcs}`);
+  r = await call("POST", { verdict: "update", id: first, entry: { decision: "consult" } }); g = await call("GET");
+  check("a packed reading can still be updated", r.status === 200 && g.j.log.find((e) => e.id === first).decision === "consult" && g.j.log.filter((e) => e.id === first).length === 1);
+  check("the log is returned oldest first", g.j.log.every((e, i, a) => !i || String(a[i - 1].date) <= String(e.date))); }
 // read.js: the block added to the AI prompt uses approved lessons only
 const src = fs.readFileSync(path.join(tmp, "read.mjs"), "utf8");
 check("read.js filters out pending lessons before building the AI prompt", /\.filter\(\(l\) => l && !l\.pending\)/.test(src));

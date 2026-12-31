@@ -9,7 +9,8 @@ import { getStore } from "@netlify/blobs";
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const clip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
 const DEV = /^[a-z0-9]{8,24}$/;
-const EVENTS = new Set(["open", "ping", "back", "photo", "analyze", "result", "error", "camera"]);
+// 7.6: the app also sends reuse, calc, guided, handover, layout and leadmap; they were refused (HTTP 400) before.
+const EVENTS = new Set(["open", "ping", "back", "photo", "analyze", "result", "error", "camera", "reuse", "calc", "guided", "handover", "layout", "leadmap"]);
 const DAY = 86400000, KEEP_DAYS = 30;
 const day = (t) => new Date(t + 4 * 3600000).toISOString().slice(0, 10); // UAE date (UTC+4)
 

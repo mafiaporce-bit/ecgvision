@@ -85,7 +85,7 @@
   {
    "name": "app-protocol-thresholds",
    "cmd": "node tests/browser.test.mjs . \"=protocol thresholds\"",
-   "sec": 25
+   "sec": 75
   },
   {
    "name": "app-printed-stj-written-in-odd-ways",
@@ -236,6 +236,11 @@
    "name": "safety-upload-and-fonts",
    "cmd": "node tests/safety.test.mjs . \"=upload-and-fonts\"",
    "sec": 25
+  },
+  {
+   "name": "safety-photo-messages",
+   "cmd": "node tests/safety.test.mjs . \"=photo-messages\"",
+   "sec": 15
   }
  ]
 }

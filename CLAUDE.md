@@ -14,35 +14,37 @@ Read this first before changing anything. Keep it under 150 lines and update it 
 ## Files
 | File | What |
 |---|---|
-| `index.html` | The whole app (about 5,800 lines): styles 16–1086, pages 1088–1665, script 1 1667–4952, script 2 (Learn ECG) 4953–5759 |
-| `sw.js` | Offline shell. Cache name `eqg-shell-vN` |
+| `index.html` | The whole app (about 5,900 lines): styles 19–1089, pages 1091–1668, script 1 1670–5072, script 2 (Learn ECG) 5073–5879 |
+| `sw.js` | Offline shell. Cache name `eqg-shell-vN`. Page: network first, saved copy after 3 s (`openPage`); only HTTP 200 is saved |
 | `netlify/edge-functions/read.js` | `/api/read`: access code, photo upload, side checks, starts the read, system check. `VERSION` |
 | `netlify/functions/read-background.mjs` | The long AI read (background function, up to 15 min) |
-| `netlify/functions/lessons.mjs` | `/api/lessons`: review log + learning notes |
+| `netlify/functions/lessons.mjs` | `/api/lessons`: review log + lessons. A lesson is `pending` until an admin approves it; only approved ones go to the AI |
 | `netlify/functions/usage.mjs` | `/api/usage`: usage log |
 | `netlify/functions/analyze.mjs` | Old, unused |
 | `tests/` | Automatic tests (see Tests) · `ci/` + `.github/workflows/cpst.yml` flash mode · `qa/atc/` helper-team records |
 
-## Pages (`<section id="page-…">`, switched by `show(p)` / `go(p)` near line 1720)
-analyze (home, 1112) · criteria (1179) · enhanced (1216) · omi (1230) · bbb (1236) · rhythms (1263) · calc (1281) ·
-pathway (1288) · learning (1309) · learnecg (1322). Bottom nav: Analyze, Criteria, Pathway, Learn ECG, Learning.
-Pop-ups ("sheets", `sheetOpen(id)` 1691): sexSheet, ageSheet, laySheet (printout layout), setSheet (Settings),
+## Pages (`<section id="page-…">`, switched by `show(p)` / `go(p)` near line 1727)
+analyze (home, 1115) · criteria (1182) · enhanced (1219) · omi (1233) · bbb (1239) · rhythms (1266) · calc (1284) ·
+pathway (1291) · learning (1312) · learnecg (1325). Bottom nav: Analyze, Criteria, Pathway, Learn ECG, Learning.
+Pop-ups ("sheets", `sheetOpen(id)` 1696, one at a time; `sheetOnClose` tells a waiter it was closed): sexSheet, ageSheet, laySheet (printout layout), setSheet (Settings),
 nameSheet, codeSheet (access code), cxSheet. Camera guide: `cam*` functions near 2480.
 
 ## How a reading works (script 1)
-1. Photos: `shrinkAll` (1900) makes ≤1568 px JPEGs, uploads once per patient.
-2. `buildPrompt` (3101) → POST `/api/read` → job id → poll. Fast read first (effort low), then when the result is
-   risky a thorough read (`bgThorough` 3923) or a second look at borderline leads (`lookStart` 3900).
-3. `finishRead` (3806) runs the pipeline in this order — **do not reorder without tests**:
-   `expandCompact` (3429) → `applyPaper` → `applyVisible` → `applyMonitorSTJ` (3229, printed STJ table; `einthoven`
-   3215 checks limb leads) → `applyMonitorAxis` → `settleDisagreements` → `applyMonitorStatement` → `applyDevice` →
-   `evaluate` (3559, the protocol: thresholds, contiguous leads, criteria i–vi, OMI) → `stjAltDecide` →
-   `applyCutoffRule` → `monitorGuard` (monitor's own statement vs photo read) → `computeConfidence` (3318).
-4. `render` (4762): decision box → OmniHeart triage (`omniTriage` 2820) → "Check before acting" box (all warnings) →
-   interpretation card (`headline` 2854) → `leadMap` (4301) → folding sections (`fcard`).
-- Safety helpers: `safestOfTwo`, `mergeReads` (Double-check), same-photo cache (fingerprint, 12 h).
-- Pixel digitizer `DG` (2647): test mode only, off by default, never used for decisions.
-- Test hooks on `window`: `__last()`, `__einthoven`, `__monFlags`, `__headline`, `__sysCheck`, `goPage`.
+1. Photos: `shrinkAll` (1906) makes ≤1568 px JPEGs, uploads once per patient.
+2. `buildPrompt` (3149) → POST `/api/read` → job id → poll. Fast read first (effort low), then when the result is
+   risky a thorough read (`bgThorough` 4018) or a second look at borderline leads (`lookStart` 3995).
+3. `finishRead` (3901) runs the pipeline in this order — **do not reorder without tests**:
+   `expandCompact` (3477) → `applyPaper` → `applyVisible` → `applyMonitorSTJ` (3277, printed STJ table; `einthoven`
+   3263 checks limb leads) → `applyMonitorAxis` → `settleDisagreements` → `applyMonitorStatement` → `applyDevice` →
+   `evaluate` (3610, the protocol: thresholds, contiguous leads, criteria i–vi, OMI) → `stjAltDecide` →
+   `applyCutoffRule` → `monitorGuard` (monitor's own statement vs photo read) → `computeConfidence` (3366).
+4. `render` (4878): decision box → OmniHeart triage (`omniTriage` 2841) → "Check before acting" box (all warnings) →
+   interpretation card (`headline` 2876) → `leadMap` (4397) → folding sections (`fcard`).
+- Safety helpers: `safestOfTwo`, `mergeReads` (Double-check), same-photo cache (fingerprint, 12 h), `halfDown`
+  (3607, photo values are cut down, never rounded up), `pinDecision` / `keepForced` (2799, a "reads disagree" consult
+  survives `reEvalHook` 3119 = age or sex tapped again), `isPending` (2908, a photo YES still being confirmed).
+- Pixel digitizer `DG` (2659): test mode only, off by default, never used for decisions.
+- Test hooks on `window`: `__last()`, `__einthoven`, `__monFlags`, `__headline`, `__handover`, `__sysCheck`, `goPage`.
 
 ## Rules of the reading logic (never weaken these)
 - Thresholds: V2–V3 ≥2.5 mm men <40, ≥2 mm men ≥40, ≥1.5 mm women; other leads ≥1 mm; two contiguous leads.
@@ -51,6 +53,12 @@ nameSheet, codeSheet (access code), cxSheet. Camera guide: `cam*` functions near
 - Unconfirmed printed numbers are never treated as exact; if the answer depends on them → consult.
 - Photo YES vs monitor "Normal ECG", or photo NO vs monitor STEMI banner → consult, check the paper.
 - The same photos must give the same reading. The header line must agree with the final numbers.
+- A photo value is never rounded UP to a cut-off (0.75 mm is 0.5, not 1). Over 20 mm is not a measurement.
+- Never a plain NO for: a confirmed OMI pattern (→ consult, UMOC decides), a lead over its cut-off beside a lead that
+  is not in the photo, ST depression ≥1 mm in V1–V3, no lead readable ("No reading"), two reads that disagree.
+- Extra leads need two neighbours: V3R+V4R, V7+V8 or V8+V9. LBBB / paced / LVH never activate through (iv).
+- Paced = block field says so, OR rhythm read "paced", OR pacing spikes with QRS ≥120 ms (`st.wide`).
+- A YES read from the photo always goes through the second read, also when it appears after an age / sex change.
 
 ## Server and settings (Netlify environment variables — values are secret, never in code or chat)
 `ANTHROPIC_API_KEY` (create with Expires: Never) · `APP_ACCESS_CODE` · `ADMIN_CODE` · `CLAUDE_MODEL` (main reader) ·
@@ -61,18 +69,22 @@ Netlify Blobs stores: `ecg-jobs` (photos about 45 min, results 3 h), `ecg-learni
 
 ## Saved on the phone (localStorage, through `store.get/set`, line 1675)
 `eqg-code` access code · `eqg-name` medic name · `eqg-layout` · `eqg-paper` · `eqg-sections` (Settings switches) ·
-`eqg-fold` (open/closed sections) · `eqg-dbl` · `eqg-dev` · `eqg-isadmin`. No patient data is stored on the phone.
+`eqg-fold` (open/closed sections) · `eqg-dbl` · `eqg-dev` · `eqg-isadmin` · `eqg-sess` (age, sex, last result,
+up to 3 h). IndexedDB keeps the current photos (up to 3 h) and the same-photo cache `readcache` (12 h). So the
+phone DOES hold the last photos and result for a few hours; New patient clears the session (not yet the cache).
 
 ## Look
 - Phone first (about 360–430 px). Small-phone rules at 320/370/380 px. Light theme only (`data-theme="light"`);
   the Learn ECG heart explorer (`.ecgx`) has its own dark look.
 - Tokens in `:root`: `--card --ink --soft --line --field --accent --crit --warn --ok`. Helpers: `el(tag,class,text)`
-  (4278), `card()`, `fcard()` folding card, `list()`.
+  (4374), `card()`, `fcard()` folding card, `list()`.
 - No generic coloured accent strips on cards. Colour only where it means something (red = meets threshold).
 
 ## Tests (made-up data only: scripted AI answers, synthetic picture, no key, no internet)
 - `node tests/server.test.mjs` — server files against a stand-in AI service (37 checks).
 - `node tests/browser.test.mjs [.] [name filter]` — the real page in Chromium (161+ checks). `PREVIEW=1` saves pictures.
+- `node tests/safety.test.mjs [.] [group]` — one check per bug fixed in the HB run of 31 Dec 2026 (71 checks, 9 groups).
+- `node tests/lessons.test.mjs` (lesson approval, 16) · `node tests/sw.test.mjs` (offline worker, 13).
 - `tests/harness.mjs` — `start()` → `open(scenario)`, `analyze(page, age, sex)`, `settle(page)`; `report({...})` builds
   a scripted AI answer. Use it for new tests and for helper agents.
 - Needs `playwright` (`cd tests && npm i`, or `NODE_PATH` to a global install). Output goes to `tests/out/` (ignored).
@@ -82,7 +94,7 @@ Netlify Blobs stores: `ecg-jobs` (photos about 45 min, results 3 h), `ecg-learni
 - The tests cannot reach the real AI service. After a deploy: Settings → Run system check on a real phone.
 
 ## Release steps
-1. Bump `APP_VERSION` and add a `CHANGELOG` entry (4434) — every change gets its own version and entry.
+1. Bump `APP_VERSION` and add a `CHANGELOG` entry (4531) — every change gets its own version and entry.
 2. Server change: bump `VERSION` in read.js (and `SRV_NEED` if the app needs it).
 3. Shell change (icons, manifest, sw): bump `CACHE` in `sw.js`. The page itself is fetched network-first.
 4. Run all tests (or flash mode). Write "✅ CPST passed" only when everything passed.

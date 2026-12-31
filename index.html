@@ -264,7 +264,7 @@ nav.bottom button[aria-current="page"]{color:var(--accent);font-weight:700}
 .pick .pi{display:flex;color:var(--accent)} .pick .pi svg{width:20px;height:20px}
 .pick .chev{width:18px;height:18px;color:var(--soft)}
 .scrim{position:fixed;inset:0;background:rgba(10,18,28,.55);z-index:30}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--card);border-radius:24px 24px 0 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom,0px));max-width:560px;margin:0 auto;box-shadow:0 -6px 24px rgba(0,0,0,.2)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--card);border-radius:24px 24px 0 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom,0px));max-width:560px;margin:0 auto;box-shadow:0 -6px 24px rgba(0,0,0,.2);max-height:100vh;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}
 @media (prefers-reduced-motion:no-preference){.sheet:not([hidden]){animation:up .2s ease-out}@keyframes up{from{transform:translateY(30px);opacity:.4}}}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
 .sheet h2{margin:0;font-size:1.3rem;font-weight:900}
@@ -2992,12 +2992,17 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     show=cRes(c);c.appendChild(el("p","csrc","Driver BE, Khalil A, Henry T, Kazmi F, Adil A, Smith SW. J Electrocardiol 2017 (4-variable formula, cut-off 18.2)."));upd();return c;}
   function calcQtc(p){const c=cCard("QTc (corrected QT)","Bazett over-corrects at fast rates and under-corrects at slow rates; Fridericia is steadier. The monitor's printed QTc is shown when it was read.");
     const v={qt:p.qt||null,hr:p.rate||null},sex=p.sex;let show=null;
-    const upd=()=>{if(!show)return;if(!(v.qt>0&&v.hr>0)){show("","Enter QT and heart rate","");return;}const rr=60/v.hr,bz=Math.round(v.qt/Math.sqrt(rr)),fr=Math.round(v.qt/Math.cbrt(rr)),lim=sex==="Female"?460:450,worst=Math.max(bz,fr),lv=worst>=500?"high":worst>lim?"mod":"low";
+    const upd=()=>{if(!show)return;if(!(v.qt>0&&v.hr>0)){show("","Enter QT and heart rate","");return;}
+      if(v.qt<200||v.qt>800||v.hr<20||v.hr>300){show("","Check the numbers",v.qt<200||v.qt>800?"QT is entered in milliseconds (for example 400), between 200 and 800.":"Heart rate must be between 20 and 300 per minute.");return;} // 7.6
+      const rr=60/v.hr,bz=Math.round(v.qt/Math.sqrt(rr)),fr=Math.round(v.qt/Math.cbrt(rr)),lim=sex==="Female"?460:450,worst=Math.max(bz,fr),lv=worst>=500?"high":worst>lim?"mod":"low";
       show(lv,"QTc "+fr+" ms (Fridericia) · "+bz+" ms (Bazett)",(worst>=500?"≥ 500 ms: high risk of torsades. Avoid QT-prolonging drugs; magnesium for torsades; monitor closely.":worst>lim?"Prolonged for "+(sex||"this patient").toLowerCase()+" (limit "+lim+" ms). Avoid QT-prolonging drugs; electrolytes in hospital.":"Within normal limits (limit "+lim+" ms).")+(p.qtcPrinted?" Monitor printed QTc "+p.qtcPrinted+" ms.":""));};
     cNum(c,[{label:"QT",unit:"ms",val:v.qt,ph:"e.g. 380",on:x=>{v.qt=x;upd();},pre:!!p.qt},{label:"Heart rate",unit:"/min",val:v.hr,ph:"e.g. 75",on:x=>{v.hr=x;upd();},pre:!!p.rate}]);
     show=cRes(c);c.appendChild(el("p","csrc","Bazett 1920; Fridericia 1920. Limits: > 450 ms men, > 460 ms women; ≥ 500 ms high risk."));upd();return c;}
   function calcShock(p){const c=cCard("Shock index","Heart rate ÷ systolic BP: a quick flag for occult shock in bleeding, sepsis and trauma.");const v={hr:p.rate||null,sbp:null};let show=null;
-    const upd=()=>{if(!show)return;if(!(v.hr>0&&v.sbp>0)){show("","Enter heart rate and systolic BP","");return;}const si=v.hr/v.sbp,lv=si>=1?"high":si>=0.9?"mod":"low";
+    const upd=()=>{if(!show)return;if(!(v.hr>0&&v.sbp>0)){show("","Enter heart rate and systolic BP","");return;}
+      if(v.hr<20||v.hr>300||v.sbp<30||v.sbp>300){show("","Check the numbers",v.hr<20||v.hr>300?"Heart rate must be between 20 and 300 per minute.":"Systolic BP must be between 30 and 300 mmHg.");return;} // 7.6
+      // 7.6: the band is chosen from the number as shown (2 decimals), so "1.00" is never called borderline.
+      const si=Math.round(v.hr/v.sbp*100)/100,lv=si>=1?"high":si>=0.9?"mod":"low";
       show(lv,"Shock index "+si.toFixed(2),lv==="high"?"≥ 1.0: high risk of haemodynamic compromise; treat the cause, early notification.":lv==="mod"?"0.9–1.0: borderline; reassess often.":"< 0.9: within the usual range (0.5–0.7).");};
     cNum(c,[{label:"Heart rate",unit:"/min",val:v.hr,ph:"e.g. 110",on:x=>{v.hr=x;upd();},pre:!!p.rate},{label:"Systolic BP",unit:"mmHg",val:null,ph:"e.g. 95",on:x=>{v.sbp=x;upd();}}]);
     show=cRes(c);c.appendChild(el("p","csrc","Allgöwer & Burri 1967; Rady MY et al. 1994."));upd();return c;}
@@ -3105,10 +3110,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(!patientOK()){setStatus("Enter age and sex first.",{err:true});return;}
     const ok=[...list].filter(f=>/^image\//.test(f.type));
     if(!ok.length){setStatus("That file isn't an image. Use a JPEG, PNG or WebP photo.",{err:true});return;}
-    const before=files.length;const added=[];ok.forEach(f=>{if(files.length<maxCount){files.push(f);added.push(f);}});if(added.length){added.forEach(f=>{try{fpOf(f);}catch(e){}});window.__rdQueue(added);window.__track&&window.__track("photo");}if(ok.length>files.length-before)setStatus("Maximum "+maxCount+" photos per patient. Extra photos were not added.",{err:true});
-    renderThumbs();refresh();if(sample&&imagesOK)setStatus("Ready. Tap Analyze ECG.");
+    const before=files.length;const added=[];ok.forEach(f=>{if(files.length<maxCount){files.push(f);added.push(f);}});if(added.length){added.forEach(f=>{try{fpOf(f);}catch(e){}});window.__rdQueue(added);window.__track&&window.__track("photo");}const tooMany=ok.length>files.length-before;if(tooMany)setStatus("Maximum "+maxCount+" photos per patient. Extra photos were not added.",{err:true});
+    renderThumbs();refresh();if(sample&&imagesOK&&!tooMany)setStatus("Ready. Tap Analyze ECG."); // 7.6: the "maximum photos" message stays on screen
   }
-  function renderThumbs(){sessPhotos();thumbs.textContent="";files.forEach((f,i)=>{const d=document.createElement("div");d.className="thumb";const img=document.createElement("img");img.alt="ECG image "+(i+1);const u=URL.createObjectURL(f);img.src=u;img.onload=()=>URL.revokeObjectURL(u);const b=document.createElement("button");b.textContent="Remove";b.setAttribute("aria-label","Remove image "+(i+1));b.onclick=()=>{files.splice(i,1);renderThumbs();refresh();};const rb=document.createElement("button");rb.type="button";rb.className="rot";rb.textContent="↻";rb.setAttribute("aria-label","Turn image "+(i+1));rb.onclick=()=>window.__rotOpen(f);d.append(img,b,rb);if(window.__autoTurned(f)){const tb=document.createElement("span");tb.className="turned";tb.textContent="✓ Turned";tb.title="Turned upright automatically";d.appendChild(tb);}thumbs.appendChild(d);});}
+  function renderThumbs(){sessPhotos();thumbs.textContent="";files.forEach((f,i)=>{const d=document.createElement("div");d.className="thumb";const img=document.createElement("img");img.alt="ECG image "+(i+1);const u=URL.createObjectURL(f);img.src=u;img.onload=()=>URL.revokeObjectURL(u);const b=document.createElement("button");b.textContent="Remove";b.setAttribute("aria-label","Remove image "+(i+1));b.onclick=()=>{files.splice(i,1);renderThumbs();refresh();if(!files.length&&!busy)setStatus(patientOK()?"Add an ECG image.":"Enter age and sex, then add an ECG image.");};const rb=document.createElement("button");rb.type="button";rb.className="rot";rb.textContent="↻";rb.setAttribute("aria-label","Turn image "+(i+1));rb.onclick=()=>window.__rotOpen(f);d.append(img,b,rb);if(window.__autoTurned(f)){const tb=document.createElement("span");tb.className="turned";tb.textContent="✓ Turned";tb.title="Turned upright automatically";d.appendChild(tb);}thumbs.appendChild(d);});}
   $("camInput").onchange=e=>{const fl=[...e.target.files];e.target.value="";if(window.__gcGot&&window.__gcGot(fl))return;addFiles(fl);};
   $("fileInput").onchange=e=>{addFiles(e.target.files);e.target.value="";};
   ["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
@@ -3680,7 +3685,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       // 7.5: ST depression of 1 mm or more in V1–V3 with inverted T is not the classic posterior picture, but it is not a NO either.
       up("consult","ST depression in V1–V3","ST depression of 1 mm or more in "+pdAll.join(", ")+" with inverted T waves. This is not the classic posterior pattern (upright T), but it can still be posterior or anterior ischaemia. Record V7–V9 and discuss with UMOC.");
       r.checks.push({ok:null,t:"(ii) Posterior: ST depression "+pdAll.join(", ")+" with inverted T (not the classic pattern). Record V7–V9 and discuss with UMOC."});}
-    else r.checks.push({ok:false,t:"(ii) Posterior STEMI: no ST depression pattern in V1–V3."});
+    else r.checks.push({ok:false,t:"(ii) Posterior STEMI: no ST depression of 1 mm or more in two of V1–V3."});
     // (iii) LCx / RV
     const rv=["V3R","V4R"].filter(k=>X(k)!==null&&X(k)>=1);
     if(postPair&&!(pd.length>=2)){up("met","(iii) LCx occlusion","STE ≥0.5 mm in "+post.join(", ")+".");r.checks.push({ok:true,t:"(iii) LCx occlusion MET."});}
@@ -3712,7 +3717,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       if(seen||(dep05.length>=6&&aVRe>=0.5)){
         up("consult","(iv) Possible left main / multivessel pattern",(seen?"The AI's overall read sees diffuse ST depression with ST elevation in aVR/V1":"ST depression in "+dep05.length+" leads ("+dep05.join(", ")+") with ST elevation in aVR/V1")+", but the measured values are below the criterion (≥1 mm in 6 leads + aVR/V1 elevation). Check these leads on the paper and call UMOC to discuss.");
         r.checks.push({ok:null,t:"(iv) Possible left main / multivessel pattern: "+(seen?"seen by the AI's overall read":"ST depression in "+dep05.length+" leads")+", measured values below the criterion. Discuss with UMOC."});}
-      else r.checks.push({ok:false,t:"(iv) Multivessel / left main: ST depression ≥1 mm in "+dep.length+" of 6 required leads."});}
+      else r.checks.push({ok:false,t:"(iv) Multivessel / left main: not met. ST depression ≥1 mm in "+dep.length+" lead"+(dep.length===1?"":"s")+" (6 needed)"+(dep.length>=6?", but no ST elevation in aVR or V1":"")+"."});}
     // (v) / (vi) Bundle branch block
     if(lbbb){up("consult","(v) LBBB / paced rhythm","With high clinical suspicion of ongoing ischaemia, manage as STEMI. Discuss with UMOC.");r.checks.push({ok:null,t:"(v) LBBB / paced: manage as STEMI if high clinical suspicion."});}
     if(rbbb){up("consult","(vi) RBBB","With high clinical suspicion of ongoing ischaemia, manage as STEMI. Discuss with UMOC.");r.checks.push({ok:null,t:"(vi) RBBB: manage as STEMI if high clinical suspicion."});}
@@ -4537,7 +4542,8 @@ ${dyn}`;}
       "Calculators: modified Sgarbossa is filled in from the reading only when the reading shows LBBB or a paced rhythm (a normal ECG was shown as POSITIVE). Its third criterion now needs ST elevation of at least 1 mm, and the S depth can be typed with or without a minus sign.",
       "Calculators: the HEART 'ECG' points follow the score's own definition: LBBB, pacing and LVH give 1 point; a normal ECG gives 0; aVR and small elevation below the cut-off are not counted.",
       "While a possible STEMI is still being confirmed by the second read, the call button, the Field actions and the copied handover line no longer already say YES.",
-      "The handover line of an incomplete reading now says it is incomplete and names the missing leads. With LVH the lead boxes are amber 'LVH: not valid' instead of red 'meets threshold'."]},
+      "The handover line of an incomplete reading now says it is incomplete and names the missing leads. With LVH the lead boxes are amber 'LVH: not valid' instead of red 'meets threshold'.",
+      "Small things: QTc and shock index refuse numbers no patient can have; pop-ups fit a phone held sideways; the 'maximum 5 photos' message stays on screen; the status line resets when the last photo is removed."]},
     {v:"7.5",d:"31 Dec 2026",t:"Safer YES and NO: fixes from a full check by a team of test helpers",i:[
       "A photo measurement is never rounded UP to a cut-off any more. Before, 0.75 mm was shown as 1 mm and could give a YES (for example at gain 20 mm/mV). Values are now cut down to the half millimetre below.",
       "A 'Consult UMOC' that came from two reads disagreeing no longer turns into NO when Age or Sex is tapped again or the app is reopened.",

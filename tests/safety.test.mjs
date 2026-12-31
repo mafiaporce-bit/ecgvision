@@ -200,6 +200,21 @@ group("popups", async () => {
   await o.ctx.close();
 });
 
+group("photo-messages", async () => {
+  // A8 / C6: the "maximum photos" message must stay visible; A7 / C7: the status goes back when the last photo is removed.
+  const hm = await import("./harness.mjs"), photoBuf = (await import("node:fs")).readFileSync(hm.PHOTO);
+  const o = await h.open({ viewport: { width: 390, height: 844 }, fast: F({}) });
+  await o.page.evaluate(() => { const A = document.getElementById("age"), S = document.getElementById("sex"); A.value = "60"; S.value = "Male"; A.dispatchEvent(new Event("change", { bubbles: true })); S.dispatchEvent(new Event("change", { bubbles: true })); });
+  await o.page.setInputFiles("#fileInput", [1, 2, 3, 4, 5, 6].map((i) => ({ name: "ecg" + i + ".jpg", mimeType: "image/jpeg", buffer: photoBuf })));
+  await o.page.waitForTimeout(1500);
+  const st = await o.page.evaluate(() => ({ n: document.querySelectorAll("#thumbs .thumb").length, status: document.getElementById("status").textContent }));
+  check("6 photos chosen: 5 are kept and the 'Maximum 5 photos' message stays on screen", st.n === 5 && /Maximum 5 photos/.test(st.status), st);
+  for (let i = 0; i < 5; i++) { await o.page.click("#thumbs .thumb button:not(.rot)"); await o.page.waitForTimeout(120); }
+  const st2 = await o.page.evaluate(() => ({ n: document.querySelectorAll("#thumbs .thumb").length, status: document.getElementById("status").textContent, dis: document.getElementById("analyzeBtn").disabled }));
+  check("all photos removed: the status no longer says 'Tap Analyze ECG'", st2.n === 0 && st2.dis && !/Tap Analyze ECG/.test(st2.status) && /Add an ECG image/.test(st2.status), st2);
+  await o.ctx.close();
+});
+
 group("calculators", async () => {
   const calc = async (sc, age = "30", sex = "Male") => { const o = await h.open(Object.assign({ viewport: { width: 390, height: 844 } }, sc)); await h.analyze(o.page, age, sex); await h.settle(o.page, 6000); await o.page.evaluate(() => window.goPage("calc")); await o.page.waitForTimeout(400); return o; };
   const cardOf = (page, title) => page.evaluate((t) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); if (!c) return null;
@@ -229,6 +244,17 @@ group("calculators", async () => {
   check("HEART: LVH gives ECG +1", (await ecgPts({ fast: F({ lvh: 1, L: { V5: -1, V6: -1 } }) }, "60")) === "+1", "");
   check("HEART: ST depression of 1 mm in V5 and V6 (no LBBB / LVH) gives ECG +2", (await ecgPts({ fast: F({ L: { V5: -1, V6: -1 } }) }, "60")) === "+2", "");
   check("HEART: a STEMI reading gives ECG +2", (await ecgPts({ fast: F({ L: { II: 2, III: 2, aVF: 2 } }) }, "60")) === "+2", "");
+  // B8 / B9: calculators refuse values no patient can have; D3: a pop-up fits a landscape screen.
+  o = await calc({ fast: F({}) }, "60");
+  const num = (title, vals) => o.page.evaluate(([t, vs]) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); const i = c.querySelectorAll("input"); vs.forEach((v, k) => { i[k].value = v; i[k].dispatchEvent(new Event("input", { bubbles: true })); }); return c.querySelector(".cres").innerText; }, [title, vals]);
+  let t = await num("QTc", ["0.4", "70"]); check("QTc: QT typed as 0.4 is refused with a hint (not 'QTc 0 ms, within normal limits')", /Check the numbers/.test(t) && !/normal/.test(t), t);
+  t = await num("QTc", ["400", "60"]); check("QTc: QT 400 at 60/min still gives 400 ms", /QTc 400 ms/.test(t), t);
+  t = await num("Shock index", ["100000", "100"]); check("Shock index: heart rate 100000 is refused", /Check the numbers/.test(t), t);
+  t = await num("Shock index", ["100", "100"]); check("Shock index: 100 / 100 = 1.00 is called high, not borderline", /1\.00/.test(t) && /≥ 1\.0/.test(t), t);
+  await o.page.evaluate(() => window.goPage("analyze")); await o.page.setViewportSize({ width: 844, height: 390 }); await o.page.click("#ageBtn"); await o.page.waitForTimeout(350);
+  const box = await o.page.evaluate(() => { const r = document.getElementById("ageSheet").getBoundingClientRect(); return { top: r.top, h: r.height, vh: innerHeight }; });
+  check("landscape phone: the age keypad pop-up stays inside the screen (its top is not cut off)", box.top >= -1 && box.h <= box.vh + 1, box);
+  await o.ctx.close();
 });
 
 group("upload-and-fonts", async () => {

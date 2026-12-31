@@ -49,9 +49,12 @@ nameSheet, codeSheet (access code), cxSheet. Camera guide: `cam*` functions near
   `runRead` snapshots photos + patient + settings (`still()`), and drops anything that returns for other ones.
 - Saved session: one slot, owned by one tab (`TAB`, `sessEdit` 4391, `sessClaim`); a saved result is restored only
   with photos of the same fingerprints. `v23Of` (1691) is the ONE V2–V3 cut-off function (card and decision).
-- **7.9:** `st.basis={leads,extra}` = what the answer rests on (second read and `monitorGuard` follow it). Each read keeps
-  its own gain (`mergeReads`). `logRead` (4080) logs once, `logUpdate` (4085) updates that entry. `calcPrefill` (2961)
-  fills the calculators from the reading; `render` refreshes them when the calc page is open.
+- **7.9:** `st.basis={leads,extra}` = what the answer rests on. Each read keeps its own gain (`mergeReads`). `logRead` logs
+  once, `logUpdate` updates that entry. `calcPrefill` fills the calculators; `render` refreshes them on the calc page.
+- **7.10:** a started job is saved with its run id and photo fingerprints (`sessPend {run,h}`, `sessJob(id,run)`); a pick-up
+  needs the same photos. `resumeChecks(d)` restarts a second check that was cut short. `d._held` = result off screen while
+  age or sex is missing. `window.__settingsChanged` drops the result when layout / speed / gain change. `lateSide` = a lead
+  or printed-table check that answers after its wait: result taken down, photo read again. `einthoven(vals, lock)`.
 - Pixel digitizer `DG` (2666): test mode only, off by default, never used for decisions.
 - Test hooks on `window`: `__last()`, `__einthoven`, `__monFlags`, `__headline`, `__handover`, `__sysCheck`, `__page`, `goPage`.
 
@@ -74,6 +77,9 @@ nameSheet, codeSheet (access code), cxSheet. Camera guide: `cam*` functions near
 - A tracing rated "not safely measurable": never YES from the photo (any criterion); nothing found → "Retake ECG".
 - One posterior lead alone → consult. Under 16 years → consult (adult cut-offs not valid). Mixed patients → no decision.
 - Monitor statements: negation counts only inside its own clause (`monFlags`); statements of both Double-check readers are kept.
+- 7.10: no age or sex → no decision on screen. Second read YES after a first read with nothing over the cut-off → consult.
+  Double-check keeps a pacing / block finding of either reader. Numbers confirmed by two readers are never rewritten by the
+  limb-lead arithmetic. An unconfirmed printed number never supplies the margin. A third decimal is cut, never rounded up.
 
 ## Server and settings (Netlify environment variables — values are secret, never in code or chat)
 `ANTHROPIC_API_KEY` (create with Expires: Never) · `APP_ACCESS_CODE` · `ADMIN_CODE` · `CLAUDE_MODEL` (main reader) ·
@@ -91,8 +97,7 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 ## Look
 - Phone first (about 360–430 px). Small-phone rules at 320/370/380 px. Light theme only (`data-theme="light"`);
   the Learn ECG heart explorer (`.ecgx`) has its own dark look.
-- Tokens in `:root`: `--card --ink --soft --line --field --accent --crit --warn --ok`. Helpers: `el(tag,class,text)`
-  (4598), `card()`, `fcard()` folding card, `list()`.
+- Tokens in `:root`: `--card --ink --soft --line --field --accent --crit --warn --ok`. Helpers: `el(tag,class,text)`, `card()`, `fcard()`, `list()`.
 - No generic coloured accent strips on cards. Colour only where it means something (red = meets threshold).
 
 ## Tests (made-up data only: scripted AI answers, synthetic picture, no key, no internet)
@@ -101,11 +106,12 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 - `node tests/safety.test.mjs [.] [group]` — one check per bug fixed in the HB run of 31 Dec 2026 (87 checks, 9 groups).
 - `node tests/critical.test.mjs [.] [C01,C13 | photo | edit | read]` — the 27 Critical bugs of the independent check (73 checks).
 - `node tests/high.test.mjs [.] [H01,M03 | checks | calc | text | log]` — the 25 High, 8 Medium, 1 Low of that check (57 checks).
-  `qa/chatgpt-2026-12-31/` holds the scripts that showed the 61 bugs on v7.6.
+- `node tests/round2.test.mjs [.] [C28,C47 | reopen | flow | read | table]` — the Critical bugs of the SECOND check (54 checks).
+  `qa/chatgpt-2026-12-31/` and `qa/chatgpt-2027-01-01/` hold the scripts and result lists of the two ChatGPT checks.
 - `node tests/lessons.test.mjs` (lesson approval and review log, 26) · `node tests/sw.test.mjs` (offline worker, 13).
 - `tests/harness.mjs` — `start()` → `open(scenario)`, `analyze(page, age, sex)`, `settle(page)`; `report({...})` builds
   a scripted AI answer. Use it for new tests and for helper agents.
-- Needs `playwright` (`cd tests && npm i`, or `NODE_PATH` to a global install). Output goes to `tests/out/` (ignored).
+- Needs `playwright` (`cd tests && npm i`, or `NODE_PATH` to a global install). Output: `tests/out/` (ignored).
 - Flash mode (full CPST on GitHub, 16 computers): tests listed in `ci/cpst.json`; push the work branch to `cpst`
   with `git push -f origin <branch>:refs/heads/cpst` and `[skip netlify]` in the commit message. Only the `result`
   job counts. Never delete or weaken a test to get green.
@@ -125,20 +131,19 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 - Step-by-step short updates on jobs with several changes. Questions as clickable choices.
 - After each update write "✅ CPST passed" or say what failed.
 - Plain, simple English. Client-facing text says "I", not "we".
-- Credit line in this app: `© 2026 JPS_dev. All rights reserved.` (his newer apps use
-  `Copyright © 2026 Jim Porce Sumicad. All rights reserved. Developed by <b>JPSums</b>`).
+- Credit line in this app: `© 2026 JPS_dev. All rights reserved.`
 - Patient privacy: cover patient stickers before photographing; never put real ECG photos, names or IDs in the
   repo, tests, screenshots or videos. Demo videos use the synthetic ECG only. Sample data is labelled as sample.
 - No made-up accuracy claims. The protocol stamp says "not yet signed off" until a medical director signs it.
 - Never share the API key in chat, WhatsApp or email. It only goes in Netlify.
 
 ## Open items
-- **Independent ChatGPT check of v7.6 (31 Dec 2026): 61 confirmed bugs.** Part 1 (27 Critical) fixed in v7.8, Part 2 (25 High,
-  8 Medium, 1 Low) fixed in v7.9. **Next: ChatGPT checks v7.9 again.** The red TESTING ONLY notice (`.testonly`, v7.7)
-  stays until that re-check is clean and Jim says remove it.
-- Owner decisions open: under-16 → consult (confirm); 0.75–0.99 mm limb leads plain NO; repo public + `publish="."`;
-  camera guide no longer asks to cover the sticker.
+- **ChatGPT check 1 (61 bugs): all fixed in v7.8 / v7.9. Check 2 (1 Jan 2027, 95 more, found on v7.6): 88 were still in v7.9.**
+  Part 1 = 22 Critical fixed in v7.10. **Part 2 open: 44 High + 22 Medium / Low** (lists with what the app shows and which
+  function to fix: `qa/chatgpt-2027-01-01/result-h3a.md`, `result-h3b.md`, `result-m3.md`). The red TESTING ONLY notice stays
+  until an independent check is clean and Jim says remove it.
+- Owner decisions open: under-16 → consult; 0.75–0.99 mm limb leads plain NO; repo public + `publish="."`; camera guide and
+  the patient sticker; protocol owner for H38–H41, H45, H47, H55, H57 (clinical wording / rules).
 - HB run 31 Dec 2026 (`qa/atc/2026-12-31-1810/report.md`): 17 Medium and 26 Low left, and 5 owner decisions.
-- ECG page inside the ADCDA app has no analysis server (always errors there).
-- Pixel measure as the main instrument; validation page from the logged photo-vs-monitor numbers.
-- Reading from the ePCR / digital ECG instead of a photo (needs the service's IT).
+- Older: ECG page inside the ADCDA app has no analysis server; pixel measure as the main instrument; validation page from
+  the logged photo-vs-monitor numbers; reading from the ePCR / digital ECG instead of a photo (needs the service's IT).

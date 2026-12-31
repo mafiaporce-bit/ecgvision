@@ -336,6 +336,9 @@ nav.bottom button[aria-current="page"]{color:var(--accent);font-weight:700}
 .drop.locked>p{opacity:.6}
 
 .imghint{font-size:.8rem;color:var(--soft);margin:10px 0 0}
+/* 7.7: "testing only" notice, on the Analyze page, on every result and on the calculators. Remove only when Part 1 and Part 2 of the 31 Dec bug list are fixed. */
+.testonly{background:#A81C2F;color:#fff;border-radius:20px;padding:14px 16px;margin:0 0 12px;grid-column:1/-1}
+.testonly b{display:block;font-size:1.06rem;margin:0 0 4px}.testonly p{margin:0;line-height:1.45}.testonly a{color:#fff;font-weight:800;white-space:nowrap}
 .pt-block{border:2px solid var(--crit);background:var(--crit-bg);border-radius:20px;padding:16px}
 .pt-block h3{margin:0 0 6px;color:var(--crit)}
 
@@ -1113,6 +1116,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 <main class="main">
 <!-- ANALYZE -->
 <section id="page-analyze">
+  <div class="testonly" role="note" data-testonly><b>TESTING ONLY</b><p>Do not use this app's answers for patient decisions. Known errors are being fixed: it can show a wrong YES or a wrong NO. Follow the STEMI protocol, read the paper ECG and call UMOC <a href="tel:+97125048555">02 504 8555</a>.</p></div>
   <div class="toprow float">
   <div class="card">
     <h2>Patient</h2>
@@ -1282,6 +1286,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   <p class="lbl" style="margin:0 4px">Treat every rhythm per your Clinical Guidelines. Always check the pulse and the patient, not just the screen. More in <button type="button" class="linkbtn" data-go="learnecg">Learn ECG</button>.</p>
 </section>
 <section id="page-calc" class="ref stack float calc" hidden>
+  <div class="testonly" role="note" data-testonly><b>TESTING ONLY</b><p>Do not use this app's answers for patient decisions. Known errors in the calculators are being fixed. Follow the STEMI protocol, read the paper ECG and call UMOC <a href="tel:+97125048555">02 504 8555</a>.</p></div>
   <div class="card">
     <h3>Risk scores and ECG calculators</h3>
     <p class="cp">Offline. Values marked <span class="cpre">from this reading</span> were filled in from the last analysis and the patient card; change anything that doesn't match the patient in front of you. Scores support a decision, they don't make it.</p>
@@ -1671,7 +1676,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 (function(){
   // ===== Protocol version stamp: edit these three lines when the protocol is reviewed =====
   const PROTOCOL={name:"STEMI PPCI Pathway V1.0 – 03/2025 (UMOC & ADCDA) · ESC 2023 activation criteria",reviewedBy:"Not yet signed off",reviewDate:""};
-  const APP_VERSION="7.6";
+  const APP_VERSION="7.7";
   const $=id=>document.getElementById(id);
   let refreshHook=null,reEvalHook=null;const lastReportRef=()=>{try{return lastReport;}catch(e){return null;}};
   const root=document.documentElement;
@@ -2911,7 +2916,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const js=LEADS.map(k=>{const j=J(k);return k+" "+(j===null?"n/a":(j>0?"+":"")+j);}).join(", ");
     const c=d.conduction||{},rate=Number(d.rate_bpm)||null,rc=RC_TXT[S(d.rhythm_class).toLowerCase()]||S(d.rhythm_class)||"";const nv=(d._stjVerified||[]).length;
     const stj=nv?"printed STJ verified "+nv+"/12":(d.printed&&d.printed.stj&&Object.keys(d.printed.stj).length?"printed STJ copied, not verified":"photo measurement");
-    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+($("age").value||"?")+" "+($("sex").value||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate+"/min":"")+(c.qrs_ms?", QRS "+c.qrs_ms+" ms":"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · Decision support only; UMOC decides · App v"+APP_VERSION;}
+    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+($("age").value||"?")+" "+($("sex").value||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate+"/min":"")+(c.qrs_ms?", QRS "+c.qrs_ms+" ms":"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
   // 6.5: list prices in US$ per million tokens (input, output), November 2026. Only for the "about $ for this read" hint.
   const PRICE={"claude-fable-5-2":[8,40],"claude-opus-5-5":[4,20],"claude-sonnet-5-5":[2,10],"claude-sonnet-5":[2,10]};
   function srvText(d){const a=[d._srv,d._srv2].filter(x=>x&&x.model);if(!a.length)return "";const tok=n=>n>=1000?(Math.round(n/100)/10)+"k":String(n);
@@ -4542,6 +4547,8 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
+    {v:"7.7",d:"31 Dec 2026",t:"Testing-only notice",i:[
+      "A second, independent check found more errors that can give a wrong YES or a wrong NO. Until they are fixed, a red 'TESTING ONLY' notice is shown on the Analyze page, on every result, on the calculators and in the copied handover line. Nothing else changed in this version."]},
     {v:"7.6",d:"31 Dec 2026",t:"Opens fast on a weak signal, safer calculators, no stuck screens",i:[
       "Weak signal: the installed app now opens from its saved copy after 3 seconds instead of waiting up to a minute for the network, and an error page from the site can no longer replace the saved copy.",
       "The page no longer waits for the font download before it shows.",
@@ -4890,8 +4897,10 @@ ${dyn}`;}
   $("setChk").onclick=()=>{const c=$("setList").querySelector(".syschk");if(!c)return;c.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});const b=c.querySelector("button");if(b&&!b.disabled)b.click();};
   $("setAll").onclick=()=>{secOn={};saveSec();renderSettings();$("setList").appendChild(renderSysCheck());$("setList").appendChild(renderUsage());$("setList").appendChild(renderChangelog());if(lastReport&&!report.hidden)applySections(lastReport);};
 
+  // 7.7: the same notice on top of every result, so it is seen together with the YES / NO.
+  function testOnly(){const n=el("div","testonly");n.setAttribute("role","note");n.appendChild(el("b",null,"TESTING ONLY"));n.appendChild(el("p",null,"Do not act on this answer. It can be wrong. Follow the STEMI protocol, read the paper ECG and call UMOC."));return n;}
   function render(d){
-    report.textContent="";
+    report.textContent="";report.appendChild(testOnly());
     if(!d||typeof d!=="object"){setStatus("The report came back incomplete. Analyze again.",{err:true});return;}
     if(files.length>1&&d.same_patient===false){const b=el("div","pt-block");b.appendChild(el("h3",null,"Photos appear to be from different patients"));b.appendChild(el("p",null,S(d.same_patient_reason)||"Identifiers on the photos don't match."));b.appendChild(el("p",null,"No reading was made. Tap New patient and add photos from one patient only."));report.appendChild(b);report.hidden=false;d.stemi={decision:"consult",criterion:"Not analysed: mixed patients",checks:[],warnings:[]};return;}
     if(d.is_ecg===false){report.appendChild(card("Not readable as an ECG",el("p",null,S(d.quality?.summary)||"Retake the photo with the full tracing in frame.")));report.hidden=false;return;}

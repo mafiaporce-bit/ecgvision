@@ -235,6 +235,18 @@ group("popups", async () => {
   await o.ctx.close();
 });
 
+group("testing-notice", async () => {
+  // 7.7: the red "testing only" notice must be visible until the known errors are fixed.
+  const o = await h.open({ viewport: { width: 390, height: 844 }, fast: F({}) });
+  check("the Analyze page shows 'TESTING ONLY' with the UMOC number", await o.page.evaluate(() => { const n = document.querySelector("#page-analyze > .testonly"); return !!n && n.getBoundingClientRect().height > 40 && /do not use/i.test(n.textContent) && /02 504 8555/.test(n.textContent); }));
+  await h.analyze(o.page, "60", "Male"); await h.settle(o.page, 6000);
+  check("every result starts with the notice", await o.page.evaluate(() => /TESTING ONLY/.test((document.querySelector("#report > .testonly") || {}).textContent || "")));
+  check("the handover line says it is a testing version", /TESTING VERSION/.test(await o.page.evaluate(() => window.__handover())));
+  await o.page.evaluate(() => window.goPage("calc")); await o.page.waitForTimeout(300);
+  check("the calculators show the notice", await o.page.evaluate(() => { const n = document.querySelector("#page-calc > .testonly"); return !!n && n.getBoundingClientRect().height > 40; }));
+  await o.ctx.close();
+});
+
 group("photo-messages", async () => {
   // A8 / C6: the "maximum photos" message must stay visible; A7 / C7: the status goes back when the last photo is removed.
   const hm = await import("./harness.mjs"), photoBuf = (await import("node:fs")).readFileSync(hm.PHOTO);

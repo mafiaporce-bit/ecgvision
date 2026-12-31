@@ -241,6 +241,11 @@
    "name": "safety-photo-messages",
    "cmd": "node tests/safety.test.mjs . \"=photo-messages\"",
    "sec": 15
+  },
+  {
+   "name": "safety-testing-notice",
+   "cmd": "node tests/safety.test.mjs . \"=testing-notice\"",
+   "sec": 15
   }
  ]
 }

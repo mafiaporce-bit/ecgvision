@@ -1,0 +1,37 @@
+// Offline scripted replies. Run node tests/rules-consensus.test.mjs [source directory].
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { app, F, LEADS, lead } from "./probe711.mjs";
+
+function read(L, extra={}, early=false) {
+  const d=F({L,dx:"Sinus rhythm"});
+  d.fl[5]=+early;
+  d.xl=Object.fromEntries(Object.entries(extra).map(([k,v])=>[k,[v,"u"]]));
+  return d;
+}
+async function result(a,first,second=first,later=first) {
+  const f=await a.settleReads([first,second]);
+  return a.needsThorough(f) ? a.confirm(f,later) : f;
+}
+async function focused(a,L,reply) {
+  const d=await a.settleReads([read(L)]);
+  assert.equal(d.stemi.decision,"not_met");
+  assert.equal(a.needsThorough(d),false);
+  const names=a.lookLeads(d);
+  assert.deepEqual(names.sort(),Object.keys(reply).sort());
+  a.applyLook(d,names,{cal:10,L:reply});
+  a.lookDecide(d);
+  a.applyCutoffRule(d);
+  return d;
+}
+const beats=(v,j=v)=>({n:3,b:[v,v,v],j,q:"c",w:""});
+
+test("C05 compares complete beats together when one summary conflicts",async()=>{
+  const a=app();
+  for(const [j1,j2] of [[.5,-1],[-1,1.5],[-1,-1],[.5,1.5]]) {
+    const d=await focused(a,{V1:.5,V2:1.5},{V1:beats(-1,j1),V2:beats(-1,j2)});
+    assert.equal(d.stemi.decision,"consult");
+    assert.deepEqual(d._look.disagree,["V1","V2"]);
+    assert.match(a.handoverText(d),/consult UMOC/);
+  }
+});

@@ -74,3 +74,13 @@ test("H12 preserve urgent review without relabeling acute non-ST as STEMI",async
   assert.equal(await decision("Non-ST elevation myocardial infarction"),"not_met");
   assert.equal(await decision("No acute non-ST elevation MI"),"not_met");
 });
+test("H21 only unchanged complete bifascicular block resolves onset review",async()=>{
+  for(const line of [["First degree AV block unchanged","New bifascicular block"],["Old RBBB","New LAFB"],"Old RBBB","New bifascicular block"]){
+    const {st}=await read(line,{...bif,pr:240});
+    assert.ok(st.omi.some(x=>x.onsetUnknown),String(line));
+    assert.ok(!st.checks.some(x=>/unchanged from an earlier/.test(x.t)));
+  }
+  const {st}=await read("Bifascicular block unchanged from prior ECG",bif);
+  assert.ok(!st.omi.some(x=>x.onsetUnknown));
+  assert.ok(st.checks.some(x=>/unchanged from an earlier/.test(x.t)));
+});

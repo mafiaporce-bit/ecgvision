@@ -4038,6 +4038,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const notNormal=pick(/\babnormal\w*|\bborderline\b|otherwise normal/i);
     const bifPattern=/\b(?:bifascicular block|(?:rbbb|right bundle[-‐‑– ]branch block)\s*(?:with|and|\+|,|\/)\s*(?:lafb|left anterior fascicular block))\b/i;
     const bif=pick(bifPattern,/incomplete/i);
+    const bifUnchanged=!!(bif&&bif.hard&&clauses.some(c=>{
+      const m=bifPattern.exec(c);
+      if(!m||neg(c,m)||/\b(?:new|not previously|no (?:previous|prior|old)|incomplete)\b/i.test(c)||soft.test(before(c,m)))return false;
+      return /\b(?:(?:old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\s+|no (?:significant |interval )*changes? in\s+)$/i.test(c.slice(0,m.index))||
+        /^\s*[(,]?\s*(?:is\s+)?(?:unchanged|old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\b/i.test(c.slice(m.index+m[0].length));
+    })&&!clauses.some(c=>bifPattern.test(c)&&/\b(?:new|not previously)\b/i.test(c)));
     const acuteNonST=pick(/\bacute\s+(?:nstemi|non[-‐‑– ]?st[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i);
     return {all:all.slice(0,400),
       normal:!!(normal&&normal.hard&&!notNormal),
@@ -4047,7 +4053,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       lvh:pick(/left ventricular hypertrophy|\blvh\b/i),
       lbbb:pick(/left bundle[-‐‑– ]branch block|\blbbb\b/i,/incomplete/i),
       rbbb:pick(/right bundle[-‐‑– ]branch block|\brbbb\b/i,/incomplete/i),
-      bif,
+      bif,bifUnchanged,
       // 7.11: "Atrial paced rhythm" alone does not widen the QRS: only ventricular / dual-chamber pacing (or an unspecified paced rhythm) counts
       paced:pick(/pacemaker|paced (rhythm|complex|beat)|\bv[- ]?pac|ventricular[- ]pac|ventricular pacing|electronic[^|]{0,20}pac|\bpacing\b/i,/^(?!.*(ventric|\bv[- ]?pac|dual|biventric|\bbiv\b|\bav[- ]?(sequential|pac)|a-?v[- ](sequential|pac))).*\batrial[- ]?(pac|sens)/i),
       er:pick(/early repolari[sz]ation/i),peri:pick(/pericarditis/i)};}
@@ -4249,10 +4255,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       // separate from the patterns that measurements can confirm or vote for.
       let bifReview=null;
       {const bif=/bifascicular/i.test(bbb)||(/RBBB/i.test(bbb)&&/LAFB/i.test(bbb));
-        const oldB=interpLines((d.printed||{}).interpretation).some(l=>{const t=S(l).toLowerCase();
-          if(!/bifascicular|fascicular|bundle branch|\bblock\b|\brbbb\b|\blafb\b/.test(t))return false;
-          if(/\bnew\b|\bnot (previously|seen|present|noted|known)|\bno (previous|prior|old)\b/.test(t))return false; // "not previously seen" = new
-          return /\bunchanged\b|\bno (significant |interval )?change\b|\bpreviously (seen|noted|present|documented)\b|\b(old|known|chronic|pre-?existing)\s+(bifascicular|fascicular|right bundle|rbbb|bundle branch|lafb|block)|(block|rbbb|lafb)\s*[,(]?\s*(is\s+)?(old|known|chronic|pre-?existing)\b(?!\s+[a-z])/.test(t);});
+        // An unchanged AV block or one old component cannot date the complete finding.
+        const oldB=!!((d._mon||monFlags(d))?.bifUnchanged);
+        if(bif&&oldB)r.bifUnchanged=true;
         if(bif&&oldB)r.checks.push({ok:null,t:"(OMI) Bifascicular block is present, but the monitor printed that it is unchanged from an earlier ECG: not counted as NEW-onset."});
         if(!oldB&&(bif||named("bifascicular")))bifReview={n:"Bifascicular block — onset unknown",confirmed:false,onsetUnknown:true,
           why:(bif?"RBBB with left anterior fascicular block reported. ":"Suggested by the reader. Verify the conduction pattern on the tracing. ")+"One ECG cannot show whether this block is new. Call UMOC now. Compare with a prior ECG if available."};}

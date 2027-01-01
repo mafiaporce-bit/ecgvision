@@ -4602,7 +4602,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   const LEAD_RE=/^(I{1,3}|aV[RLF]|V[1-6])$/;
   // Two sources: the reading AI's own list ("vis") and the separate lead check (d._inv). A lead counts only
   // if every source that answered says it is in the photo.
-  const normLead=x=>{const t=String(x||"").trim().replace(/^lead\s+/i,"").replace(/^i{1,3}$/i,m=>m.toUpperCase()).replace(/^avr$/i,"aVR").replace(/^avl$/i,"aVL").replace(/^avf$/i,"aVF").replace(/^v(\d)$/i,"V$1");return LEAD_RE.test(t)?t:null;};
+  const normLead=x=>{const t=String(x||"").trim().replace(/^lead\s+/i,"").replace(/^i{1,3}$/i,m=>m.toUpperCase()).replace(/^(?:[-−]\s*)?avr$/i,"aVR").replace(/^avl$/i,"aVL").replace(/^avf$/i,"aVF").replace(/^v(\d)$/i,"V$1");return LEAD_RE.test(t)?t:null;};
   // 4.9: the lead check looks at the photo as it was taken. On a sideways or upside-down photo it can miss lead labels
   // (I, II, III were once marked "not in photo" on a sideways LP15 photo). When the reading AI says the photo was turned
   // and the lead check is missing leads the AI read, check again with the photo turned the right way up.

@@ -39,3 +39,8 @@ test('C27 Compare disputed rows against the original photo as well as defaults',
   const env=table({V5:1},{V5:0}),a=read({V4:1},{pm:{stj:{V4:.4}}});
   for(const b of [a,null]){const r=await run(a,b,a,env);eq(r.dec,'consult');eq(r.s._stjAlt.alt,'met');assert.notEqual(r.tri.lv,'green');}
 });
+test('C32 Cabrera visibility aliases refer to the already mirrored measurement',async()=>{
+  const L={I:-2,II:-2,aVL:-1,aVF:-1,aVR:2,V5:-1,V6:-1};
+  for(const tag of ['aVR','-aVR','−aVR']){const r=await run(read(L,{vis:LEADS.map(k=>k==='aVR'?tag:k)}));
+    eq(r.dec,'met');eq(r.s.J('aVR'),2);}
+});

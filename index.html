@@ -4088,8 +4088,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       lbbb:pick(/left bundle[-‐‑– ]branch block|\blbbb\b/i,/incomplete/i),
       rbbb:pick(/right bundle[-‐‑– ]branch block|\brbbb\b/i,/incomplete/i),
       bif,bifUnchanged,
-      // 7.11: "Atrial paced rhythm" alone does not widen the QRS: only ventricular / dual-chamber pacing (or an unspecified paced rhythm) counts
-      paced:pick(/pacemaker|paced (rhythm|complex|beat)|\bv[- ]?pac|ventricular[- ]pac|ventricular pacing|electronic[^|]{0,20}pac|\bpacing\b/i,/^(?!.*(ventric|\bv[- ]?pac|dual|biventric|\bbiv\b|\bav[- ]?(sequential|pac)|a-?v[- ](sequential|pac))).*\batrial[- ]?(pac|sens)/i),
+      // Atrial-only pacing is distinct from ventricular, dual or unspecified pacing.
+      paced:pick(/pacemaker|paced[- ](ventricular[- ])?(rhythm|complex|beat)|\bv[- ]?pac|ventricular[- ]pac|electronic[^|]{0,20}pac|\bpacing\b/i,/^(?!.*(ventricular[- ]pac|paced[- ]ventricular|\bv[- ]?pac|dual|biventric|\bbiv\b|\bav[- ]?(sequential|pac)|a-?v[- ](sequential|pac))).*\batrial[- ]?(pac|sens)/i),
       er:pick(/early repolari[sz]ation/i),peri:pick(/pericarditis/i)};}
   window.__monFlags=monFlags;
   // Before the criteria run. Runs once per read, before the crew's Pacemaker / ICD setting is applied.

@@ -96,3 +96,13 @@ test("H22 headline timing comes from evaluated status even mid-sentence",async()
   const dx="No new-onset bifascicular block";
   assert.equal((await read("",{...bif,dx})).hl.text,dx);
 });
+test("C30 ventricular pacing applies in either word order",async()=>{
+  for(const line of ["Paced ventricular rhythm","Ventricular paced rhythm"]){
+    const {d,st}=await read(line,{L:pair,qrs_ms:140},pair);
+    assert.equal(st.decision,"consult",line);
+    assert.equal(d.conduction.bbb,"paced");
+    assert.equal(d._stjVerified.length,12);
+  }
+  for(const line of ["No paced ventricular rhythm","Atrial paced rhythm","Atrial paced rhythm with premature ventricular complexes"])
+    assert.equal(await decision(line,{L:pair}),"met",line);
+});

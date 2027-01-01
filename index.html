@@ -2831,7 +2831,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const rates=reads.flatMap(d=>[Number(d.rate_bpm),printedRate(d),paRate(d),...(d._rateClash||[])]).filter(x=>x>0);
     const lo=Math.min(...rates),hi=Math.max(...rates);
     // Small differences still matter when an alert, wide-QRS confidence or device rule changes.
-    return hi-lo>10||(lo<40&&hi>=40)||(lo<=100&&hi>100)||(lo<=120&&hi>120)||(lo<=130&&hi>130)||(lo<150&&hi>=150)?[lo,hi]:null;}
+    // The printed field is blanked when two copies differ. Keep its range even on the same side of a cutoff.
+    const disputed=reads.some(d=>d._rateClash)||new Set(reads.map(printedRate).filter(Boolean)).size>1;
+    return disputed||hi-lo>10||(lo<40&&hi>=40)||(lo<=100&&hi>100)||(lo<=120&&hi>120)||(lo<=130&&hi>130)||(lo<150&&hi>=150)?[lo,hi]:null;}
   function alertRate(d){
     const clash=rateConflict(d);
     if(!clash)return Number(d.rate_bpm)||printedRate(d)||paRate(d)||null;
@@ -3785,8 +3787,14 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // 7.11: printed rate / QTc the two readers copied DIFFERENTLY are not handed on as if they were sure: the field is left
     // empty and the difference is recorded.
     m._printedQtcMax=Math.max(printedQtc(a),printedQtc(b)); // preserve the alert even when conflicting copies are cleared below
-    ["hr","qtc"].forEach(k=>{const x=S(pa[k]).replace(/\s+/g,""),y=S(pb[k]).replace(/\s+/g,"");if(k==="hr"&&printedRate(a)&&printedRate(a)===printedRate(b))return;if(x&&y&&x!==y){m._disagree.push("printed "+(k==="hr"?"heart rate":"QT/QTc")+" "+S(pa[k]).trim()+" vs "+S(pb[k]).trim());m.printed[k]="";}});
+    ["hr","qtc"].forEach(k=>{const x=S(pa[k]).replace(/\s+/g,""),y=S(pb[k]).replace(/\s+/g,"");
+      if(k==="hr"&&printedRate(a)&&printedRate(a)===printedRate(b))return;
+      if(x&&y&&x!==y){m._disagree.push("printed "+(k==="hr"?"heart rate":"QT/QTc")+" "+S(pa[k]).trim()+" vs "+S(pb[k]).trim());
+        m.printed[k]=k==="hr"&&!!printedRate(a)!==!!printedRate(b)?(printedRate(a)?pa.hr:pb.hr):"";}});
     {const A=a.parameters||{},B=b.parameters||{};m.parameters=m.parameters||{};[["rate","heart rate"],["qt","QT/QTc"]].forEach(([k,nm])=>{const x=S(A[k]&&A[k].value).replace(/\s+/g,""),y=S(B[k]&&B[k].value).replace(/\s+/g,"");
+      if(k==="rate"&&!!paRate(a)!==!!paRate(b)){
+        if(x&&y)m._disagree.push("heart rate parameter unreadable in one read");
+        m.parameters[k]=Object.assign({},paRate(a)?A[k]:B[k]);return;}
       if(!x&&y)m.parameters[k]=Object.assign({},B[k]);
       const far=k==="rate"?!!rateConflict(a,b):(()=>{const qa=qtParse(x),qb=qtParse(y);return Math.abs(qa.qtc-qb.qtc)>20||Math.abs(qa.qt-qb.qt)>20;})();
       if(x&&y&&x!==y&&far){if(!m._disagree.some(t=>t.indexOf("printed "+nm)===0))m._disagree.push("printed "+nm+" "+S(A[k].value).trim()+" vs "+S(B[k].value).trim());m.parameters[k]=Object.assign({},m.parameters[k],{value:"",note:"the two reads copied different values"});}});}

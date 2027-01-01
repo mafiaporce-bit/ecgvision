@@ -142,3 +142,18 @@ test('H40 • QT/QTc decimal comma in seconds preserves the QTc alert',async()=>
     assert.deepEqual(a.qtParse(qtc),{qt:400,qtc:511});
   }
 });
+test('H38b • two distinct printed rates above the same cutoff still preserve the alert',async()=>{
+  const a=app(),make=hr=>raw({rc:'svt',q:140,rate:null,pm:{hr}});
+  for(const other of ['161','unreadable']){
+    for(const p of pair(make('160'),make(other))){
+      const d=await read(a,p);
+      assert.equal(d._rhythm.level,'critical');
+      assert.ok(d._disagree.some(x=>x.includes('printed heart rate')));
+      if(other==='161')assert.match(a.handoverText(d),/Rates disagree.*160.*161/);
+    }
+  }
+  const parameter=hr=>raw({rc:'svt',q:140,rate:null,hr});
+  for(const p of pair(parameter('160'),parameter('unknown'))){
+    assert.equal((await read(a,p))._rhythm.level,'critical');
+  }
+});

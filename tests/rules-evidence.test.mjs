@@ -48,3 +48,8 @@ test('C33 Decimal comma in posterior measurements preserves the whole value',asy
   for(const v of ['0,5','0.5',.5]){const r=await run(read({},{},{xl:{V7:[v,'u'],V8:[v,'u']}}));eq(r.dec,'met');eq(r.s.X('V7'),.5);}
   eq(app().expandCompact(read({V4:lead('1,2.4')})).leads.V4.j_mm,null);
 });
+test('H14 Two negative readings cannot average into confirmed posterior OMI',async()=>{
+  const a=read({V1:-1.5,V2:-.5}),b=read({V1:-.5,V2:-1.5});
+  for(const x of [a,b])eq((await run(x)).dec,'not_met');
+  for(const pair of [[a,b],[b,a]]){const r=await run(...pair);eq(r.dec,'consult');eq(r.tri.lv,'amber');assert.ok(!r.s.omi.some(x=>x.confirmed));}
+});

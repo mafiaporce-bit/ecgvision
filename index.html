@@ -1967,7 +1967,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     ab.hidden=!pending;if(pending)ab.textContent=orient?"Checking photo direction…":prepping&&pct===0?"Preparing photo…":"Uploading photo "+pct+"%";
     const UPMSG="Uploading photo… Analyze ECG unlocks when it reaches 100%.",ORMSG="Checking which way is up… Analyze ECG unlocks when the photo is ready.";
     if(!busy&&statusEl&&!statusEl.classList.contains("err")){const t=statusEl.textContent,want=orient?ORMSG:UPMSG;
-      if(pending&&(t==="Ready. Tap Analyze ECG."||t===""||t===UPMSG||t===ORMSG)&&t!==want)setStatus(want);else if(!pending&&(t===UPMSG||t===ORMSG))setStatus(!files.length?"Add an ECG photo.":done?"Ready. Tap Analyze ECG.":"Tap Analyze ECG to upload and read.");}
+      if(pending&&(t==="Ready. Tap Analyze ECG."||t===""||t===UPMSG||t===ORMSG)&&t!==want)setStatus(want);else if(!pending&&(t===UPMSG||t===ORMSG))setStatus(!files.length?"Add an ECG photo.":!patientOK()?"Photo ready. Enter age and sex to analyze.":done?"Ready. Tap Analyze ECG.":"Tap Analyze ECG to upload and read.");}
   }
   function dropUpload(keepUI){const c=upCache;upCache=null;if(!keepUI){upFiles=null;upErr="";prepping=false;try{upUI();}catch(e){}}if(!c)return;if(!c.done)try{c.xhr.abort();}catch(e){}
     const code=store.get("eqg-code");if(c.key&&code)fetch("/api/read?img="+encodeURIComponent(c.key),{method:"DELETE",headers:{"x-access-code":code},keepalive:true}).catch(()=>{});}
@@ -1999,12 +1999,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   const readClock={t0:0,up:0};
   // 7.11: a finished read is deleted from the server only after its run is over. Before, the first Double-check read was deleted
   // as soon as it was taken; when the app was closed before the second one, the reading could not be picked up again.
-  const trash=[];let trashT=0;
-  function jobTrash(id){if(id&&!trash.includes(id))trash.push(id);if(!trashT)trashT=setTimeout(jobSweep,1500);}
+  const trash=[];let trashT=0;const TRASH="eqg-trash";
+  const trashSave=()=>{try{if(trash.length)localStorage.setItem(TRASH,JSON.stringify(trash.slice(-20)));else localStorage.removeItem(TRASH);}catch(e){}};
+  try{const old=JSON.parse(localStorage.getItem(TRASH)||"[]");if(Array.isArray(old))old.forEach(id=>{if(typeof id==="string"&&/^[\w-]{6,60}$/.test(id)&&!trash.includes(id))trash.push(id);});if(trash.length)trashT=setTimeout(()=>jobSweep(),2500);}catch(e){}
+  function jobTrash(id){if(id&&!trash.includes(id)){trash.push(id);trashSave();}if(!trashT)trashT=setTimeout(jobSweep,1500);}
   function jobSweep(){trashT=0;if(!trash.length)return;let pend=null;try{pend=(JSON.parse(localStorage.getItem("eqg-sess")||"{}")||{}).pend;}catch(e){}
     if(pend){trashT=setTimeout(jobSweep,1500);return;}
-    const code=store.get("eqg-code");if(!code){trash.length=0;return;}
-    trash.splice(0).forEach(id=>{fetch("/api/read?id="+encodeURIComponent(id),{method:"DELETE",headers:{"x-access-code":code},keepalive:true}).catch(()=>{});});}
+    const code=store.get("eqg-code");if(!code){trash.length=0;trashSave();return;}
+    const go=trash.splice(0);trashSave();go.forEach(id=>{fetch("/api/read?id="+encodeURIComponent(id),{method:"DELETE",headers:{"x-access-code":code},keepalive:true}).catch(()=>{});});}
   function netlifySample(){return{async json(prompt,{images=[],signal,onText,onTiming,effort,onJob}={}){
     const tStart=Date.now();let away=0,hidAt=document.visibilityState==="hidden"?tStart:0;
     const onVis=()=>{if(document.visibilityState==="hidden"){if(!hidAt)hidAt=Date.now();}else if(hidAt){away+=Date.now()-hidAt;hidAt=0;}};
@@ -2063,7 +2065,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
           const ms=s.ms||{};onTiming&&onTiming({up:upMs,queue:ms.queue||0,ai:ms.ai||0,total:ms.total?upMs+ms.total:Date.now()-tStart,away:away+(hidAt?Date.now()-hidAt:0),wait:Date.now()-tStart});
           return withSrv(parseReport(s.text||""),s);}
         if(s.status==="lost")throw{code:"server",message:"The read didn't start on the server. Tap Analyze ECG again."};
-        if(s.status==="error"){
+        if(s.status==="error"){jobTrash(id);
           if(s.error==="cancelled")throw{code:"cancelled"};
           if(s.error==="upstream")throw{code:"upstream",message:upstreamMsg(s.http,s.detail)};
           if(["no_key","rate_limited","timeout","refused","too_long"].includes(s.error))throw{code:s.error};
@@ -2568,7 +2570,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       e.style.left=(c.x0*100)+"%";e.style.top=(c.y0*100)+"%";e.style.width=((c.x1-c.x0)*100)+"%";e.style.height=((c.y1-c.y0)*100)+"%";
       const s=document.createElement("span");s.textContent=(c.neg?"−aVR = ":"")+c.k+(t&&t.val?" · "+t.val:"");e.appendChild(s);h.appendChild(e);});}
   function lvPageOf(k){const cur=Math.max(0,Math.min(LV.fi||0,files.length-1));const lay=LV.lay;if(!lay||lay.pages<2)return cur;const pi=lay.pg.findIndex(g=>g.cols.flat().some(x=>x.replace("-aVR","aVR")===k));return pi>=0?Math.min(pi,files.length-1):cur;}
-  function lvLoad(fi){return new Promise(res=>{LV.fi=fi;if(LV.meas&&LV.meas.calMode){LV.meas.calMode=0;LV.meas.calY=null;try{$("lvCalib").setAttribute("aria-pressed","false");}catch(e){}}const f=files[fi];if(!f){res();return;}if(LV.url){try{URL.revokeObjectURL(LV.url);}catch(e){}}const u=URL.createObjectURL(f);LV.url=u;const im=$("lvImg");
+  function lvLoad(fi){return new Promise(res=>{LV.fi=fi;if(LV.meas&&LV.meas.calMode){LV.meas.calMode=0;LV.meas.calY=null;try{$("lvCalib").setAttribute("aria-pressed","false");toast("Calibration stopped: the photo changed. Tap Calibrate again on this photo.");}catch(e){}}const f=files[fi];if(!f){res();return;}if(LV.url){try{URL.revokeObjectURL(LV.url);}catch(e){}}const u=URL.createObjectURL(f);LV.url=u;const im=$("lvImg");
     im.onload=()=>{LV.iw=im.naturalWidth;LV.ih=im.naturalHeight;const st=$("lvStage"),W=st.clientWidth||300,H=st.clientHeight||300;LV.fit=Math.min(W/LV.iw,H/LV.ih);im.style.width=(LV.iw*LV.fit)+"px";im.style.height=(LV.ih*LV.fit)+"px";
       const canBox=!LV.rotNote&&LV.lay&&LV.lay.pages;LV.cells=canBox?lvCells(LV.lay,fi,paperArea(im)):[];lvDrawCells();$("lvPhoto").textContent="Photo "+(fi+1)+" of "+files.length;
       const note=$("lvNote");note.hidden=false;
@@ -2898,6 +2900,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     {const alt=sig!=="RE-ACQUIRE"?(st.metAll||[]).find(x=>x&&!/^\(i\)/.test(S(x.crit))):null;
       if(alt){(st.checks||[]).forEach(x=>{if(x&&x.ok===true&&/^\(i\) Standard STEMI MET/.test(S(x.t))){x.ok=null;x.t=S(x.t).replace("(i) Standard STEMI MET:","(i) Standard STEMI at the cut-off, not counted on a doubtful tracing:");}});
         st.warnings=["The standard leads "+met.join(", ")+" are only at their cut-off on a doubtful tracing and were not counted. The YES rests on "+S(alt.crit)+"."].concat(st.warnings||[]);
+        st.edge=[...new Set([...(st.edge||[]),...met.filter(k=>!solid(k))])];
         st.criterion=alt.crit;st.reasoning=alt.why;st.basis=alt.basis;return true;}}
     const weak=met.filter(k=>!solid(k));
     const photoL=met.filter(k=>!(L[k]||{}).stj_exact),phL=photoL.length?photoL:met,tag=k=>(L[k]||{}).stj_exact?", confirmed printed number":", photo";
@@ -2968,11 +2971,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(st.decision==="not_met"&&claim&&!wide)return {changed:"ste",
       text:rhythm+", "+(sub.length?"ST elevation below this patient's threshold ("+sub.map(mm).join(", ")+" mm)":"no ST elevation meeting the criteria"),
       note:"The reader's own wording was "+q(raw.slice(0,140))+". The final numbers"+src+" do not show ST elevation that meets the criteria, so the line above is written from the numbers."};
-    if(st.decision==="met"&&saysNone&&ste.length&&!wide)return {changed:"none",
+    const silent=saysNone||!claim; // 7.11: "Normal sinus rhythm", "Negative for STEMI", "STEMI ruled out", "Unremarkable ECG" under a YES
+    if(st.decision==="met"&&silent&&ste.length&&!wide)return {changed:"none",
       text:rhythm+", ST elevation "+ste.map(mm).join(", ")+" mm",
       note:"The reader's own wording was "+q(raw.slice(0,140))+". The final numbers"+src+" meet the criteria, so the line above is written from the numbers."};
     // 7.9: a YES by another criterion (extra leads, left main) under a headline that says "normal": the line is written from the result.
-    if(st.decision==="met"&&saysNone&&!wide)return {changed:"none",text:rhythm+", "+S(st.criterion).replace(/^\([ivx]+\)\s*/i,"")+(st.basis&&st.basis.extra&&st.basis.extra.length?" (ST elevation in "+st.basis.extra.join(", ")+")":""),
+    if(st.decision==="met"&&silent&&!wide)return {changed:"none",text:rhythm+", "+S(st.criterion).replace(/^\([ivx]+\)\s*/i,"")+(st.basis&&st.basis.extra&&st.basis.extra.length?" (ST elevation in "+st.basis.extra.join(", ")+")":""),
       note:"The reader's own wording was "+q(raw.slice(0,140))+". The final result meets criterion "+S(st.criterion)+", so the line above is written from the result."};
     if(st._mon==="normal")return {text:raw,note:"This is the photo read's wording. The monitor's own analysis printed "+q("Normal ECG")+": see the decision above."};
     if(st._mon==="stemi")return {text:raw,note:"This is the photo read's wording. The monitor's own analysis printed "+q(S(d._mon&&d._mon.stemi&&d._mon.stemi.text)||"STEMI")+": see the decision above."};
@@ -3017,6 +3021,16 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const draw=()=>{s.textContent="";opts.forEach(([v,t,pts])=>{const b=el("button",null,t);b.type="button";if(pts!=null)b.appendChild(el("small",null,"+"+pts));b.setAttribute("aria-pressed",String(v===cur));b.onclick=()=>{cur=v;draw();on(v);};s.appendChild(b);});};draw();q.appendChild(s);card.appendChild(q);return {set:v=>{cur=v;draw();}};}
   function cNum(card,fields){const g=el("div","cnum"),ins=[];fields.forEach(f=>{const l=el("label",null,f.label+(f.unit?" ("+f.unit+")":""));if(f.pre)l.appendChild(el("span","cpre","from this reading"));const i=document.createElement("input");i.className="in";i.type="number";i.inputMode="decimal";i.step="any";if(f.val!=null&&isFinite(f.val))i.value=f.val;i.placeholder=f.ph||"";i.oninput=()=>f.on(parseFloat(i.value));l.appendChild(i);g.appendChild(l);ins.push(i);});card.appendChild(g);return ins;}
   function cRes(card){const r=el("div","cres");card.appendChild(r);return (cls,title,txt)=>{r.className="cres"+(cls?" "+cls:"");r.textContent="";r.appendChild(el("b",null,title));if(txt)r.appendChild(el("p",null,txt));};}
+  // 7.11: the monitor's printed heart rate and QTc, from the printed field or from the copied parameter line ("HR 120 bpm", "400/520")
+  function printedRate(d){const n=x=>{const m=/(\d{2,3})/.exec(S(x));const v=m?+m[1]:0;return v>=20&&v<=300?v:0;};const pr=(d&&d.printed)||{},pa=(d&&d.parameters)||{};return n(pr.hr)||n(pa.rate&&pa.rate.value)||0;}
+  // "400/501", "QT/QTc 400/501 ms", "QT 400 QTc 501", "QTc: 0.501 s", "501" -> {qt, qtc}. A lone "QT 520 ms" is a QT, not a QTc.
+  function qtParse(x){const t=S(x);const ms=v=>{v=parseFloat(v);if(v>0&&v<2)v=Math.round(v*1000);return v>=200&&v<=800?Math.round(v):0;};let m;
+    if((m=/(\d*\.?\d+)\s*(?:ms|s)?\s*\/\s*(\d*\.?\d+)/i.exec(t)))return {qt:ms(m[1]),qtc:ms(m[2])};
+    const c=/qtc[a-z]*\s*[:=]?\s*(\d*\.?\d+)/i.exec(t),q=/\bqt\b\s*[:=]?\s*(\d*\.?\d+)/i.exec(t);
+    if(c||q)return {qt:q?ms(q[1]):0,qtc:c?ms(c[1]):0};
+    m=/(\d*\.?\d+)/.exec(t);return {qt:0,qtc:m?ms(m[1]):0};}
+  function printedQt(d){const pr=(d&&d.printed)||{},pa=(d&&d.parameters)||{};const a=qtParse(pr.qtc);if(a.qt||a.qtc)return a;return qtParse(pa.qt&&pa.qt.value);}
+  function printedQtc(d){return printedQt(d).qtc||0;}
   function calcPrefill(){const d=lastReport,age=parseInt($("age").value,10),sex=$("sex").value;const p={age:isFinite(age)?age:null,sex,read:false,sg:[false,false,false],exc:null};
     if(!d||!d.leads||blocked(d))return p; // 7.8: nothing from photos of mixed patients goes into a score
     const st=d.stemi||{},J=st.J||(()=>null),L=d.leads||{},c=d.conduction||{},f=d.flags||{};
@@ -3031,10 +3045,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     p.wide=typeof st.wide==="boolean"?st.wide:/LBBB|paced/i.test(p.bbb);const thrOf=typeof st.thr==="function"?st.thr:(()=>1);
     const sigDep=LEADS.some(k=>{const j=J(k);return k!=="aVR"&&j!==null&&j<=-1;}),sigUp=LEADS.some(k=>{const j=J(k);return k!=="aVR"&&j!==null&&j>=thrOf(k);});
     p.ecg=st.decision==="met"?2:(p.wide||p.lvh)?1:(sigDep||sigUp)?2:(anyT||/RBBB|IVCD|bifascicular|LAFB|LPFB|fascicular/i.test(p.bbb))?1:p.full?0:null; // "normal" only when (nearly) all leads were read
-    const pq=S(d.printed&&d.printed.qtc);const m=/(\d{2,3})\s*(?:ms)?\s*\/\s*(\d{2,3})/i.exec(pq);if(m){p.qt=+m[1];p.qtcPrinted=+m[2];}else{const m2=/(\d{3})/.exec(pq);if(m2)p.qtcPrinted=+m2[1];}
-    const ph=parseInt(S(d.printed&&d.printed.hr),10);if(ph>0&&!p.rate)p.rate=ph;
+    {const pq=printedQt(d);if(pq.qt)p.qt=pq.qt;if(pq.qtc)p.qtcPrinted=pq.qtc;}
+    const ph=printedRate(d);if(ph>0&&!p.rate)p.rate=ph;
     // 7.11: rate 60 read, 120 printed: neither is used in a calculator
     else if(ph>0&&p.rate&&Math.abs(ph-p.rate)>10){p.rateClash=[p.rate,ph];p.rate=null;}
+    if(Array.isArray(d._rateClash)&&d._rateClash.length===2&&!p.rateClash){p.rateClash=d._rateClash.slice();p.rate=null;} // the two Double-check readers counted different rates
     const conc1=LEADS.some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="positive"&&J(k)>=1;}),conc2=["V1","V2","V3"].some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="negative"&&J(k)<=-1;});
     let exc=null;LEADS.forEach(k=>{const o=L[k]||{},j=J(k),qm=Number(o.qrs_mm)||0;if(S(o.qrs).toLowerCase()==="negative"&&j>=1&&qm>0){const sN=Math.round(qm*gf*10)/10,r=j/sN;if(!exc||r>exc.r)exc={k,j,s:sN,r};}});
     p.sg=[conc1,conc2,!!(exc&&exc.r>=0.25)];p.exc=exc;p.v4=S((L.V4||{}).qrs).toLowerCase()==="positive"?(Number((L.V4||{}).qrs_mm)?Math.round(Number(L.V4.qrs_mm)*gf*10)/10:null):null;return p;}
@@ -3253,7 +3268,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     // now: the focused second look, the fast read behind a thorough read, and the two reads of a Double-check.
     relook(d,k=>(k==="V2"||k==="V3")?v23Of(pt):1);
     decideAgain(d,pt);
-    const alts=(d._alts||[]).map(a=>{try{decideAgain(a,pt);return a;}catch(e){return null;}}).filter(Boolean);
+    const alts=(d._alts||[]).map(a=>{try{decideAgain(a,pt);
+      // 7.11: a first read that is itself a Double-check: its two readers are judged again with the new patient details
+      if(Array.isArray(a._dbl)&&a._dbl.length===2){a._dbl.forEach(x=>{try{decideAgain(x,pt);}catch(e){}});a._solo=a._dbl.map(soloInfo);dblRule(a,a._dbl[0],a._dbl[1]);}
+      return a;}catch(e){return null;}}).filter(Boolean);
     if(d._altKind==="fast"&&alts.length===1)tailFast(d,alts[0]);
     else if(d._altKind==="double"&&alts.length===2)joinDouble(d,alts[0],alts[1]);
     else{try{if(d._look&&d._look.src==="look")lookDecide(d);}catch(e){}
@@ -3547,6 +3565,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const fa=a.flags||{},fb=b.flags||{};m.flags=Object.assign({},fb,fa);["delta_wave","brugada","hyperk","pericarditis","early_repol","pacer_spikes","capture_failure","diffuse_std_avr"].forEach(k=>{if(!!fa[k]!==!!fb[k])m._disagree.push("flag "+k);m.flags[k]=!!(fa[k]||fb[k]);});
       if(ra!==rb&&(ra==="paced"||rb==="paced"))m.rhythm_class="paced"; // 7.10: a paced rhythm seen by one reader is kept
       if(!m.rate_bpm&&b.rate_bpm)m.rate_bpm=b.rate_bpm;
+      {const r1=Number(a.rate_bpm)||0,r2=Number(b.rate_bpm)||0;if(r1&&r2&&Math.abs(r1-r2)>10){m._disagree.push("rate "+r1+" vs "+r2+"/min");m._rateClash=[r1,r2];m.rate_bpm=Math.max(r1,r2);}} // 7.11: the higher rate is kept for the alerts; calculators get none
       // 7.11: the long-QT value of either reader is kept (the higher one), and a clear difference is recorded
       {const qa=Number(fa.qtc_ms)||0,qb=Number(fb.qtc_ms)||0;if(qa||qb)m.flags.qtc_ms=Math.max(qa,qb);if(qa&&qb&&Math.abs(qa-qb)>20)m._disagree.push("QTc "+qa+" vs "+qb+" ms");}}
     // 7.11: extra leads (V3R, V4R, V7–V9) of BOTH readers are kept (before: reader 1's only). A lead only one reader recorded is
@@ -3559,7 +3578,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     {const qa=a.quality||{},qb=b.quality||{},badA=qa.adequate===false,badB=qb.adequate===false;
       if(badA!==badB)m._disagree.push("tracing quality: one reader could not measure it safely");
       const worse=badB&&!badA?qb:(!badA&&!badB&&!S(qa.summary)&&S(qb.summary))?qb:qa;
-      m.quality={adequate:!(badA||badB),summary:S(worse.summary),limitations:[...new Set([].concat(Array.isArray(qa.limitations)?qa.limitations:[],Array.isArray(qb.limitations)?qb.limitations:[]).map(S).filter(Boolean))]};}
+      const sumBoth=badA===badB?[...new Set([S(qa.summary).trim(),S(qb.summary).trim()].filter(Boolean))].sort().join(" / "):S(worse.summary);
+      m.quality={adequate:!(badA||badB),summary:sumBoth,limitations:[...new Set([].concat(Array.isArray(qa.limitations)?qa.limitations:[],Array.isArray(qb.limitations)?qb.limitations:[]).map(S).filter(Boolean))]};}
     // 7.8: printed data: an empty field of one reader no longer wipes what the other reader copied, and the printed
     // statements of BOTH readers are kept (so one reader's "Left bundle branch block" line is never lost).
     const pa=a.printed||{},pb=b.printed||{};m.printed=Object.assign({},pb);Object.keys(pa).forEach(k=>{const x=pa[k];if(x!==null&&x!==undefined&&x!==""&&!(Array.isArray(x)&&!x.length))m.printed[k]=x;});
@@ -3567,6 +3587,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // 7.11: printed rate / QTc the two readers copied DIFFERENTLY are not handed on as if they were sure: the field is left
     // empty (so no calculator is filled from it) and the difference is recorded.
     ["hr","qtc"].forEach(k=>{const x=S(pa[k]).replace(/\s+/g,""),y=S(pb[k]).replace(/\s+/g,"");if(x&&y&&x!==y){m._disagree.push("printed "+(k==="hr"?"heart rate":"QT/QTc")+" "+S(pa[k]).trim()+" vs "+S(pb[k]).trim());m.printed[k]="";}});
+    {const A=a.parameters||{},B=b.parameters||{};if(m.parameters)[["rate","heart rate"],["qt","QT/QTc"]].forEach(([k,nm])=>{const x=S(A[k]&&A[k].value).replace(/\s+/g,""),y=S(B[k]&&B[k].value).replace(/\s+/g,"");
+      const num=v=>{const r=/(\d{2,3})/.exec(v);return r?+r[1]:0;},far=k==="rate"?Math.abs(num(x)-num(y))>10:(()=>{const qa=qtParse(x),qb=qtParse(y);return Math.abs(qa.qtc-qb.qtc)>20||Math.abs(qa.qt-qb.qt)>20;})();
+      if(x&&y&&x!==y&&far){if(!m._disagree.some(t=>t.indexOf("printed "+nm)===0))m._disagree.push("printed "+nm+" "+S(A[k].value).trim()+" vs "+S(B[k].value).trim());m.parameters[k]=Object.assign({},m.parameters[k],{value:"",note:"the two reads copied different values"});}});}
     if(!m.printed.axes&&pb.axes)m.printed.axes=pb.axes;if((!pa.stj||!Object.keys(pa.stj).length)&&pb.stj)m.printed.stj=pb.stj;
     else if(pa.stj&&Object.keys(pa.stj).length&&pb.stj&&typeof pb.stj==="object"&&Object.keys(pb.stj).length)m.printed.stj_other=pb.stj; // 7.10: the second reader's copy is kept for comparison
     m.omi_patterns=[...new Set([...(a.omi_patterns||[]),...(b.omi_patterns||[])])];m._rot=a._rot||b._rot||a.rot||b.rot||0;
@@ -3638,7 +3661,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   }
   function applyMonitorAxis(d){
     // 7.11: a printed "−110" (typographic minus) is minus 110
-    const ax=S((d.printed||{}).axes).replace(/[\u2212\u2013\u2014]/g,"-").replace(/-\s+(?=\d)/g,"-").match(/-?\d+(\.\d+)?/g);
+    const ax=(()=>{const out=[];S((d.printed||{}).axes).replace(/[\u2212\u2010\u2011\u2012\u2013\u2014\uFE63\uFF0D]/g,"-").replace(/(^|[^\d.])(-?)(\d+(?:\.\d+)?)/g,(m,pre,sg,num)=>{out.push((sg&&!/\d/.test(pre)?"-":"")+num);return m;});return out.length?out:null;})();
     if(!ax||ax.length<3||!d.leads)return;
     const tAx=parseFloat(ax[2]);if(!isFinite(tAx))return;
     const ANG={I:0,II:60,III:120,aVR:-150,aVL:-30,aVF:90};const fixed=[];
@@ -3705,7 +3728,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const Lc={};try{Object.keys(c.L||{}).forEach(x=>{const k=LEADS.find(n=>n.toLowerCase()===String(x).trim().toLowerCase());if(k&&!(k in Lc))Lc[k]=c.L[x];});}catch(e){}
     const leads={};LEADS.forEach(k=>{const a=Lc[k];
       if(!Array.isArray(a)){leads[k]={present:false,j_mm:null};return;}
-      const [j,t,sh,q,sw,jw,pol,qm]=a;
+      const [j,t,sh,q,sw,jw,pol0,qm]=a;
+      // 7.11: the QRS direction is accepted as a sign or as a word ("-", "−", "neg", "negative", "down"); anything else stays unknown
+      const pw=S(pol0).trim().toLowerCase(),pol=/^(-|\u2212|neg(ative)?|down(ward)?|below)$/.test(pw)?"-":/^(\+|pos(itive)?|up(right|ward)?|above)$/.test(pw)?"+":/^(0|iso(electric)?|flat|equiphasic|biphasic)$/.test(pw)?"0":"";
       leads[k]={present:true,j_mm:n(j),t:TC[t]||"unclear",st_shape:SH[sh]||"",q:QC[q]||"none",s_wave:(sw===1||sw===true)?true:(sw===0||sw===false)?false:null,j_wave:(jw===1||jw===true)?true:(jw===0||jw===false)?false:null,qrs:pol==="-"?"negative":pol==="0"?"isoelectric":pol==="+"?"positive":"",qrs_mm:n(qm)||0,note:""};});
     const xl={};["V7","V8","V9","V3R","V4R"].forEach(k=>{const a=c.xl&&c.xl[k];xl[k]=Array.isArray(a)?{present:true,j_mm:n(a[0]),t:TC[a[1]]||"unclear"}:null;});
     const fl=Array.isArray(c.fl)?c.fl:[];const b=i=>fl[i]===1||fl[i]===true;
@@ -3727,8 +3752,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const st=d.stemi||{},J=st.J||(()=>null),thr=st.thr||(()=>1),L=d.leads||{},ev=[];
     const edge=st.edge||[];const ste=LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)&&!edge.includes(k)),sub=LEADS.filter(k=>J(k)!==null&&J(k)>=0.5&&J(k)<thr(k)),dep=LEADS.filter(k=>J(k)!==null&&J(k)<=-0.5);
     if(ste.length)ev.push({claim:"ST elevation at threshold: "+ste.map(k=>k+" +"+J(k)+" mm").join(", "),leads:ste,criterion:"meets this patient's threshold"});
-    if(edge.length){const pair=CONTIG.some(([a,b])=>edge.includes(a)&&edge.includes(b)); // 7.11
-      ev.push({claim:(pair?"Exactly at the cut-off in neighbouring leads: ":"Exactly at the cut-off in a lone lead: ")+edge.map(k=>k+" +"+J(k)+" mm").join(", "),leads:edge,criterion:pair?"neighbouring leads, but with no margin on a doubtful tracing; a photo can't measure to half a box":"no neighbouring lead elevated; a photo can't measure to half a box"});}
+    if(edge.length&&!st.wide&&!st.lvh){ // 7.11: leads that have a neighbour at the cut-off too, and leads that stand alone, are named apart
+      const nb=edge.filter(k=>CONTIG.some(([a,b])=>(a===k&&edge.includes(b))||(b===k&&edge.includes(a)))),lone=edge.filter(k=>!nb.includes(k)),txt=a=>a.map(k=>k+" +"+J(k)+" mm").join(", ");
+      if(nb.length)ev.push({claim:"Exactly at the cut-off in neighbouring leads: "+txt(nb),leads:nb,criterion:"neighbouring leads, but with no margin on a doubtful tracing; a photo can't measure to half a box"});
+      if(lone.length)ev.push({claim:"Exactly at the cut-off in a lone lead: "+txt(lone),leads:lone,criterion:"no neighbouring lead elevated; a photo can't measure to half a box"});}
     if(sub.length)ev.push({claim:"ST elevation below threshold: "+sub.map(k=>k+" +"+J(k)).join(", "),leads:sub,criterion:"below threshold"});
     if(dep.length)ev.push({claim:"ST depression: "+dep.map(k=>k+" "+J(k)).join(", "),leads:dep,criterion:dep.length>=2?"check reciprocal change / posterior leads":""});
     const inv=LEADS.filter(k=>/inverted|biphasic/.test(S(L[k]&&L[k].t))&&!tExpected(d,k));if(inv.length)ev.push({claim:"T-wave inversion / biphasic: "+inv.join(", "),leads:inv,criterion:""});
@@ -3742,8 +3769,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // 7.11: the rate and the QTc are taken once, also from the values copied from the printout when the reader's own field is empty
     const num3=x=>{const m=/(\d{2,3})/.exec(S(x));return m?+m[1]:0;};
     const rc=S(d.rhythm_class).toLowerCase(),f=d.flags||{},c=d.conduction||{},pr0=d.printed||{};
-    const rate=Number(d.rate_bpm)||num3(pr0.hr)||num3(d.parameters&&d.parameters.rate&&d.parameters.rate.value)||null;
-    const qtcP=(()=>{const q=S(pr0.qtc),m=/(\d{2,3})\s*(?:ms)?\s*\/\s*(\d{2,3})/i.exec(q),m2=/(\d{3})/.exec(q);return m?+m[2]:(m2?+m2[1]:0);})();
+    // when the reader's count and the monitor's printed rate differ by more than 10, the HIGHER one decides "fast" (a fast rhythm is never called controlled)
+    const rRead=Number(d.rate_bpm)||0,rPrn=printedRate(d),rate=(rRead&&rPrn&&Math.abs(rRead-rPrn)>10?Math.max(rRead,rPrn):(rRead||rPrn))||null;
+    const qtcP=printedQtc(d);
     const r={level:"none",title:"",actions:[],notes:[],flags:[]};
     const set=(lv,t,a)=>{r.level=lv;r.title=t;r.actions=a;};
     const rateTxt=rate?" at ~"+rate+"/min":"";
@@ -3819,7 +3847,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       lbbb:pick(/left bundle branch block|\blbbb\b/i,/incomplete/i),
       rbbb:pick(/right bundle branch block|\brbbb\b/i,/incomplete/i),
       // 7.11: "Atrial paced rhythm" alone does not widen the QRS: only ventricular / dual-chamber pacing (or an unspecified paced rhythm) counts
-      paced:pick(/pacemaker|paced rhythm|ventricular pacing|electronic[^|]{0,20}pac/i,/^(?!.*(ventric|dual|biventric|\bav[- ]?(sequential|pac)|a-?v pac)).*\batrial[- ]?(pac|sens)/i),
+      paced:pick(/pacemaker|paced (rhythm|complex|beat)|\bv[- ]?pac|ventricular[- ]pac|ventricular pacing|electronic[^|]{0,20}pac|\bpacing\b/i,/^(?!.*(ventric|\bv[- ]?pac|dual|biventric|\bbiv\b|\bav[- ]?(sequential|pac)|a-?v[- ](sequential|pac))).*\batrial[- ]?(pac|sens)/i),
       er:pick(/early repolari[sz]ation/i),peri:pick(/pericarditis/i)};}
   window.__monFlags=monFlags;
   // Before the criteria run. Runs once per read, before the crew's Pacemaker / ICD setting is applied.
@@ -4072,11 +4100,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     r.incomplete=miss.length>=3;
     // 7.5: when not one lead could be read there is nothing to decide on. That is "no reading", never a NO.
     const nRead=LEADS.filter(k=>k!=="aVR"&&J(k)!==null).length;
-    if(nRead<3&&r.decision==="not_met"){r.unreadable=true;r.decision="consult";r.criterion=nRead?"Too few leads could be read from this photo":"No lead could be read from this photo";
+    if(nRead<3&&r.decision==="not_met"){r.unreadable=true;r.decision="consult";r.criterion=LEADS.some(k=>J(k)!==null)?"Too few leads could be read from this photo":"No lead could be read from this photo";
       const readAll=LEADS.filter(k=>J(k)!==null),nAll=readAll.length;r.nReadAll=nAll;r.readLeads=readAll; // 7.11: the count on screen is the number of tiles that show a value (aVR included)
       r.checks=[{ok:null,t:(nAll?"Only "+nAll+" lead"+(nAll===1?"":"s")+" could be read ("+readAll.join(", ")+")":"No lead could be read")+", so the criteria could not be checked. Retake the photo."}];
       r.warnings=r.warnings.filter(x=>!/NOT in this photo|Leads not in this photo/.test(x));r.warnings.unshift((nAll?"Only "+nAll+" of 12 leads ("+readAll.join(", ")+")":"None of the 12 leads")+" could be read from this photo. Retake it: whole printout, flat, good light, no glare.");
-      r.reasoning="The reader did not return a usable measurement for "+(nRead?"enough leads":"any lead")+", so the criteria could not be checked. This is NOT a NO. Retake the photo (whole printout, flat, good light, no glare) and analyze again. If the paper itself shows ST elevation, call UMOC now.";}
+      r.reasoning="The reader did not return a usable measurement for "+(nAll?"enough leads":"any lead")+", so the criteria could not be checked. This is NOT a NO. Retake the photo (whole printout, flat, good light, no glare) and analyze again. If the paper itself shows ST elevation, call UMOC now.";}
     else if(wildAll.length&&r.decision==="not_met"){r.decision="consult";r.criterion="A value from the reader is not believable";
       r.reasoning="The reader gave a value of more than 20 mm for "+wildAll.join(", ")+", which no ECG shows. "+(wildAll.length===1?"That lead was":"Those leads were")+" left out, so this is not a safe NO. Check "+(wildAll.length===1?"it":"them")+" on the paper, analyze again, and call UMOC if the paper shows ST elevation.";}
     // 7.8: under 16 the adult cut-offs are not valid, so the app gives neither YES nor NO by them.
@@ -4095,7 +4123,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // ---------- 7.8: two reads of one photo are compared again whenever the patient details change ----------
   function decideAgain(c,pt){applyDevice(c);c.stemi=evaluate(c,pt);stjAltDecide(c);applyCutoffRule(c);monitorGuard(c);return c.stemi;}
   // A slim copy of a read, kept inside the final report.
-  function slim(d){let c;try{c=JSON.parse(JSON.stringify(d));}catch(e){return null;}["_alts","evidence","_look","_verifyFailed","_changedYes","_confirmedYes","_from","_conf","_rhythm","field","differential","_pix"].forEach(k=>{delete c[k];});return c;}
+  function slim(d){let c;try{c=JSON.parse(JSON.stringify(d));}catch(e){return null;}
+    // 7.11: the two readers of a Double-check stay inside the copy (as "_dbl"), so they can be judged again after an age / sex edit
+    if(c._altKind==="double"&&Array.isArray(c._alts)&&c._alts.length===2)c._dbl=c._alts;
+    ["_alts","evidence","_look","_verifyFailed","_changedYes","_confirmedYes","_from","_conf","_rhythm","field","differential","_pix"].forEach(k=>{delete c[k];});return c;}
   // Thorough read against the fast read before it: a YES that only one of them sees is "consult".
   function vsFast(data,fs,src){const st=data.stemi;data._confirmedYes=false;if(!fs||!st)return;
     // 7.11: after a Double-check, "the first read said YES" means that one of the two readers said so ON ITS OWN. A YES that exists
@@ -4119,8 +4150,24 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     safestOfTwo(data,fast.stemi||{},"The quick read");}
   function joinFast(data,fast){data._from={decision:fast.stemi&&fast.stemi.decision,secs:fast._secs};if(fast._rid){data._rid=fast._rid;data._at=fast._at;}if(fast._dblLost)data._dblLost=true;
     const a=slim(fast);data._alts=a?[a]:[];data._altKind="fast";tailFast(data,fast);}
+  // 7.11: what one reader found on its own
+  const soloInfo=c=>{const s=(c&&c.stemi)||{};return {decision:s.decision,met:(s.metLeads||[]).length,extra:((s.basis&&s.basis.extra)||[]).length};};
+  // 7.11: a Double-check YES that is read from the photo needs BOTH readers. It becomes "consult: reads disagree" when
+  //  - neither reader found a qualifying pair on its own (the pair exists only when the two are put together), or
+  //  - one reader measured every lead the YES rests on and did not find it.
+  // A reader that simply did not record those leads (no extra leads in its reply) does not contradict; that YES goes to the second read as usual.
+  function dblRule(out,c1,c2){try{out._dblSplit=false;const st=out&&out.stemi;if(!st||st.decision!=="met"||!yesFromPhoto(out))return false;
+      const b=st.basis||{},basis=[...new Set((b.leads||[]).concat(b.extra||[]))],on=basis.length?basis:(st.metLeads||[]);
+      const sup=c=>{const x=soloInfo(c);return x.decision==="met"||x.met>=2||x.extra>=2;};
+      const val=(c,k)=>{const o=((c&&c.leads)||{})[k]||((c&&c.extra_leads)||{})[k];return o&&o.present!==false&&typeof o.j_mm==="number"&&isFinite(o.j_mm)?o.j_mm:null;};
+      const none=!sup(c1)&&!sup(c2),against=[c1,c2].filter(c=>!sup(c)&&on.length>0&&on.every(k=>val(c,k)!==null));
+      if(!none&&!against.length)return false;
+      const tl=on.join(", ");out._dblSplit=none?"none":"one";st.decision="consult";st.criterion="Reads disagree on ST elevation";
+      st.reasoning=(none?"ST elevation meeting criteria"+(tl?" in "+tl:"")+" appears only when the two reads are put together: neither read found it on its own.":"One of the two reads found ST elevation meeting criteria"+(tl?" in "+tl:"")+", the other measured the same leads and did not.")+" Check these leads on the paper yourself and call UMOC to discuss.";
+      st.warnings=["Two reads of this photo disagree about ST elevation"+(tl?" in "+tl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);pinDecision(st);return true;}catch(e){return false;}}
   function joinDouble(out,c1,c2){try{if(lookFromReads(out,c1,c2,"double"))out._conf=computeConfidence(out);}catch(e){}
     if(applyCutoffRule(out))out._conf=computeConfidence(out);
+    out._solo=[c1,c2].map(soloInfo);if(dblRule(out,c1,c2))out._conf=computeConfidence(out);
     if(out.stemi&&out.stemi.decision==="not_met"){const hit=[c1.stemi,c2.stemi].find(x=>x&&(x.decision!=="not_met"||x.cutoff));if(hit)safestOfTwo(out,hit,"One of the two reads");}}
   // 7.10: start again the second check a result still needs (used after an interrupted re-read and after age / sex were re-entered).
   function resumeChecks(d){try{if(!d||blocked(d)||d._mode!=="fast"||d._bgFailed||(bg&&bg.fast===d)||(lk&&lk.report===d))return false;
@@ -4294,7 +4341,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const ls=st.metLeads&&st.metLeads.length?st.metLeads:LEADS;return !ls.every(k=>L[k]&&L[k].stj_exact);}
   // Automatic thorough read: (1) NO STEMI but an OMI pattern seen; (2) YES STEMI based only on the photo.
   function needsThorough(d){if(blocked(d))return false;const st=d.stemi||{};const sgbOpen=!!st.sgbCandidate&&!(st.omi||[]).some(x=>x.confirmed&&/Sgarbossa/.test(x.n));
-    return ((st.decision==="not_met"||!!st.omiRaised)&&!!(st.omi&&st.omi.length))||yesFromPhoto(d)||sgbOpen||!!st.smallOpen||!!st.cutoff;}
+    // 7.11: one Double-check reader found the ST elevation and the other did not: the second, deeper read is asked (as for a pair at its cut-off)
+    return ((st.decision==="not_met"||!!st.omiRaised)&&!!(st.omi&&st.omi.length))||yesFromPhoto(d)||sgbOpen||!!st.smallOpen||!!st.cutoff||d._dblSplit==="one";}
   // ST elevation claimed only in leads with small complexes is easy to misread from a photo.
   function lowVoltageNote(d){const st=d.stemi||{};if(st.decision!=="met"||!st.metLeads||!st.metLeads.length)return null;const L=d.leads||{};
     const small=st.metLeads.filter(k=>{const q=Number(L[k]&&L[k].qrs_mm)||0;return q>0&&q<=5;});
@@ -4511,6 +4559,7 @@ ${dyn}`;}
   async function runRead(mode){
     readMode=mode;
     if(!sample||!files.length||busy)return;
+    if(!patientOK()){setStatus("Enter age and sex first, then tap Analyze ECG.",{err:true});try{gate();}catch(e){}return;} // 7.11: nothing is sent without them
     if(mode==="fast"&&!forceRead&&lastReport&&lastReport._key&&lastReport._key===readKey()&&!report.hidden&&!lastReport._dblLost){
       const n=el("div","notice reuse");n.appendChild(el("b",null,"Nothing changed since read #"+(lastReport._rid||"")+": showing the same result (no new read, no credits). "));
       const b=el("button","linkbtn","Read again anyway →");b.type="button";b.onclick=()=>{forceRead=true;n.remove();runRead("fast");};n.appendChild(b);
@@ -4521,7 +4570,7 @@ ${dyn}`;}
     if(!still())return;
     if(runFp&&!forceRead&&!busy){const hit=await cacheGet(runFp);if(!still())return;if(hit&&hit.data){showCached(hit,runFp);return;}}
     if(busy)return;
-    if(forceRead)sideRetry();
+    sideRetry(); // 7.11: a lead check or printed-table check that FAILED is asked again by every new read
     forceRead=false;
     if(files.some(f=>orienting.has(f))){setStatus("Checking which way is up… one moment.");return;}
     // 7.10: remember the result on screen and whether one of its checks is cut short by this new read (see "finally")
@@ -4639,6 +4688,7 @@ ${dyn}`;}
       let st;try{const g=await fetch(q,{headers:H,cache:"no-store",signal});if(g.status===401)throw{code:"bad_code"};st=await g.json();fails=0;}
       catch(e){if(e&&e.code)throw e;if(signal&&signal.aborted)throw{code:"cancelled"};if(++fails>60)throw{code:"network"};continue;}
       if(st.status==="done"){jobTrash(id);return withSrv(parseReport(st.text||""),st);}
+      if(st.status==="error")jobTrash(id);
       if(st.status==="lost"||st.status==="error")throw{code:"resume_failed"};
       if(Date.now()-t0>420000)throw{code:"timeout"};}}
   async function restoreSession(){
@@ -4914,7 +4964,7 @@ ${dyn}`;}
     // 7.3: the count first, so the grid can be read at a glance.
     {const sum=el("div","lsum"),n=(x,one,many)=>x+" "+(x===1?one:many);
       if(!lb){if(cnt.ste)sum.appendChild(el("span","c-ste",n(cnt.ste,"lead meets threshold","leads meet threshold")));else{const nMeet=LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)).length; // 7.11: counted from the values, not from the tile colours
-          sum.appendChild(el("span",nMeet&&!r.unreadable&&!lvhNA?"c-ste":null,r.unreadable?"Leads could not be read":lvhNA?"LVH: standard thresholds not valid":nMeet?n(nMeet,"lead reaches its cut-off (the reads differ: check it on the paper)","leads reach their cut-off (the reads differ: check them on the paper)"):"No lead meets threshold"));}
+          sum.appendChild(el("span",nMeet&&!r.unreadable&&!lvhNA?"c-ste":null,r.unreadable?"Leads could not be read":lvhNA?"LVH: standard thresholds not valid":nMeet?(LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)).every(k=>(r.edge||[]).includes(k))?n(nMeet,"lead exactly at its cut-off (not counted: check it on the paper)","leads exactly at their cut-off (not counted: check them on the paper)"):n(nMeet,"lead reaches its cut-off (the reads differ: check it on the paper)","leads reach their cut-off (the reads differ: check them on the paper)")):"No lead meets threshold"));}
         if(cnt.sub)sum.appendChild(el("span","c-sub",cnt.sub+" elevated, below threshold"));if(cnt.std)sum.appendChild(el("span","c-std",cnt.std+" ST depression"));}
       else if(cnt.ste+cnt.std)sum.appendChild(el("span","c-ste",n(cnt.ste+cnt.std,"lead Sgarbossa-positive","leads Sgarbossa-positive"))); // 7.11: concordant ST depression counts too
       if(cnt.chk)sum.appendChild(el("span","c-chk",cnt.chk+" to check on the paper"));
@@ -4939,7 +4989,7 @@ ${dyn}`;}
     if(order.some(k=>(L[k]||{}).stj_check))wrap.appendChild(el("p","lbl lnote","⚠ check paper: the printed STJ number may have been misread from the photo. Read it on the paper."));
     if(order.some(k=>(L[k]||{}).stj_unclear))wrap.appendChild(el("p","lbl lnote","STJ unclear: the three readers of the printed STJ table (the main read and two close-up readers) all gave different numbers for "+order.filter(k=>(L[k]||{}).stj_unclear).join(", ")+", so the photo value is used there. Read the number on the paper."));
     if(r.cutoff)wrap.appendChild(el("p","lbl lnote",(r.cutoff.sig==="RE-ACQUIRE"?"Not activated: the reader rated this tracing as not safely measurable. ":"Not activated: the margin above the cut-off is under "+r.cutoff.need+" mm in "+(r.cutoff.weak||[]).join(", ")+" on a doubtful tracing. ")+r.cutoff.leads.map(k=>k+" "+(J(k)>0?"+":"")+J(k)+" mm (needs ≥"+thr(k)+")").join(", ")+((r.cutoff.photo||[]).length&&r.cutoff.photo.length<r.cutoff.leads.length?". "+r.cutoff.photo.join(", ")+(r.cutoff.photo.length===1?" is a photo measurement with no confirmed printed STJ number behind it, and ":" are photo measurements with no confirmed printed STJ number behind them, and "):" are photo measurements with no printed STJ number behind them, and ")+r.cutoff.why.join("; ")+". Consult UMOC and measure the leads on the paper."));
-    {const lone=r.wide?[]:(r.edge||[]).filter(k=>!(r.cutoff&&r.cutoff.leads.includes(k)));if(lone.length)wrap.appendChild(el("p","lbl lnote","At the cut-off: "+lone.map(k=>k+" reads exactly "+(J(k)>0?"+":"")+J(k)+" mm (needs ≥"+thr(k)+")").join(", ")+" with no neighbouring lead elevated. A photo can't measure to half a box, so this is not called ST elevation. Check "+(lone.length>1?"these leads":"this lead")+" on the paper if the patient has symptoms."));}
+    {const lone=(r.wide||r.lvh)?[]:(r.edge||[]).filter(k=>!(r.cutoff&&r.cutoff.leads.includes(k)));if(lone.length)wrap.appendChild(el("p","lbl lnote","At the cut-off: "+lone.map(k=>k+" reads exactly "+(J(k)>0?"+":"")+J(k)+" mm (needs ≥"+thr(k)+")").join(", ")+" with no neighbouring lead elevated. A photo can't measure to half a box, so this is not called ST elevation. Check "+(lone.length>1?"these leads":"this lead")+" on the paper if the patient has symptoms."));}
     {const lkp=lk&&lk.report===d?lk.leads:[];const mm=v=>(v>0?"+":v<0?"−":"")+Math.abs(v)+" mm";
       if(lkp.length)wrap.appendChild(el("p","lbl lnote","Second look in progress on "+lkp.join(", ")+": these leads are measured again on complete beats only before they are coloured."));
       else if(look){const parts=[];

@@ -1677,7 +1677,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 (function(){
   // ===== Protocol version stamp: edit these three lines when the protocol is reviewed =====
   const PROTOCOL={name:"STEMI PPCI Pathway V1.0 – 03/2025 (UMOC & ADCDA) · ESC 2023 activation criteria",reviewedBy:"Not yet signed off",reviewDate:""};
-  const APP_VERSION="7.11";
+  const APP_VERSION="7.12";
   const $=id=>document.getElementById(id);
   let refreshHook=null,reEvalHook=null;const lastReportRef=()=>{try{return lastReport;}catch(e){return null;}};
   const root=document.documentElement;
@@ -2103,8 +2103,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function reviewCard(d){
     // 7.11: a review belongs to ONE logged reading. It waits for the log entry (up to 20 s); when the entry could not be stored, the
     // reading is logged once more; with still no entry the review is NOT sent and the card stays (nothing is shown as "saved").
-    const waitLog=async ms=>{try{if(d._logP)await Promise.race([d._logP,new Promise(r=>setTimeout(r,ms))]);}catch(e){}};
-    const logReady=async()=>{await waitLog(20000);if(!d._logId&&isNetlify){try{logRead(d);}catch(e){}await waitLog(12000);}return !!d._logId;};
+    const waitLog=async ms=>{if(!d._logP)return true;return Promise.race([Promise.resolve(d._logP).then(()=>true,()=>true),new Promise(r=>setTimeout(()=>r(false),ms))]);};
+    const logReady=async()=>{const pending=d._logP;if(!await waitLog(20000))return !!d._logId;
+      if(!d._logId&&isNetlify){if(d._logP===pending)try{logRead(d);}catch(e){}await waitLog(12000);}return !!d._logId;};
     const c=el("div","card review");c.appendChild(el("h3",null,"Review this reading"));
     c.appendChild(el("p","lbl","ACP or physician: was the app's reading correct? Your review teaches future reads."));
     c.appendChild(el("p","lbl","Confirmed answer (from ACP, physician or cath lab). Used for the validation tally:"));
@@ -5176,6 +5177,11 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
+    {v:"7.12",d:"1 Jan 2027",t:"Third independent check",i:[
+      "Testing only. Keep using the review process before release.",
+      "Double-check compares the qualifying leads and separates different serial recordings. Printed STJ disagreements, QRS width, rotated lead checks and focused measurements are checked again.",
+      "Reopening and replacing a reading now keep the answer tied to the selected photos and settings. Delayed camera and viewer callbacks cannot replace a later selection.",
+      "Corrected rate and QTc comparisons, calculator inputs, lead notes, review logging and empty offline page handling."]},
     {v:"7.11",d:"1 Jan 2027",t:"Second independent check, part 2: the other findings",i:[
       "Still a testing version until the app has been checked again.",
       "Double-check keeps what BOTH readers found: extra leads (V3R, V4R, V7–V9), the poorer tracing-quality rating, the higher QTc. A value over 20 mm from one reader is no longer averaged away. Printed rate or QTc the two readers copied differently is not used for the calculators.",

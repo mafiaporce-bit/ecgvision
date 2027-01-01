@@ -124,3 +124,37 @@ await kase("V711-34", "empty shell cannot replace or hide the saved app", async 
     ["SAVED",false,"SAVED"]);
 });
 
+
+await kase("V711-31", "slow logging does not duplicate a reading", async () => {
+  const requests=[], timers=[], buttons=[];
+  let finish;
+  const el=(tag,css,label)=>{
+    const e={label,append(){},appendChild(){},setAttribute(){},querySelectorAll:()=>[]};
+    if(tag==="button") buttons.push(e);
+    return e;
+  };
+  const api=async (m,b)=>{
+    requests.push(b);
+    if(requests.length===1)return new Promise(r=>{finish=()=>r({id:"first"});});
+    return {id:"duplicate"};
+  };
+  const flow=new Function("el","api","setTimeout",`
+    const isNetlify=true,toast=()=>{},sessEdit=()=>{},S=x=>String(x??"");
+    ${section("function logRead(","function logUpdate(")}
+    ${section("function reviewCard(","function renderLog(")}
+    return {logRead,reviewCard};
+  `)(el,api,(f,ms)=>timers.push({f,ms}));
+  const d={_rid:"test",stemi:{decision:"not_met"}};
+  flow.logRead(d);flow.reviewCard(d);
+  const ok=buttons.find(b=>b.label==="✓ Correct");
+  const click=ok.onclick();
+  timers.find(t=>t.ms===20000).f();
+  await new Promise(r=>setImmediate(r));
+  finish();
+  await click;
+  await d._logP;
+  assert.equal(requests.filter(b=>b.verdict==="log").length,1);
+  assert.equal(d._logId,"first");
+  await ok.onclick();
+  assert.equal(requests.at(-1).logId,"first");
+});

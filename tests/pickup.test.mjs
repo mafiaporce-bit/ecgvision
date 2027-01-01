@@ -143,3 +143,16 @@ await kase("V711-32", "blank age survives reopening", async () => {
   assert.equal(y.$("age").value,"");
   assert.ok(y.js("!lastReport && report.hidden"));
 });
+
+await kase("V711-36", "cancelled capture cannot replace the new preview", async () => {
+  const x=open(), waiting=[];
+  x.env.Image=class {constructor(){waiting.push(this);}};
+  x.env.URL=URL;
+  x.env.window.__rdQueue=()=>{};
+  x.js(["camStream=null;lvlH=null;", ...["gc","LIMB6","LAYOUTS","pageLeads","leadTxt","gcPgTxt",'$("camUse").onclick'].map(block),
+    'gcPreview=()=>{};quality=()=>({});store.set("eqg-layout",JSON.stringify({id:"s34"}));'].join("\n"));
+  x.js('files.push(fa);gcOpen(true);gcGot(fa,null);camClose();clearBtn.onclick();$("age").value="35";$("sex").value="Female";gcOpen(true);gcGot(fb,null)');
+  waiting[1].onload(); waiting[0].onload();
+  x.js('gcAccept();$("camUse").onclick()');
+  assert.equal(x.js("files[0].name"),"B.jpg");
+});

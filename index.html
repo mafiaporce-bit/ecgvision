@@ -2474,9 +2474,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 
   // ---------- 5.6: step-by-step camera (one page at a time, following the chosen layout) ----------
   let camStream=null,lvlH=null;
-  const gc={on:false,lay:null,pages:[],idx:0,native:false,cur:null,retaking:false,paper:null,try:0};
+  const gc={on:false,lay:null,pages:[],idx:0,native:false,cur:null,retaking:false,paper:null,try:0,capture:0};
   function camStop(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}levelStop();}
-  function camClose(){gc.try=(gc.try||0)+1;camStop();gc.on=false;gc.pages.forEach(c=>{try{URL.revokeObjectURL(c.url);}catch(e){}});gc.pages=[];gc.cur=null;gc.retaking=false;["camOv","camPv","camRev","camAsk"].forEach(id=>{$(id).hidden=true;});}
+  function camClose(){gc.capture++;gc.try=(gc.try||0)+1;camStop();gc.on=false;gc.pages.forEach(c=>{try{URL.revokeObjectURL(c.url);}catch(e){}});gc.pages=[];gc.cur=null;gc.retaking=false;["camOv","camPv","camRev","camAsk"].forEach(id=>{$(id).hidden=true;});}
   function levelStart(){const e=$("camLevel");if(!window.DeviceOrientationEvent||lvlH)return;
     const on=ev=>{if(ev.beta==null||ev.gamma==null)return;const flat=Math.abs(ev.beta)<14&&Math.abs(ev.gamma)<14;if($("camVid").hidden)return;e.hidden=false;e.classList.toggle("ok",flat);e.querySelector("span").textContent=flat?"Flat over the paper":"Hold the phone flat over the paper";};
     const go=()=>{lvlH=on;window.addEventListener("deviceorientation",on);};
@@ -2489,7 +2489,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     $("camPg").textContent=t;$("camName").textContent=p.n;$("camLeadList").textContent=ll;$("caPg").textContent=t;$("caName").textContent=p.n;$("caLeads").textContent=ll;
     $("camHint").textContent=(p.total>1?"Only this page. ":"")+"Turn the printout so its TOP edge is on the LEFT. Fill the frame; keep the lead labels, the calibration pulse and the STJ table in view.";gcSteps();}
   function gcRoom(){return Math.max(0,maxCount-files.length);}
-  async function gcSource(native){gc.native=!!native||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);const live=!gc.native;
+  async function gcSource(native){gc.capture++;gc.native=!!native||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);const live=!gc.native;
     ["camVid","camHead","camFrame","camBtns","camUpload","camSteps"].forEach(id=>{$(id).hidden=!live;});$("camAsk").hidden=live;$("camPv").hidden=true;$("camRev").hidden=true;$("camLevel").hidden=true;gcHead();
     if(!live){camStop();return;}
     if(camStream)return;
@@ -2516,13 +2516,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // turn clockwise. The automatic check decides first; the guide is only used to pre-turn the check screen.
   $("camShot").onclick=()=>{const v=$("camVid");if(!v.videoWidth)return;const c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);
     const land=window.matchMedia&&window.matchMedia("(orientation: landscape)").matches;
-    c.toBlob(b=>{if(!b)return;gcGot(new File([b],"ecg-page"+(gc.idx+1)+".jpg",{type:"image/jpeg"}),land?0:90);},"image/jpeg",0.93);};
+    const capture=++gc.capture;
+    c.toBlob(b=>{if(!b||!gc.on||capture!==gc.capture)return;gcGot(new File([b],"ecg-page"+(gc.idx+1)+".jpg",{type:"image/jpeg"}),land?0:90);},"image/jpeg",0.93);};
   window.__gcGot=fl=>{if(!gc.on||!fl||!fl.length)return false;gcGot(fl[0],null);return true;};
   $("camPick").onchange=e=>{const fl=[...e.target.files];e.target.value="";if(fl.length&&gc.on)gcGot(fl[0],null);};
   function gcGot(f,prior){if(!/^image\//.test(f.type)){toast("That file isn't an image. Use a JPEG, PNG or WebP photo.");return;}
-    const u=URL.createObjectURL(f),img=new Image();
-    img.onload=()=>{let q=null;try{q=quality(img);}catch(e){}if(gc.cur){try{URL.revokeObjectURL(gc.cur.url);}catch(e2){}}gc.cur={file:f,prior,url:u,q};gcPreview();};
-    img.onerror=()=>{URL.revokeObjectURL(u);toast("Couldn't open that photo.");};img.src=u;}
+    const capture=++gc.capture,u=URL.createObjectURL(f),img=new Image();
+    img.onload=()=>{if(!gc.on||capture!==gc.capture){URL.revokeObjectURL(u);return;}let q=null;try{q=quality(img);}catch(e){}if(gc.cur){try{URL.revokeObjectURL(gc.cur.url);}catch(e2){}}gc.cur={file:f,prior,url:u,q};gcPreview();};
+    img.onerror=()=>{URL.revokeObjectURL(u);if(gc.on&&capture===gc.capture)toast("Couldn't open that photo.");};img.src=u;}
   function gcPreview(){const p=gcPage(gc.idx),c=gc.cur,strip=!gc.lay.pages;
     $("pvTitle").textContent=gcPgTxt(gc.idx)+" · "+p.n;
     $("pvSub").textContent=(p.leads.length?"Should show "+leadTxt(p.leads)+". ":"")+"Check the lead labels are readable and the trace is sharp.";

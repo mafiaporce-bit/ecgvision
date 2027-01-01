@@ -2605,7 +2605,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // Signal rating shared by the rule and the OmniHeart banner: RE-ACQUIRE (the reader says it could not measure safely),
   // SUB-OPTIMAL (noise, wander, glare, cut-off or missing leads, a lead the check could not find, a failed second look), OPTIMAL.
   // 7.9: "Clear, no noise or artifact" is a GOOD tracing: words that are negated in their own clause do not count as a problem.
-  function qBad(t){t=S(t);if(!t)return false;return t.split(/[.;,]/).some(c=>Q_BAD.test(c.replace(/\b(no|not|without|free of|free from|minimal|negligible)\b[^.;,]*/ig," ")));}
+  function qBad(t,pattern=Q_BAD){
+    // Use the same negation scope for the quality score and the reversal alert.
+    return S(t).split(/[.;,]|\b(?:but|however|yet)\b/i).some(c=>pattern.test(c
+      .replace(/\blead[- ]reversal\s+(?:(?:is|was)\s+)?(?:absent|ruled out|excluded|not (?:present|seen|detected|suspected))\b/ig," ")
+      .replace(/\b(no|not(?! (?:readable|rule out|exclude))|without|free of|free from|minimal|negligible)\b.*/ig," ")));
+  }
   function sigLevel(d){const st=d.stemi||{},q=d.quality||{},summ=S(q.summary),lim=Array.isArray(q.limitations)?q.limitations:[];
     const poor=!!(st.incomplete||qBad(summ)||lim.some(x=>qBad(S(x)))||(d._invented||[]).length||(d._look&&d._look.failed)||d._verifyFailed||d._changedYes);
     return q.adequate===false?"RE-ACQUIRE":poor?"SUB-OPTIMAL":"OPTIMAL";}
@@ -2700,7 +2705,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function omniTriage(d){
     const st=d.stemi||{},dec=["met","consult","not_met"].includes(st.decision)?st.decision:"consult",q=d.quality||{};
     const omi=st.omi||[],conf=omi.filter(x=>x.confirmed),summ=S(q.summary),lim=Array.isArray(q.limitations)?q.limitations:[];
-    const rev=/lead reversal/i.test(summ)||lim.some(x=>/lead reversal/i.test(S(x)));
+    const rev=[summ,...lim].some(t=>qBad(t,/\blead[- ]reversal\b/i));
     const sig=sigLevel(d);
     const why=[];if(rev)why.push("Possible lead reversal: check electrode placement and record a new 12-lead.");
     let lv,label,action;

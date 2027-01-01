@@ -122,3 +122,16 @@ test("H42 a crease is a word, not a substring of increased",async()=>{
     assert.equal(st.decision,t.includes("voltage")?"met":"consult",t);
   }
 });
+test("H43 negative reversal statements agree in signal, triage and handover",async()=>{
+  for(const t of ["Clear tracing, no lead reversal","Clear tracing","Lead reversal not seen","No evidence of lead reversal","No suspected lead reversal","Lead reversal not suspected"]){
+    const {tri,hand}=await read("",{qa:[1,t]});
+    assert.equal(tri.lv,"green",t);
+    assert.equal(tri.sig,"OPTIMAL",t);
+    assert.doesNotMatch(hand,/HIGH-RISK/);
+  }
+  for(const t of ["Lead reversal","Possible lead reversal","No noise but possible lead reversal","Cannot rule out lead reversal","Could not exclude lead reversal"]){
+    const {tri}=await read("",{qa:[1,t]});
+    assert.equal(tri.lv,"amber",t);
+    assert.match(tri.why.join(" "),/lead reversal/i);
+  }
+});

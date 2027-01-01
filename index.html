@@ -520,7 +520,28 @@ nav.bottom button[aria-current="page"]{color:var(--accent);font-weight:700}
 .laychip .lt{flex:1;min-width:0}.laychip .lt b{display:block;font-size:.9rem;line-height:1.2}.laychip .lt small{display:block;color:var(--soft);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .laychip .lc{flex:none;color:var(--accent);font-weight:700;font-size:.8rem}
 .laychip.unset{border-color:#C9A227;background:#FFF6D6}.laychip.unset .li{color:#8A6A00}
-.laysheet{max-height:92vh;display:flex;flex-direction:column}
+.laysheet{max-height:92vh;max-height:92dvh;display:flex;flex-direction:column}
+.monitor-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:2px;margin-bottom:11px}
+.monitor-grid button{font:inherit;font-size:.95rem;font-weight:700;position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:90px;gap:7px;padding:10px 6px;border-radius:16px;color:var(--ink);background:var(--card);border:1px solid var(--line)}
+.monitor-grid svg{width:32px;height:32px;color:var(--accent)}
+.monitor-grid button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:#EEF5FB}
+.monitor-grid button[aria-pressed=true]::after{content:"✓";position:absolute;right:9px;top:6px;color:var(--accent)}
+.monitor-grid button:last-child{grid-column:1/-1;min-height:46px;flex-direction:row;justify-content:start;padding:10px 14px;font-size:.88rem}
+.monitor-grid button:last-child svg{width:20px;height:20px}
+.monitor-grid button:last-child::after{content:"›";position:absolute;right:11px;color:var(--accent)}
+.monitor-grid button:last-child[aria-pressed=true]::after{content:"✓";top:auto}
+#laySettings{border-block:1px solid var(--line);margin-top:8px}
+#laySettings summary{display:flex;align-items:center;gap:8px;color:var(--accent);min-height:48px;font-size:.9rem;font-weight:650;cursor:pointer;list-style:none}
+#laySettings summary::-webkit-details-marker{display:none}
+#laySettings summary::after{content:"⌄";margin-left:auto;transition:transform .12s}
+#laySettings[open] summary::after{transform:rotate(180deg)}
+#laySettings .paperhint{margin:6px 0 12px}
+#laySettings .seg button{min-height:44px}
+#laySettings .layopt{box-sizing:border-box}
+#laySettings .layopt .ld{width:33%;justify-content:center}
+#laySettings .layopt .ld svg{min-width:0;max-width:100%}
+@media(max-width:380px){#laySettings .paperrow{grid-template-columns:1fr}#laySettings .layopt{gap:6px;padding:9px}#laySettings .layopt .lo small{font-size:.74rem}}
+@media(max-height:460px){.laysheet .sh-sub{display:none}.laysheet h2{font-size:1.05rem;margin-bottom:6px}.laysheet .actions{margin-top:4px}}
 .laybody{overflow:auto;flex:1;min-height:0;margin:0 -4px;padding:0 4px 6px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:14px;background:var(--field);margin:6px 0 12px}
 .seg button{border:0;border-radius:11px;padding:8px 4px;background:transparent;font:inherit;font-weight:700;font-size:.84rem;color:var(--soft);cursor:pointer;line-height:1.15}
@@ -900,6 +921,46 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 .why li.ck-no .claim{font-weight:500;color:var(--soft)}
 .np-btn{width:100%;min-height:40px!important;margin-top:8px;font-size:.88rem;border-width:1.5px}
 #page-analyze .actions .btn{flex:1}
+/* Review photo corrections and keep recordings separate. */
+#prSheet{font-size:.91rem;line-height:1.4}
+#prSheet h2{margin-bottom:6px}
+#prSheet .actions{flex-shrink:0;margin-top:10px}
+#prSheet .actions .btn{padding:0 8px;font-size:.93rem}
+#prSheet #prUse{flex:1.65}
+#prIntro,#prSummary{color:var(--soft);font-size:.84rem;line-height:1.45;margin:5px 0}
+#prSummary{color:var(--accent);font-weight:650}
+#prList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+#prList:has(>:only-child){grid-template-columns:minmax(0,1fr)}
+@media(min-width:350px){
+  #prList:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+  #prList:has(>:nth-child(3):last-child) .pr-photo{padding:6px}
+  #prList:has(>:nth-child(3):last-child) .pr-view img{height:85px}
+  #prList:has(>:nth-child(3):last-child) .pr-tools button{width:100%;min-height:40px}
+}
+#prJump{width:100%;padding:6px;min-height:38px;color:var(--accent);font-weight:650;background:transparent;border:0;cursor:pointer}
+.pr-photo{display:flex;flex-direction:column;gap:5px;border:1px solid var(--line);border-radius:16px;padding:8px;min-width:0}
+.pr-photo:only-child .pr-view img{height:clamp(95px,23vh,188px)}
+.pr-photo b{font-size:.84rem}
+.pr-photo small{font-size:.77rem;color:var(--soft);overflow-wrap:anywhere}
+.pr-photo .pr-alert,#prProblem{color:#96280B;font-weight:650}
+#prProblem{background:#fff4df;padding:10px 12px;margin:8px 0;border-radius:12px}
+#prSheet .pr-view{display:block;padding:0;width:100%;border:0;cursor:zoom-in;background:var(--field);border-radius:10px;overflow:auto}
+.pr-view img{width:100%;height:105px;display:block;object-fit:contain;max-width:none}
+.pr-photo.enlarge{grid-column:1/-1}
+#prList .enlarge .pr-view{cursor:zoom-out;max-height:43vh}
+#prList .enlarge img{height:auto;width:max(100%,900px)}
+.pr-tools,.pr-choices{display:flex;gap:5px;flex-wrap:wrap;margin-top:auto}
+.pr-tools button,.pr-choices button,#prOpen,#prSheet .pr-link{color:var(--accent);border:0;background:var(--field);font:inherit;font-weight:650;font-size:.8rem;cursor:pointer;border-radius:10px;min-height:40px;padding:5px 8px;flex:auto}
+.pr-choices button[aria-pressed=true]{background:var(--accent);color:white}
+#prOpen,#prSheet .pr-link{background:none;text-decoration:underline;min-height:40px}
+#prSheet select{box-sizing:border-box;min-width:0;font:inherit;font-size:.93rem;display:block;width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:43px;padding:4px;margin:4px 0 8px}
+#prGroups,#prPaper{border-top:1px solid var(--line);padding:10px 0 4px}
+#prGroups p{margin:4px 0;font-size:.87rem}
+#prGroups b,#prPaper summary{display:block;font-weight:700;color:var(--accent)}
+#prPaper summary{display:list-item;cursor:pointer;padding:4px 0}
+#prConfirm{display:flex;align-items:flex-start;gap:10px;padding:10px 0 4px;font-size:.9rem;cursor:pointer}
+#prCheck{width:21px;height:21px;flex:none;margin:0;accent-color:var(--accent)}
+@media(max-width:360px){#prSheet{padding-inline:12px}.pr-tools button{padding:4px;font-size:.76rem}}
 </style>
 </head>
 <body>
@@ -954,13 +1015,15 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   <div class="sec-title"><h2>12-lead ECG</h2><span id="imgCount">No image yet</span></div>
   <div class="card">
     <div class="drop" id="drop">
-      <button type="button" class="laychip" id="layBtn" aria-haspopup="dialog"><span class="li"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 12h18M12 4v16M6 8.5h2.5M6 15.5h2.5M15 8.5h2.5M15 15.5h2.5"/></svg></span><span class="lt"><b id="layTitle">Choose your printout layout</b><small id="laySub">Pages, lead order, paper speed and gain</small></span><span class="lc" id="layChange">Choose</span></button>
+      <button type="button" class="laychip" id="layBtn" aria-haspopup="dialog"><span class="li"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 12h18M12 4v16M6 8.5h2.5M6 15.5h2.5M15 8.5h2.5M15 15.5h2.5"/></svg></span><span class="lt"><b id="layTitle">Choose monitor</b><small id="laySub">LIFEPAK 15, corpuls or other monitor</small></span><span class="lc" id="layChange">Choose</span></button>
       <div class="btn-row">
         <button type="button" class="stamp" id="stamp"><span class="st-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/></svg></span><span class="st-tx"><b>Age and sex required</b><small>Tap to enter patient details</small></span><svg class="st-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
         <button type="button" class="btn" id="camBtn">Take photo</button><input type="file" id="camInput" accept="image/*" capture="environment" hidden>
         <label class="btn ghost">Choose file<input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label>
       </div>
       <div class="thumbs" id="thumbs"></div>
+      <p id="prSummary" hidden></p>
+      <button type="button" id="prOpen" hidden>Review photos</button>
       <div class="upbar" id="upBar" hidden><div class="up-top"><b id="upTxt">Uploading photo 0%</b><span id="upNote">Upload speed depends on your internet connection.</span></div><div class="up-track"><i id="upFill"></i></div></div>
       <p class="imghint" id="imgHint">Up to 5 photos, all from this one patient: pages of the same 12-lead, or serial 12-leads.</p>
     </div>
@@ -1142,16 +1205,46 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   </div>
   <button type="button" class="btn ghost sh-full" data-close>Cancel</button>
 </div>
+<div class="sheet laysheet" id="prSheet" role="dialog" aria-modal="true" aria-labelledby="prTitle" hidden>
+  <div class="grab"></div>
+  <h2 id="prTitle">Review photos</h2>
+  <div class="laybody" id="prScroll">
+    <p id="prIntro" role="status"></p>
+    <div id="prProblem" role="alert" hidden></div>
+    <div id="prList"></div>
+    <div id="prGroups" hidden></div>
+    <div id="prPaper" hidden></div>
+    <label id="prConfirm" hidden><input id="prCheck" type="checkbox"><span id="prCheckText"></span></label>
+  </div>
+  <button id="prJump" type="button" hidden>Check recording and paper ↓</button>
+  <div class="actions">
+    <button class="btn ghost" id="prCancel" data-close>Cancel</button>
+    <button class="btn" id="prUse" disabled>Confirm &amp; analyze</button>
+  </div>
+  <input type="file" id="prRetake" accept="image/*" hidden>
+</div>
 <div class="sheet laysheet" id="laySheet" role="dialog" aria-modal="true" aria-labelledby="layT" hidden>
   <div class="grab"></div>
-  <h2 id="layT">What does your ECG printout look like?</h2>
-  <p class="sh-sub">Tells the reader where every lead is. Remembered on this phone for next time.</p>
+  <h2 id="layT">Which monitor?</h2>
+  <p class="sh-sub">Your choice is saved on this phone.</p>
   <div class="laybody">
+    <div class="monitor-grid" role="group" aria-label="ECG monitor">
+      <button type="button" data-monitor="LIFEPAK 15"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="28" height="21" rx="4"/><path d="M9 7V4h14v3M5 17h4l2-4 3 9 2-5h4M22 8v19"/><circle cx="26" cy="14" r="1.4"/><path d="M24 20h4"/></svg>LIFEPAK 15</button>
+      <button type="button" data-monitor="corpuls"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="28" height="20" rx="3"/><path d="M6 16h4l2-4 3 9 2-5h4M24 10h3m-3 4h3m-3 4h3m-3 4h3"/></svg>corpuls</button>
+      <button type="button" data-monitor="other"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg>Other monitor</button>
+    </div>
+    <div class="lbl" id="layNote"></div>
+    <details id="laySettings">
+    <summary><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg><span id="laySummary">Paper settings · Auto</span></summary>
+    <div class="seg" id="layMode"><button type="button" id="layAuto">Auto</button><button type="button" id="layManual">Manual</button></div>
+    <div id="layChoices" hidden>
     <div class="seg" id="layPages"></div>
     <div id="layOpts"></div>
     <div class="layh">Paper</div>
     <div class="paperrow"><div><div class="lbl">Paper speed</div><div class="seg" id="laySpeed"></div></div><div><div class="lbl">Gain</div><div class="seg" id="layGain"></div></div></div>
-    <p class="paperhint">Printed in a corner of the printout, usually 25 mm/s and 10 mm/mV. The app also checks the calibration pulse itself.</p>
+    <p class="paperhint">Match the lead order, speed and gain to this printout.</p>
+    </div>
+    </details>
   </div>
   <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button type="button" class="btn" id="layDone">Done</button></div>
 </div>
@@ -1204,7 +1297,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   <video id="camVid" playsinline muted></video>
   <div class="camhead" id="camHead"><div class="ch-l"><span id="camPg">Page 1 of 1</span><b id="camName">12-lead</b><small id="camLeadList">I, II, III, aVR, aVL, aVF, V1–V6</small></div><button type="button" id="camLay">Change layout</button></div>
   <div class="camlevel" id="camLevel" hidden><i></i><span>Hold the phone flat over the paper</span></div>
-  <div class="camframe" id="camFrame"><span id="camHint">Turn the printout so its TOP edge is on the LEFT. Fill the frame; keep the calibration pulse and the STJ table in view.</span></div>
+  <div class="camframe" id="camFrame"><span id="camHint">Keep the paper flat. Fill the frame; keep the calibration pulse and the STJ table in view.</span></div>
   <div class="camsteps" id="camSteps"></div>
   <button type="button" class="camupl" id="camUpload">Choose from gallery instead</button>
   <div class="ov-btns cambtns" id="camBtns">
@@ -1230,7 +1323,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     <h3>Check the pages</h3><p class="pv-sub" id="revSub">Every page should show its lead labels clearly.</p>
     <div class="camrev-list" id="camRevList"></div>
     <div class="paperrow" id="camPaper"><div><div class="lbl">Paper speed</div><div class="seg" id="revSpeed"></div></div><div><div class="lbl">Gain</div><div class="seg" id="revGain"></div></div></div>
-    <p class="paperhint">Printed in a corner of the printout, usually 25 mm/s and 10 mm/mV.</p>
+    <p class="paperhint" id="camPaperHint">Confirm speed and gain against the printout.</p>
     <div class="ov-btns"><button type="button" class="btn ghost" id="camRevCancel">Start over</button><button type="button" class="btn" id="camUse">Use these photos</button></div>
   </div>
   <input type="file" id="camPick" accept="image/*" hidden>
@@ -1262,7 +1355,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 (function(){
   // ===== Protocol version stamp: edit these three lines when the protocol is reviewed =====
   const PROTOCOL={name:"STEMI PPCI Pathway V1.0 – 03/2025 (UMOC & ADCDA) · ESC 2023 activation criteria",reviewedBy:"Not yet signed off",reviewDate:""};
-  const APP_VERSION="7.12";
+  const APP_VERSION="7.13";
   const $=id=>document.getElementById(id);
   let refreshHook=null,reEvalHook=null;const lastReportRef=()=>{try{return lastReport;}catch(e){return null;}};
   const root=document.documentElement;
@@ -1602,7 +1695,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     // 1) Photos: reuse this patient's upload, or upload now. If the phone left the app mid-upload, retry on return.
     let key=null;
     for(let tries=0;;tries++){
-      try{key=await raceAbort(uploadImgs(imgs,code),signal);break;}
+      try{if(signal?.aborted||globalThis.__egReview?.need())throw{code:"cancelled"};key=await raceAbort(uploadImgs(imgs,code),signal);break;}
       catch(e){if(e&&e.code==="legacy"){key=null;break;}
         if(signal&&signal.aborted)throw{code:"cancelled"};
         if(!e||e.code!=="network"||tries>=2)throw e;
@@ -1615,7 +1708,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       const body=JSON.stringify(key?{prompt,img:key,effort:effort||"",rq}:{prompt,images:imgs,effort:effort||"",rq});
       try{r=await fetch("/api/read",{method:"POST",headers:H,body,signal});}
       catch(e){if(signal&&signal.aborted)throw{code:"cancelled"};if(tries>=1)throw{code:"network"};await whenVisible(signal);await sleep(600,signal);if(signal&&signal.aborted)throw{code:"cancelled"};continue;}
-      if(r.status===409&&key&&tries<1){if(upCache&&upCache.key===key)upCache=null;key=await raceAbort(uploadImgs(imgs,code),signal);continue;}
+      if(r.status===409&&key&&tries<1){if(upCache&&upCache.key===key)upCache=null;if(signal?.aborted||globalThis.__egReview?.need())throw{code:"cancelled"};key=await raceAbort(uploadImgs(imgs,code),signal);continue;}
       break;
     }
     if(r.status===401){store.set("eqg-code","");throw{code:"bad_code"};}
@@ -1998,7 +2091,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // Tells the reader where every lead is on the paper (fewer lead mix-ups) and drives the step-by-step camera.
   const LIMB6=["I","II","III","aVR","aVL","aVF"],CHEST6=["V1","V2","V3","V4","V5","V6"],CAB6=["aVL","I","-aVR","II","aVF","III"];
   const LAYOUTS=[
-    {id:"s34",pages:1,title:"Standard 3×4",sub:"4 columns of 3: I, II, III · aVR, aVL, aVF · V1–V3 · V4–V6, often with a rhythm strip underneath (LIFEPAK, ZOLL, corpuls default).",pg:[{n:"12-lead",cols:[["I","II","III"],["aVR","aVL","aVF"],["V1","V2","V3"],["V4","V5","V6"]],strip:true}]},
+    {id:"s34",pages:1,title:"Standard 3×4",sub:"4 columns of 3: I, II, III · aVR, aVL, aVF · V1–V3 · V4–V6, sometimes with a rhythm strip underneath.",pg:[{n:"12-lead",cols:[["I","II","III"],["aVR","aVL","aVF"],["V1","V2","V3"],["V4","V5","V6"]],strip:true}]},
     {id:"s62",pages:1,title:"Standard 6×2",sub:"Limb leads in the left column, chest leads in the right column.",pg:[{n:"12-lead",cols:[LIMB6,CHEST6]}]},
     {id:"c34",pages:1,title:"Cabrera 3×4",sub:"4 columns of 3 in Cabrera order: aVL, I, −aVR · II, aVF, III · V1–V3 · V4–V6.",pg:[{n:"12-lead",cols:[["aVL","I","-aVR"],["II","aVF","III"],["V1","V2","V3"],["V4","V5","V6"]],strip:true}]},
     {id:"s61",pages:2,title:"Standard 6×1",sub:"Page 1: limb leads in one column. Page 2: chest leads in one column.",pg:[{n:"Limb leads",cols:[LIMB6]},{n:"Chest leads",cols:[CHEST6]}]},
@@ -2011,17 +2104,35 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   ];
   const PAGE_OPTS=[[1,"1 page","All 12 leads"],[2,"2 pages","Limb, then chest"],[4,"4 pages","3 leads per page"],[0,"Strip","3-lead sections"]];
   const SPEEDS=[[25,"25 mm/s"],[50,"50 mm/s"]],GAINS=[[5,"5 mm/mV"],[10,"10 mm/mV"],[20,"20 mm/mV"]];
-  function layGet(){try{const o=JSON.parse(store.get("eqg-layout")||"null");return (o&&LAYOUTS.find(x=>x.id===o.id))||null;}catch(e){return null;}}
-  function laySet(id){store.set("eqg-layout",JSON.stringify({id}));layChip();}
-  function paperGet(){try{const o=JSON.parse(store.get("eqg-paper")||"null")||{};return {speed:[25,50].includes(o.speed)?o.speed:25,gain:[5,10,20].includes(o.gain)?o.gain:10};}catch(e){return {speed:25,gain:10};}}
-  function paperSet(p){store.set("eqg-paper",JSON.stringify({speed:p.speed,gain:p.gain}));layChip();}
+  // A monitor identifies a preference, never a fixed layout. A detected layout belongs to one photo set only.
+  function monitorLayout(){
+    try{const o=JSON.parse(store.get("eqg-layout")||"null");
+      if(o&&(o.id==="auto"||LAYOUTS.some(l=>l.id===o.id)))return {id:o.id,brand:["LIFEPAK 15","corpuls","other"].includes(o.brand)?o.brand:""};
+    }catch(e){}return {id:"",brand:""};}
+  function savedPaper(){try{const o=JSON.parse(store.get("eqg-paper")||"null")||{};return {speed:[25,50].includes(o.speed)?o.speed:25,gain:[5,10,20].includes(o.gain)?o.gain:10};}catch(e){return {speed:25,gain:10};}}
+  function layGet(){const id=window.__ecgPaperCurrent?.()?.layout||monitorLayout().id;return id&&id!=="auto"?LAYOUTS.find(l=>l.id===id)||null:null;}
+  function paperGet(){const p=window.__ecgPaperCurrent?.();return p?{speed:p.speed,gain:p.gain}:savedPaper();}
+  function paperSet(p){store.set("eqg-paper",JSON.stringify({speed:p.speed,gain:p.gain}));const {brand,id}=monitorLayout();
+    if(brand)store.set("eqg-profile-"+brand,JSON.stringify({id,speed:p.speed,gain:p.gain}));layChip();}
   window.__paper=paperGet;
+  let printSuggestion=null;
+  window.__ecgPaperCurrent=()=>printSuggestion&&printSuggestion.from===(store.get("eqg-layout")||"")?{...printSuggestion}:null;
+  window.__ecgMonitor=()=>{const m=monitorLayout(),p=window.__ecgPaperCurrent();
+    return {brand:m.brand,auto:!m.id||m.id==="auto",layout:layGet()?.id||null,...paperGet(),detected:!!p};};
+  window.__ecgMonitorKey=()=>{const p=window.__ecgPaperCurrent();return p?JSON.stringify([p.layout,p.speed,p.gain]):"";};
+  window.__ecgPaperReset=()=>{printSuggestion=null;layChip();};
+  window.__ecgPaperSuggestion=p=>{
+    if(!window.__ecgMonitor().auto||!p||!LAYOUTS.some(l=>l.id===p.layout)||![25,50].includes(p.speed)||![5,10,20].includes(p.gain))return false;
+    printSuggestion={from:store.get("eqg-layout")||"",layout:p.layout,speed:p.speed,gain:p.gain};layChip();return true;};
   const leadTxt=a=>a.join(", ").replace("V1, V2, V3, V4, V5, V6","V1–V6").replace("V1, V2, V3","V1–V3").replace("V4, V5, V6","V4–V6").replace(/-aVR/g,"−aVR");
   const pageLeads=g=>g.cols.flat();
-  function layChip(){const l=layGet(),p=paperGet(),b=$("layBtn");if(!b)return;b.classList.toggle("unset",!l);
-    $("layTitle").textContent=l?(l.pages?l.pages+(l.pages>1?" pages":" page")+" · ":"")+l.title:"Choose your printout layout";
-    $("laySub").textContent=l?(l.pages?l.pg.map(g=>g.cols.map(c=>leadTxt(c)).join(" · ")).join(" / "):"3 labelled leads per section")+" · "+p.speed+" mm/s · "+p.gain+" mm/mV":"Pages, lead order, paper speed and gain";
-    $("layChange").textContent=l?"Change":"Choose";}
+  function monitorName(brand){return brand==="other"?"Other monitor":brand;}
+  function layChip(){const l=layGet(),p=paperGet(),b=$("layBtn");if(!b)return;
+    const m=monitorLayout(),name=monitorName(m.brand);
+    b.classList.toggle("unset",!m.brand);
+    $("layTitle").textContent=name||"Choose monitor";
+    $("laySub").textContent=l?(l.pages?l.pages+(l.pages>1?" pages · ":" page · "):"")+l.title+" · "+p.speed+" mm/s · "+p.gain+" mm/mV":m.id?"Auto · Read settings from printout":"LIFEPAK 15, corpuls or other monitor";
+    $("layChange").textContent=m.id?"Change":"Choose";}
   // Small page icons with the lead names, like the printout itself.
   function layDiagram(l){const pages=l.pages?l.pg:[{cols:[["…","…","…"]]}];const cw=25,rh=9.5,pad=4;let x=0;const parts=[];
     const H=pad*2+Math.max(...pages.map(g=>Math.max(...g.cols.map(c=>c.length))))*rh+(pages.some(g=>g.strip)?7:0);
@@ -2031,9 +2142,31 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       if(g.strip)parts.push('<path d="M'+(x+pad)+' '+(H-5)+' h'+(w-pad*2)+'" stroke="#9DB4CC" stroke-width="1"/>');x+=w+4;});
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(x-4)+' '+H+'" width="'+(x-4)+'" height="'+H+'" aria-hidden="true">'+parts.join("")+'</svg>';}
   function segRender(host,opts,cur,on){host.textContent="";opts.forEach(([v,t])=>{const b=document.createElement("button");b.type="button";b.setAttribute("aria-pressed",String(v===cur));b.textContent=t;b.onclick=()=>on(v);host.appendChild(b);});}
-  let layAfter=null,layDraft="s34",paperDraft={speed:25,gain:10};
+  let layAfter=null,layDraft="s34",paperDraft={speed:25,gain:10},monitorDraft="",autoDraft=true;
+  function monitorPick(brand){
+    monitorDraft=brand;
+    const current=monitorLayout();
+    let p={};
+    if(brand===current.brand){p={...paperGet(),id:current.id,layout:layGet()?.id};}
+    else{try{p=JSON.parse(store.get("eqg-profile-"+brand)||"null")||{};}catch(e){}}
+    autoDraft=!LAYOUTS.some(l=>l.id===p.id);
+    if(brand==="other"&&!p.id)autoDraft=false;
+    layDraft=LAYOUTS.find(l=>l.id===(p.layout||p.id))?.id||"s34";
+    paperDraft={speed:[25,50].includes(p.speed)?p.speed:25,gain:[5,10,20].includes(p.gain)?p.gain:10};
+    $("laySettings").open=brand==="other";layRender();
+  }
+  document.querySelectorAll("[data-monitor]").forEach(b=>b.onclick=()=>{if(monitorDraft!==b.dataset.monitor)monitorPick(b.dataset.monitor);
+    if(monitorDraft==="other"){$("laySettings").open=true;$("laySettings").scrollIntoView({block:"start"});}});
+  $("layAuto").onclick=()=>{autoDraft=true;layRender();};
+  $("layManual").onclick=()=>{autoDraft=false;layRender();};
+
   function layRender(){
     const cur=LAYOUTS.find(x=>x.id===layDraft)||LAYOUTS[0],np=cur.pages,pg=$("layPages");pg.textContent="";
+    document.querySelectorAll("[data-monitor]").forEach(b=>b.setAttribute("aria-pressed",String(monitorDraft===b.dataset.monitor)));
+    $("laySummary").textContent="Paper settings · "+(autoDraft?"Auto":"Manual");
+    $("layNote").textContent=autoDraft?"Check the layout, speed and gain against the printout.":(cur.pages?cur.pages+(cur.pages>1?" pages · ":" page · "):"")+cur.title+" · "+paperDraft.speed+" mm/s · "+paperDraft.gain+" mm/mV";
+    $("layAuto").setAttribute("aria-pressed",String(autoDraft));$("layManual").setAttribute("aria-pressed",String(!autoDraft));$("layChoices").hidden=autoDraft;
+    $("layDone").textContent=autoDraft&&!monitorDraft?"Use Auto":"Done";
     PAGE_OPTS.forEach(([n,t,s])=>{const b=document.createElement("button");b.type="button";b.setAttribute("aria-pressed",String(n===np));b.textContent=t;const sm=document.createElement("small");sm.textContent=s;b.appendChild(sm);b.onclick=()=>{layDraft=LAYOUTS.find(x=>x.pages===n).id;layRender();};pg.appendChild(b);});
     const ol=$("layOpts");ol.textContent="";
     LAYOUTS.filter(x=>x.pages===np).forEach(l=>{const b=document.createElement("button");b.type="button";b.className="layopt";b.setAttribute("aria-pressed",String(l.id===layDraft));
@@ -2041,18 +2174,30 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       const ld=document.createElement("span");ld.className="ld";ld.innerHTML=layDiagram(l);b.append(lo,ld);b.onclick=()=>{layDraft=l.id;layRender();};ol.appendChild(b);});
     segRender($("laySpeed"),SPEEDS,paperDraft.speed,v=>{paperDraft.speed=v;layRender();});
     segRender($("layGain"),GAINS,paperDraft.gain,v=>{paperDraft.gain=v;layRender();});}
-  function laySheetOpen(after){layAfter=after||null;const l=layGet();layDraft=l?l.id:"s34";paperDraft=paperGet();layRender();sheetOpen("laySheet");}
+  function laySheetOpen(after,edit=false){
+    layAfter=after;monitorPick(monitorLayout().brand);$("laySettings").open=edit;
+    if(edit){autoDraft=false;layRender();}
+    sheetOpen("laySheet");$("laySheet").querySelector(".laybody").scrollTop=0;
+    if(edit)$("layManual").scrollIntoView({block:"start"});
+  }
+  window.__ecgEditPaper=()=>laySheetOpen(null,true);
   $("layBtn").onclick=()=>laySheetOpen(null);
-  $("layDone").onclick=()=>{const cfgWas=window.__cfg?window.__cfg():"";laySet(layDraft);paperSet(paperDraft);if(window.__cfg&&cfgWas!==window.__cfg()&&window.__settingsChanged)window.__settingsChanged();sheetClose();window.__track&&window.__track("layout",{id:layDraft,speed:paperDraft.speed,gain:paperDraft.gain});const f=layAfter;layAfter=null;if(f)f();};
+  $("layDone").onclick=()=>{
+    const cfgWas=window.__cfg?window.__cfg():"",id=autoDraft?"auto":layDraft,old=monitorLayout();
+    const p=autoDraft?{speed:25,gain:10}:paperDraft;
+    if(id!==old.id||monitorDraft!==old.brand){printSuggestion=null;store.set("eqg-layout",JSON.stringify(monitorDraft?{id,brand:monitorDraft}:{id}));}
+    if(!autoDraft||id!==old.id||monitorDraft!==old.brand)paperSet(p);
+    if(window.__cfg&&cfgWas!==window.__cfg()&&window.__settingsChanged)window.__settingsChanged();
+    sheetClose();window.__track&&window.__track("layout",autoDraft?{id}:{id,speed:p.speed,gain:p.gain});const f=layAfter;layAfter=null;if(f)f();};
   layChip();
   // What the reader is told about the layout (goes at the end of the reading prompt).
-  function layPrompt(){const l=layGet();if(!l)return "";
-    if(!l.pages)return "LAYOUT (chosen by the crew): a strip printout, 3 labelled leads per section. Name every lead from its own printed label; the photos may show only some sections.";
+  function layPrompt(){const l=layGet();if(!l)return "LAYOUT: determine the order from each printed lead label, not the monitor brand or the upload order. Check for inverted -aVR in Cabrera order. Never guess a label.";
+    if(!l.pages)return (window.__ecgMonitor().detected?"LAYOUT (suggested from the images): ":"LAYOUT (chosen by the crew): ")+"a strip printout, 3 labelled leads per section. Name every lead from its own printed label; the photos may show only some sections.";
     const cab=/^c/.test(l.id);
     const pages=l.pg.map((g,i)=>(l.pages>1?"photo "+(i+1)+" = page "+(i+1)+" ("+g.n+"): ":"")+g.cols.map((c,ci)=>(g.cols.length>1?"column "+(ci+1)+" = ":"one column, top to bottom: ")+c.join(", ")).join("; ")+(g.strip?"; a rhythm strip may run underneath":"")).join(". ");
-    return "LAYOUT (chosen by the crew): "+(l.pages>1?l.pages+" pages, ":"one page, ")+l.title+". "+pages+". "+(l.pages>1?"The photos were taken in this page order, but confirm each page by its printed labels: a photo may show a different page, an extra photo may be a serial 12-lead, and a page may be missing. ":"Confirm the positions by the printed labels. ")+(cab?"CABRERA ORDER: the limb leads are printed as aVL, I, -aVR, II, aVF, III. The lead printed '-aVR' is aVR inverted: report it under the key 'aVR' as the mirror image of what is printed (flip the sign of the J-point value and the T-wave polarity; an R wave on -aVR is a QS on aVR).":"");}
-  function layHint(){const l=layGet();if(!l)return "";if(!l.pages)return "The crew says: strip printout, 3 labelled leads per section.";
-    return "The crew says: "+(l.pages>1?l.pages+" pages, ":"one page, ")+l.title+" ("+l.pg.map((g,i)=>(l.pages>1?"photo "+(i+1)+": ":"")+g.cols.map(c=>c.join(", ")).join(" | ")).join("; ")+").";}
+    return (window.__ecgMonitor().detected?"LAYOUT (suggested from the images, verify every label): ":"LAYOUT (chosen by the crew): ")+(l.pages>1?l.pages+" pages, ":"one page, ")+l.title+". "+pages+". "+(l.pages>1?"The photos may be in any order. Confirm each page by its printed labels: a photo may show a different page, an extra photo may be a serial 12-lead, and a page may be missing. ":"Confirm the positions by the printed labels. ")+(cab?"CABRERA ORDER: the limb leads are printed as aVL, I, -aVR, II, aVF, III. The lead printed '-aVR' is aVR inverted: report it under the key 'aVR' as the mirror image of what is printed (flip the sign of the J-point value and the T-wave polarity; an R wave on -aVR is a QS on aVR).":"");}
+  function layHint(){const l=layGet();if(!l)return "";if(!l.pages)return (window.__ecgMonitor().detected?"Suggested layout. Verify printed labels: ":"The crew says: ")+"strip printout, 3 labelled leads per section.";
+    return (window.__ecgMonitor().detected?"Suggested layout. Verify printed labels: ":"The crew says: ")+(l.pages>1?l.pages+" pages, ":"one page, ")+l.title+" ("+l.pg.map((g,i)=>(l.pages>1?"photo "+(i+1)+": ":"")+g.cols.map(c=>c.join(", ")).join(" | ")).join("; ")+").";}
   // Crew-confirmed gain and speed: used when the reader could not see the calibration pulse, and checked against what it did see.
   function applyPaper(d){const pp=paperGet();const c=d.calibration||(d.calibration={});const v=Number(c.mm_per_mv);const seen=c.visible!==false&&v>=3&&v<=25;
     if(!seen){c.mm_per_mv=pp.gain;c.visible=false;if(pp.gain!==10)c.crew=true;} // 7.10: also when the chosen gain is 10 (a pulse the reader did not see is never used)
@@ -2068,12 +2213,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const go=()=>{lvlH=on;window.addEventListener("deviceorientation",on);};
     try{if(typeof DeviceOrientationEvent.requestPermission==="function")DeviceOrientationEvent.requestPermission().then(s=>{if(s==="granted")go();}).catch(()=>{});else go();}catch(e){}}
   function levelStop(){if(lvlH)window.removeEventListener("deviceorientation",lvlH);lvlH=null;const e=$("camLevel");if(e)e.hidden=true;}
-  function gcPage(i){const l=gc.lay;if(!l||!l.pages)return {n:"Section "+(i+1),leads:[],total:0};const g=l.pg[Math.min(i,l.pg.length-1)];return {n:g.n,leads:pageLeads(g),total:l.pages};}
-  const gcPgTxt=i=>{const p=gcPage(i);return p.total?"Page "+(i+1)+" of "+p.total:"Section "+(i+1);};
+  function gcPage(i){const l=gc.lay;if(l?.id==="auto")return {n:"ECG printout",leads:[],total:0};if(!l||!l.pages)return {n:"Section "+(i+1),leads:[],total:0};const g=l.pg[Math.min(i,l.pg.length-1)];return {n:g.n,leads:pageLeads(g),total:l.pages};}
+  const gcPgTxt=i=>{const p=gcPage(i);return gc.lay?.id==="auto"?"Photo "+(i+1):p.total?"Page "+(i+1)+" of "+p.total:"Section "+(i+1);};
   function gcSteps(){const h=$("camSteps");h.textContent="";const n=gc.lay&&gc.lay.pages?gc.lay.pages:0;for(let i=0;i<n;i++){const d=document.createElement("i");if(gc.pages[i])d.className="done";if(i===gc.idx)d.className="on";h.appendChild(d);}}
-  function gcHead(){const p=gcPage(gc.idx),t=gcPgTxt(gc.idx),ll=p.leads.length?leadTxt(p.leads):"Any 3 labelled leads";
+  function gcHead(){const p=gcPage(gc.idx),t=gcPgTxt(gc.idx),ll=p.leads.length?leadTxt(p.leads):gc.lay.id==="auto"?"Keep the labels and time visible":"Any 3 labelled leads";
     $("camPg").textContent=t;$("camName").textContent=p.n;$("camLeadList").textContent=ll;$("caPg").textContent=t;$("caName").textContent=p.n;$("caLeads").textContent=ll;
-    $("camHint").textContent=(p.total>1?"Only this page. ":"")+"Turn the printout so its TOP edge is on the LEFT. Fill the frame; keep the lead labels, the calibration pulse and the STJ table in view.";gcSteps();}
+    $("camHint").textContent=(p.total>1?"Only this page. ":"")+"Keep the paper flat. Include the labels, time, calibration pulse and STJ table.";gcSteps();}
   function gcRoom(){return Math.max(0,maxCount-files.length);}
   async function gcSource(native){gc.capture++;gc.native=!!native||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);const live=!gc.native;
     ["camVid","camHead","camFrame","camBtns","camUpload","camSteps"].forEach(id=>{$(id).hidden=!live;});$("camAsk").hidden=live;$("camPv").hidden=true;$("camRev").hidden=true;$("camLevel").hidden=true;gcHead();
@@ -2087,7 +2232,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     catch(e){if(my!==gc.try)return;camStop();if(gc.on)gcSource(true);}}
   function gcOpen(native){
     if(!patientOK()){toast("Enter age and sex first.");return;}
-    const lay=layGet();if(!lay){laySheetOpen(()=>gcOpen(native));return;}
+    const lay=monitorLayout().id==="auto"?{id:"auto",pages:0}:layGet();if(!lay){laySheetOpen(()=>gcOpen(native));return;}
     const need=lay.pages||1;if(gcRoom()<need){toast(lay.pages>1?"This layout needs "+need+" photos and only "+gcRoom()+" more can be added. Remove a photo first.":"No room for another photo. Remove one first.");return;}
     gc.on=true;gc.lay=lay;gc.pages=[];gc.idx=0;gc.cur=null;gc.retaking=false;gc.paper=null;$("camOv").hidden=false;gcSource(native);} // 7.10: gc.paper=null, so the review starts from THIS patient's paper settings
   $("camBtn").onclick=()=>{window.__track&&window.__track("camera");if(patientOK()&&layGet())levelStart();gcOpen(false);};
@@ -2098,12 +2243,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   $("caGallery").onclick=()=>$("camPick").click();
   $("camUpload").onclick=()=>$("camPick").click();
   $("camLay").onclick=()=>{const n=gc.native;camClose();laySheetOpen(()=>gcOpen(n));};
-  // The camera guide asks for the paper's TOP edge on the LEFT (phone upright), so a guided photo needs a quarter
-  // turn clockwise. The automatic check decides first; the guide is only used to pre-turn the check screen.
   $("camShot").onclick=()=>{const v=$("camVid");if(!v.videoWidth)return;const c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);
-    const land=window.matchMedia&&window.matchMedia("(orientation: landscape)").matches;
     const capture=++gc.capture;
-    c.toBlob(b=>{if(!b||!gc.on||capture!==gc.capture)return;gcGot(new File([b],"ecg-page"+(gc.idx+1)+".jpg",{type:"image/jpeg"}),land?0:90);},"image/jpeg",0.93);};
+    c.toBlob(b=>{if(!b||!gc.on||capture!==gc.capture)return;gcGot(new File([b],"ecg-page"+(gc.idx+1)+".jpg",{type:"image/jpeg"}),null);},"image/jpeg",0.93);};
   window.__gcGot=fl=>{if(!gc.on||!fl||!fl.length)return false;gcGot(fl[0],null);return true;};
   $("camPick").onchange=e=>{const fl=[...e.target.files];e.target.value="";if(fl.length&&gc.on)gcGot(fl[0],null);};
   function gcGot(f,prior){if(!/^image\//.test(f.type)){toast("That file isn't an image. Use a JPEG, PNG or WebP photo.");return;}
@@ -2117,6 +2259,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const w=[];if(c.q){if(c.q.sharp<60)w.push("looks blurry");if(c.q.glare>0.06)w.push("glare on the paper");}
     const qe=$("camPvQ");qe.textContent=w.length?"⚠ Photo "+w.join(" and ")+". Retake it for a reliable read, or keep it.":"✓ Looks sharp.";qe.classList.toggle("ok",!w.length);
     const last=gc.retaking||(!strip&&gc.idx>=p.total-1);
+    $("camMore").textContent=gc.lay.id==="auto"?"Add another photo":"Add another section";
     $("camNext").textContent=last?"Done":"Next: "+gcPage(gc.idx+1).n;$("camNext").hidden=strip&&!gc.retaking;$("camStripBtns").hidden=!strip||gc.retaking;
     ["camVid","camHead","camFrame","camBtns","camUpload","camSteps","camAsk","camLevel"].forEach(id=>{$(id).hidden=true;});$("camPv").hidden=false;}
   function gcAccept(){const c=gc.cur;if(!c)return;const old=gc.pages[gc.idx];if(old&&old!==c){try{URL.revokeObjectURL(old.url);}catch(e){}}gc.pages[gc.idx]=c;gc.cur=null;}
@@ -2125,17 +2268,20 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   $("camMore").onclick=()=>{gcAccept();if(gc.pages.filter(Boolean).length>=gcRoom()){toast("No room for another photo (maximum "+maxCount+" per patient).");gcReview();return;}gc.idx=gc.pages.length;gcSource(gc.native);};
   $("camStripDone").onclick=()=>{gcAccept();gcReview();};
   function gcReview(){const host=$("camRevList");host.textContent="";if(!gc.paper)gc.paper=paperGet();const strip=!gc.lay.pages;
-    $("revSub").textContent=strip?"Each section should show its lead labels clearly.":"Every page should show its lead labels clearly.";
+    const auto=gc.lay.id==="auto";$("camPaper").hidden=auto;$("camPaperHint").textContent=auto?"Auto · Review the paper settings after capture.":"Confirm speed and gain against the printout.";
+    $("revSub").textContent=auto?"Keep each ECG’s labels and recording time readable.":strip?"Each section should show its lead labels clearly.":"Every page should show its lead labels clearly.";
     gc.pages.forEach((c,i)=>{if(!c)return;const p=gcPage(i);const d=document.createElement("div");d.className="camrev-it";const im=document.createElement("img");im.src=c.url;im.alt="Page "+(i+1);
-      const ri=document.createElement("div");ri.className="ri";const b=document.createElement("b");b.textContent=(p.total?"Page "+(i+1):"Section "+(i+1))+" · "+p.n;const s=document.createElement("small");s.textContent=(p.leads.length?leadTxt(p.leads):"3 labelled leads")+(c.q&&(c.q.sharp<60||c.q.glare>0.06)?" · ⚠ blur or glare":"");ri.append(b,s);
+      const ri=document.createElement("div");ri.className="ri";const b=document.createElement("b");b.textContent=(auto?"Photo "+(i+1):p.total?"Page "+(i+1):"Section "+(i+1))+" · "+p.n;const s=document.createElement("small");s.textContent=(p.leads.length?leadTxt(p.leads):auto?"Auto layout":"3 labelled leads")+(c.q&&(c.q.sharp<60||c.q.glare>0.06)?" · ⚠ blur or glare":"");ri.append(b,s);
       const rb=document.createElement("button");rb.type="button";rb.textContent="Retake";rb.onclick=()=>{gc.idx=i;gc.retaking=true;gcSource(gc.native);};d.append(im,ri,rb);host.appendChild(d);});
     const rs=()=>{segRender($("revSpeed"),SPEEDS,gc.paper.speed,v=>{gc.paper.speed=v;rs();});segRender($("revGain"),GAINS,gc.paper.gain,v=>{gc.paper.gain=v;rs();});};rs();
     ["camVid","camHead","camFrame","camBtns","camUpload","camSteps","camAsk","camPv","camLevel"].forEach(id=>{$(id).hidden=true;});$("camRev").hidden=false;}
   $("camUse").onclick=()=>{const pages=gc.pages.filter(Boolean);if(!pages.length){camClose();return;}
-    if(gc.paper)paperSet(gc.paper);const fl=pages.map(c=>{if(c.prior!=null)camPrior.set(c.file,c.prior);return c.file;});const lid=gc.lay&&gc.lay.id;
+    if(gc.paper&&gc.lay?.id!=="auto")paperSet(gc.paper);const fl=pages.map(c=>{if(c.prior!=null)camPrior.set(c.file,c.prior);return c.file;});const lid=gc.lay&&gc.lay.id;
     camClose();addFiles(fl);window.__track&&window.__track("guided",{pages:fl.length,layout:lid});
   };
-  function paperPrompt(){const p=paperGet();return "PAPER (confirmed by the crew): "+p.speed+" mm/s, "+p.gain+" mm/mV. Verify against the printed values and the calibration pulse; if the printout disagrees, use what is printed and report it in cal/speed.";}
+  function paperPrompt(){const p=paperGet(),m=window.__ecgMonitor();
+    if(m.auto&&!m.detected)return "PAPER: use the speed and gain on the printout. Check the calibration pulse. Do not infer settings from the brand.";
+    return (m.detected?"PAPER (suggested from the images): ":"PAPER (confirmed by the crew): ")+p.speed+" mm/s, "+p.gain+" mm/mV. Verify against the printed values and the calibration pulse; if the printout disagrees, use what is printed and report it in cal/speed.";}
 
   // ---------- 5.7: lead map viewer (the photo, with approximate lead boxes from the chosen layout) ----------
   // The boxes come from the layout the crew chose, not from the reader: they show roughly where each lead
@@ -2735,7 +2881,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   const FID=new WeakMap();let fidN=0;const fidOf=f=>{if(!FID.has(f))FID.set(f,++fidN);return FID.get(f);}; // one number per photo object
   const ptNow=()=>({age:$("age").value,sex:$("sex").value,pacer:(window.__cx?window.__cx().pacer:"")||""});
   const samePt=(a,b)=>!!a&&!!b&&String(a.age)===String(b.age)&&a.sex===b.sex&&(a.pacer||"")===(b.pacer||"");
-  const cfgNow=()=>(store.get("eqg-layout")||"")+"|"+(store.get("eqg-paper")||"")+"|"+($("dblChk").checked?1:0);
+  const cfgNow=()=>(store.get("eqg-layout")||"")+"|"+(store.get("eqg-paper")||"")+"|"+($("dblChk").checked?1:0)+"|"+(window.__egReview?.signature()||"");
   const hashOf=k=>{try{const h=JSON.parse(k).h;return Array.isArray(h)?h:null;}catch(e){return null;}};
   // Photos that the reader says come from different patients: no decision, no second read.
   const blocked=d=>!!d&&((d.same_patient===false&&(d._nPhotos||files.length)>1)||!!(d.stemi&&d.stemi.blocked));
@@ -2743,12 +2889,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // 7.10: the printout layout, paper speed or gain was changed. A result (or a running read) made with the old settings no
   // longer matches what the crew now says is on the paper: it is removed, like after a photo change.
   window.__cfg=()=>(store.get("eqg-layout")||"")+"|"+(store.get("eqg-paper")||"");
-  window.__settingsChanged=()=>{if(busy&&ctl){changedStop=true;try{ctl.abort();}catch(e){}}
+  window.__settingsChanged=()=>{fileEpoch++;window.__egReview?.reset();dropUpload();invCache=stjCache=zoomCache=null;sessPhotos();if(busy&&ctl){changedStop=true;try{ctl.abort();}catch(e){}}
     bgCancel();lookCancel();
     if(lastReport||!report.hidden){lastReport=null;report.hidden=true;report.textContent="";sessEdit(o=>{o.report=null;});
       if(!busy)setStatus(files.length?"The paper settings changed, so the last result was removed. Tap Analyze ECG to read again with the new settings.":"Paper settings saved.");}
     refresh();};
-  function photosChanged(){fileEpoch++;sessClaim();
+  function photosChanged(){fileEpoch++;window.__egReview?.reset();sessClaim();
     if(sessReady||sessGet().owner===TAB)sessEdit(o=>{o.photoOwner=TAB+"-"+fileEpoch;});
     if(busy&&ctl){changedStop=true;try{ctl.abort();}catch(e){}}
     bgCancel();lookCancel();
@@ -2771,15 +2917,399 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function monUpdate(phase,secs,sub){if(!mon)return;mon.querySelector(".rm-phase").textContent=phase;const e=mon.querySelector(".rm-secs");e.textContent=secs+" s";if(sub)e.dataset.sub=sub;}
   function monStop(){const h=$("readMon");h.hidden=true;h.textContent="";mon=null;statusEl.hidden=false;}
   function setStatus(t,o={}){statusEl.className="status"+(o.err?" err":"");statusEl.textContent="";if(o.pulse){const s=document.createElement("span");s.className="pulse";statusEl.appendChild(s);}statusEl.append(t);}
-  function refresh(){setTimeout(prewarm,0);sessPatient();const unchecked=files.some(f=>!window.__cleared(f));baseDisabled=busy||!patientOK()||!files.length||!sample||!imagesOK||unchecked;upUI();clearBtn.hidden=busy||(!files.length&&report.hidden);$("imgCount").textContent=files.length?files.length+" of "+maxCount+" photos":"No image yet";}
+  function refresh(){setTimeout(prewarm,0);sessPatient();const unchecked=files.some(f=>!window.__cleared(f));baseDisabled=busy||!patientOK()||!files.length||!sample||!imagesOK||unchecked;upUI();clearBtn.hidden=busy||(!files.length&&report.hidden);$("imgCount").textContent=files.length?files.length+" of "+maxCount+" photos":"No image yet";window.__egReview?.sync();}
   function addFiles(list){
     if(!patientOK()){setStatus("Enter age and sex first.",{err:true});return;}
     const ok=[...list].filter(f=>/^image\//.test(f.type));
     if(!ok.length){setStatus("That file isn't an image. Use a JPEG, PNG or WebP photo.",{err:true});return;}
     const before=files.length;const added=[];ok.forEach(f=>{if(files.length<maxCount){files.push(f);added.push(f);}});if(added.length){photosChanged();added.forEach(f=>{try{fpOf(f);}catch(e){}});window.__rdQueue(added);window.__track&&window.__track("photo");}const tooMany=ok.length>files.length-before;if(tooMany)setStatus("Maximum "+maxCount+" photos per patient. Extra photos were not added.",{err:true});
-    renderThumbs();refresh();if(sample&&imagesOK&&!tooMany)setStatus("Ready. Tap Analyze ECG."); // 7.6: the "maximum photos" message stays on screen
+    renderThumbs();refresh();if(sample&&imagesOK&&!tooMany)setStatus(window.__egReview?.need()?"Ready. Tap Review photos.":"Ready. Tap Analyze ECG."); // 7.6: the "maximum photos" message stays on screen
   }
   function renderThumbs(){sessPhotos();thumbs.textContent="";files.forEach((f,i)=>{const d=document.createElement("div");d.className="thumb";const img=document.createElement("img");img.alt="ECG image "+(i+1);const u=URL.createObjectURL(f);img.src=u;img.onload=()=>URL.revokeObjectURL(u);const b=document.createElement("button");b.textContent="Remove";b.setAttribute("aria-label","Remove image "+(i+1));b.onclick=()=>{files.splice(i,1);photosChanged();renderThumbs();refresh();if(!files.length&&!busy)setStatus(patientOK()?"Add an ECG image.":"Enter age and sex, then add an ECG image.");};const rb=document.createElement("button");rb.type="button";rb.className="rot";rb.textContent="↻";rb.setAttribute("aria-label","Turn image "+(i+1));rb.onclick=()=>window.__rotOpen(f);d.append(img,b,rb);if(window.__autoTurned(f)){const tb=document.createElement("span");tb.className="turned";tb.textContent="✓ Turned";tb.title="Turned upright automatically";d.appendChild(tb);}thumbs.appendChild(d);});}
+  // ECG preview geometry start
+  // Candidate only. Keep the input file until the crew has checked every label and the grid.
+  window.__ecgRectify=async function(img,cwDegrees=0,corners=null){
+    const warnings=[],keep=()=>({blob:null,kind:"original",caution:warnings.join(" ")});
+    const canvas=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c.getContext("2d");};
+    try{
+      const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+      if(!Number.isFinite(cwDegrees)||!(iw>0&&ih>0))throw Error("Invalid photo or rotation");
+      const angle=((cwDegrees%360)+360)%360;
+      // Check local edge evidence before trusting a corner suggestion. A pale sheet on a
+      // darker background can also be found locally. Refuse partial sheets and inner boxes.
+      const scale=Math.min(1,480/Math.max(iw,ih)),w=Math.round(iw*scale),h=Math.round(ih*scale);
+      if(Math.min(w,h)<32){warnings.push("Photo too narrow. Retake the full page.");return keep();}
+      const ctx=canvas(w,h);ctx.drawImage(img,0,0,w,h);
+      const src=ctx.getImageData(0,0,w,h).data,lum=new Uint8Array(w*h);
+      let bright=0,detail=0,count=0;
+      const ext=[Infinity,Infinity,Infinity,Infinity],points=[];
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const i=y*w+x,t=4*i;
+        lum[i]=(src[t]+2*src[t+1]+src[t+2])/4;
+        if(lum[i]<168)continue;
+        const v=[x+y,y-x,-x-y,x-y];
+        for(let k=0;k<4;k++)if(v[k]<ext[k]){ext[k]=v[k];points[k]=[(x+.5)/w,(y+.5)/h];}
+      }
+      for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+        const i=y*w+x;if(lum[i]<110)continue;
+        count++;if(Math.min(src[4*i],src[4*i+1],src[4*i+2])>=252)bright++;
+        if(Math.abs(4*lum[i]-lum[i-1]-lum[i+1]-lum[i-w]-lum[i+w])>25)detail++;
+      }
+      if(!count||detail<count*.012)warnings.push("Low detail. Check for blur.");
+      if(bright>count*.1)warnings.push("Check for glare on the paper.");
+      const check=raw=>{
+        if(!Array.isArray(raw)||raw.length!==4||!Array.from(raw).every(p=>Array.isArray(p)&&p.length===2&&Array.from(p).every(v=>Number.isFinite(v)&&v>=0&&v<=1)))return;
+        const p=raw.map(([x,y])=>[x*w,y*h]),edges=p.map(([x,y],i)=>[p[(i+1)%4][0]-x,p[(i+1)%4][1]-y]);
+        const lens=edges.map(([dx,dy])=>Math.hypot(dx,dy)),m=Math.min(...lens);
+        if(m<40||lens[0]*lens[1]<.23*w*h)return;
+        const lines=[],sample=(x,y)=>x>=0&&x<w&&y>=0&&y<h?lum[Math.floor(y)*w+Math.floor(x)]:NaN;
+        for(let i=0;i<4;i++){
+          const [x,y]=p[i],[dx,dy]=edges[i],[ex,ey]=edges[(i+1)%4],len=lens[i];
+          // Require screen-order TL, TR, BR, BL and a convex, mildly skewed page.
+          if([dx,dy,-dx,-dy][i]<.75*len||dx*ey-dy*ex<.87*len*lens[(i+1)%4]||len>1.35*lens[(i+2)%4])return;
+          // Fit all four boundaries from actual edges. A dark mark in a corner can
+          // move the initial estimate inward, even with a correctly located page.
+          const nx=-dy/len,ny=dx/len,radius=Math.max(4,.055*m),hits=[];
+          for(let j=2;j<=22;j++){
+            const u=x+dx*j/24,v=y+dy*j/24;
+            const val=t=>sample(u+nx*t,v+ny*t);
+            const inner=val(radius),outer=val(-radius);
+            if(!(inner>=140&&inner-outer>=38))continue;
+            for(let t=-radius+1;t<=radius;t++){
+              if(val(t)>(inner+outer)/2){hits.push([j/24-.5,t-.5]);break;}
+            }
+          }
+          if(hits.length<15)return;
+          const mean=f=>hits.reduce((v,[x,y])=>v+f(x,y),0)/hits.length;
+          const mx=mean(x=>x),my=mean((x,y)=>y),slope=mean((x,y)=>(x-mx)*(y-my))/mean(x=>(x-mx)**2);
+          const center=my-slope*mx;
+          if(Math.abs(center)+Math.abs(slope)/2>radius||mean((x,y)=>Math.abs(y-center-slope*x))>Math.max(1,.006*m))return;
+          lines.push([x+nx*(center-slope/2),y+ny*(center-slope/2),dx+nx*slope,dy+ny*slope]);
+        }
+        const fit=lines.map(([x,y,dx,dy],i)=>{
+          const [u,v,ex,ey]=lines[(i+3)%4],t=((u-x)*ey-(v-y)*ex)/(dx*ey-dy*ex);
+          return [x+dx*t,y+dy*t];
+        });
+        if(fit.some(([x,y],i)=>!(x>=0&&y>=0&&x<=w&&y<=h&&Math.hypot(x-p[i][0],y-p[i][1])<.1*m)))return;
+        // A second bright page or a lot of paper outside this crop makes it unsafe.
+        let outside=0;
+        for(let y=0;y<h;y+=3)for(let x=0;x<w;x+=3)
+          if(lum[y*w+x]>=168&&lines.some(([u,v,dx,dy],i)=>dx*(y-v)-dy*(x-u)<-.04*m*lens[i]))outside++;
+        if(outside*9>w*h*.009)return;
+        return fit.map(([x,y])=>[x/w,y/h]);
+      };
+      const q=check(corners==null?points:corners);
+      if(!q&&corners!=null)warnings.push("Paper edges uncertain. Check the angle or retake.");
+      if(!q&&!angle)return keep();
+      // Bounded working images for phone cameras. Both axes use one scale factor.
+      const k=Math.min(1,3000/Math.max(iw,ih),Math.sqrt(4800000/(iw*ih)));
+      let W=Math.round(iw*k),H=Math.round(ih*k),source=img;
+      if(q){
+        const p=q.map(([x,y])=>[x*W,y*H]),len=(i,j)=>Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1]);
+        const width=Math.ceil(Math.max(len(0,1),len(3,2))),height=Math.ceil(Math.max(len(0,3),len(1,2)));
+        const pad=Math.ceil(.05*Math.min(width,height)),ow=width+2*pad,oh=height+2*pad;
+        // Map output pixels back into the original quadrilateral by a single homography.
+        // Do not use bilinear *geometry*, which would curve straight lines on a tilted grid.
+        const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=p;
+        const A=x1-x2,B=x3-x2,C=y1-y2,D=y3-y2,det=A*D-B*C;
+        const X=x0-x1+x2-x3,Y=y0-y1+y2-y3,g=(D*X-B*Y)/det,hp=(A*Y-C*X)/det;
+        const a=x1*(1+g)-x0,b=x3*(1+hp)-x0,d=y1*(1+g)-y0,e=y3*(1+hp)-y0;
+        if(!Number.isFinite(g+hp)||Math.abs(g)+Math.abs(hp)>.47){
+          warnings.push("Perspective too steep. Retake head-on.");return keep();
+        }
+        const tmp=canvas(W,H);tmp.drawImage(img,0,0,W,H);
+        const pixels=tmp.getImageData(0,0,W,H).data;tmp.canvas.width=0;
+        const out=canvas(ow,oh),dest=out.createImageData(ow,oh),data=dest.data;
+        data.fill(255);
+        for(let y=0;y<oh;y++){
+          const v=(y+.5-pad)/height;
+          for(let x=0;x<ow;x++){
+            const u=(x+.5-pad)/width,r=1/(1+g*u+hp*v);
+            const sx=(a*u+b*v+x0)*r-.5,sy=(d*u+e*v+y0)*r-.5;
+            if(sx<0||sy<0||sx>=W-1||sy>=H-1)continue;
+            const ix=Math.floor(sx),iy=Math.floor(sy),dx=sx-ix,dy=sy-iy,idx=(iy*W+ix)*4,o=(y*ow+x)*4;
+            for(let c=0;c<3;c++){
+              const l=idx+c,t=l+W*4;
+              data[o+c]=(1-dy)*((1-dx)*pixels[l]+dx*pixels[l+4])+dy*((1-dx)*pixels[t]+dx*pixels[t+4]);
+            }
+          }
+          if(y%384===383)await new Promise(done=>setTimeout(done,0));
+        }
+        out.putImageData(dest,0,0);source=out.canvas;W=ow;H=oh;
+        warnings.push("Check the full page, grid and lead labels against the original.");
+      }
+      if(angle){
+        const rad=angle*Math.PI/180,co=Math.abs(Math.cos(rad)),si=Math.abs(Math.sin(rad));
+        const rw=Math.ceil(W*co+H*si-1e-8),rh=Math.ceil(W*si+H*co-1e-8);
+        const rot=canvas(rw,rh);
+        rot.fillStyle="#fff";rot.fillRect(0,0,rw,rh);rot.translate(rw/2,rh/2);rot.rotate(rad);
+        rot.drawImage(source,-W/2,-H/2,W,H);if(source!==img)source.width=0;source=rot.canvas;
+      }
+      const blob=await new Promise(resolve=>source.toBlob(resolve,"image/jpeg",.96));
+      source.width=0;if(!blob)throw Error("Encoding failed");
+      return {blob,kind:q?"straightened":"rotated",caution:warnings.join(" ")};
+    }catch(e){warnings.push("Could not prepare a corrected copy. Check the original.");return keep();}
+  };
+  // ECG preview geometry end
+
+  // Photo review is separate from interpretation. Only one confirmed recording enters the reader.
+  window.__egReview=(()=>{
+    let approved=null,stage=null,required=false,replaceSlot=null;
+    const mon=()=>window.__ecgMonitor(),matches=()=>approved&&approved.cfg===window.__cfg()&&sameFiles(approved.list,files);
+    const need=()=>files.length>0&&!matches()&&(required||files.length>1||mon().auto||!!mon().brand);
+    const signature=()=>matches()?JSON.stringify([approved.paper.layout,approved.paper.speed,approved.paper.gain,approved.kinds]):"";
+    const live=s=>stage===s&&fileEpoch===s.epoch&&samePt(s.pt,ptNow())&&sameFiles(s.files,files)&&window.__cfg()===s.cfg;
+    const names=rows=>(rows.length===1?"Photo ":"Photos ")+rows.map(r=>r.i+1).join(" + ");
+    const types={full:"12 leads",limb:"Limb leads",chest:"Chest leads",page:"Page",detail:"Close-up",unknown:"Check labels"};
+    const vals=(rs,k)=>[...new Set(rs.map(r=>r.meta[k]).filter(x=>x!=null))];
+    const problem=t=>{$("prProblem").hidden=!t;$("prProblem").textContent=t;};
+    const button=(text,fn,cls="")=>{const b=el("button",cls,text);b.type="button";b.onclick=fn;return b;};
+    const select=(parent,label,id,options,init,fn)=>{
+      const l=el("label",null,label),d=el("select");d.id=id;
+      for(const [v,t] of options)d.add(new Option(t,v));
+      d.value=init??"";d.onchange=()=>fn(d.value);l.append(d);parent.append(l);return d;
+    };
+    function sync(){
+      const a=matches(),show=files.length&&patientOK()&&!busy;
+      $("prOpen").hidden=!show||need();
+      $("prOpen").textContent=a&&approved.originals?"Review originals":"Review photos & orientation";
+      $("prSummary").hidden=!show||!a;
+      $("prSummary").textContent=a?approved.label:"";
+      analyzeBtn.querySelector(".ab-main").textContent=need()?"Review photos":"Analyze ECG";
+      $("imgHint").textContent=need()?"Up to 5 photos of one patient. Review runs two online photo checks before analysis.":"Up to 5 photos of one patient. Add pages or separate ECGs.";
+    }
+    const scroll=$("prScroll");
+    function jump(){
+      const extra=scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop;
+      $("prJump").hidden=!stage||stage.pending||extra<=($("prJump").hidden?6:44)||!!stage.error;
+    }
+    scroll.onscroll=jump;
+    $("prJump").onclick=()=>{const dest=$("prGroups").hidden?$("prPaper"):$("prGroups");scroll.scrollTop+=dest.getBoundingClientRect().top-scroll.getBoundingClientRect().top;};
+    function dispose(){
+      if(stage){stage.abort.abort();for(const u of stage.urls)URL.revokeObjectURL(u);}
+      stage=replaceSlot=null;$("prJump").hidden=true;$("prRetake").value="";
+      for(const id of ["prList","prPaper","prGroups","prProblem","prIntro","prCheckText"])$(id).replaceChildren();
+    }
+    function reset(){
+      if(stage&&openSheet===$("prSheet"))sheetClose();else dispose();
+      required=false;approved=null;window.__ecgPaperReset();
+    }
+    function validate(s){
+      const ready=live(s)&&!s.pending&&s.chosen?.length&&s.paper?.layout&&s.paper.speed&&s.paper.gain&&!s.error;
+      $("prUse").disabled=!ready||!$("prCheck").checked;
+      $("prConfirm").hidden=!ready;requestAnimationFrame(jump);
+    }
+    function changed(s){
+      $("prCheck").checked=false;validate(s);
+    }
+    function preview(s,r){
+      if(r.url){URL.revokeObjectURL(r.url);s.urls.delete(r.url);}
+      const u=r.url=URL.createObjectURL(r.candidate);s.urls.add(u);r.img.src=u;
+      r.switcher.hidden=!r.proposal;
+      r.switcher.textContent=r.candidate===r.source?"Use correction":"Use original";
+      r.status.textContent=r.candidate===r.source?(r.meta.rotation===0?"Original":"Original · Check direction"):r.caption;
+      r.note.textContent=r.warning||(!Number.isInteger(r.meta.rotation)?"Check which way is up.":"");
+      r.note.hidden=!r.note.textContent;
+    }
+    async function turn(s,r){
+      if(s.pending||!live(s))return;
+      s.pending=true;changed(s);
+      try{
+        const base=r.turnBase||r.candidate,degrees=((r.turnDegrees||0)+90)%360;
+        const img=await loadImg(base),res=degrees?await window.__ecgRectify(img,degrees,[]):null;
+        if(!live(s))return;
+        if(degrees&&(!res.blob||res.kind!=="rotated"))throw Error();
+        r.turnBase=base;r.turnDegrees=degrees;
+        r.candidate=degrees?new File([res.blob],"ecg-turn.jpg",{type:"image/jpeg"}):base;
+        r.proposal=r.candidate===r.source?null:r.candidate;
+        r.caption="Turned by hand";r.warning="";preview(s,r);
+      }catch(e){if(live(s)){r.note.hidden=false;r.note.textContent="Couldn’t turn photo. Retake it upright.";}}
+      finally{if(live(s)){s.pending=false;changed(s);}}
+    }
+    function card(s,r){
+      const m=r.meta,card=el("div","pr-photo"),n=r.i+1;
+      card.append(el("b",null,"Photo "+n+" · "+(types[m.kind]||types.unknown)));
+      const view=button("",()=>{const big=card.classList.toggle("enlarge");view.setAttribute("aria-expanded",String(big));},"pr-view");
+      view.setAttribute("aria-label","Zoom photo "+n);r.img=el("img");r.img.alt="ECG photo "+n;view.append(r.img);card.append(view);
+      if(m.time||m.date)card.append(el("small",null,[m.date,m.time].filter(Boolean).join(" · ")));
+      card.append(r.status=el("small"),r.note=el("small","pr-alert"));
+      const tools=el("div","pr-tools");
+      r.switcher=button("Use original",()=>{if(!live(s)||s.pending)return;r.candidate=r.candidate===r.source?r.proposal:r.source;r.turnBase=null;r.turnDegrees=0;preview(s,r);changed(s);});
+      const rotate=button("↻ Turn",()=>turn(s,r),"pr-turn");
+      tools.append(r.switcher,rotate,button("Retake",()=>{if(!live(s)||s.pending)return;replaceSlot={s,i:r.i};$("prRetake").click();},"pr-retake"));
+      card.append(tools);$("prList").append(card);preview(s,r);
+    }
+    // A clock time alone cannot establish the order across midnight. Never infer order from upload order.
+    function latest(groups){
+      const stamps=groups.map(g=>[vals(g,"date")[0],vals(g,"time")[0]]);
+      if(!stamps.every(([d,t])=>d&&t))return null;
+      const keys=stamps.map(([d,t])=>d+"T"+t.slice(0,5)),max=keys.slice().sort().pop();
+      const top=keys.map((k,i)=>k===max?i:-1).filter(i=>i>=0);
+      if(top.length===1)return top[0];
+      if(!top.every(i=>stamps[i][1].length===8))return null;
+      const times=top.map(i=>stamps[i][1]),t=times.slice().sort().pop();
+      return times.indexOf(t)===times.lastIndexOf(t)?top[times.indexOf(t)]:null;
+    }
+    function paper(s,rs){
+      const host=$("prPaper"),m=mon(),find=k=>vals(rs,k)[0],header=p=>[LAYOUTS.find(l=>l.id===p.layout)?.title,p.speed&&p.speed+" mm/s",p.gain&&p.gain+" mm/mV"].filter(Boolean).join(" · ");
+      const p=s.paper=m.auto?{layout:find("layout"),gain:find("gain"),speed:find("speed")}:{layout:m.layout,gain:m.gain,speed:m.speed};
+      host.hidden=false;
+      if(!m.auto){
+        host.append(el("b",null,header(p)));
+        if(["speed","gain","layout"].some(k=>find(k)!=null&&find(k)!==p[k])){
+          s.error="The detected paper differs from your settings. Verify the printout and change settings or retake it.";
+          host.append(button("Change settings",()=>{sheetClose();window.__ecgEditPaper();},"pr-link"));
+        }
+        return;
+      }
+      const d=el("details"),title=el("summary");d.append(title);host.append(d);
+      const update=()=>{const complete=p.layout&&p.speed&&p.gain;title.textContent=complete?header(p):"Check paper settings on the printout";if(!complete)d.open=true;changed(s);};
+      const field=(label,k,opts)=>select(d,label,"pr-"+k,[["","Choose from printout"],...opts],p[k],v=>{p[k]=k==="layout"?v:Number(v);update();});
+      field("Lead layout","layout",LAYOUTS.map(l=>[l.id,l.title+(l.pages>1?" · "+l.pages+" pages":"")]));
+      field("Speed","speed",SPEEDS);field("Gain","gain",GAINS);update();
+    }
+    function groupView(s){
+      const host=$("prGroups"),rows=s.rows,n=rows.length;
+      host.hidden=true;host.replaceChildren();$("prPaper").hidden=true;$("prPaper").replaceChildren();
+      s.chosen=null;s.paper=null;s.error="";changed(s);problem("");
+      const stop=msg=>{s.error=msg;problem(msg);changed(s);scroll.scrollTop=0;};
+      if(s.conflict)return stop("Possible different patients. Cancel and keep only photos from one patient.");
+      const poor=rows.find(r=>["blur","glare","unreadable"].includes(r.meta.quality));
+      if(poor)return stop("Retake photo "+(poor.i+1)+" ("+poor.meta.quality+"). The other photos will stay here.");
+      if(n>1){
+        host.hidden=false;
+        const edit=()=>{s.mode=null;s.latest=null;s.map=null;groupView(s);};
+        if(!s.mode||s.mode==="unsure"){
+          host.append(el("b",null,"Are these from the same ECG?"));
+          const choices=el("div","pr-choices");
+          for(const [v,t] of [["one","Same ECG"],["several","Different ECGs"],["unsure","Unsure"]]){
+            const b=button(t,()=>{s.mode=v;s.map=rows.map(r=>v==="one"?1:r.i+1);s.latest=null;groupView(s);});
+            b.setAttribute("aria-pressed",String(s.mode===v));choices.append(b);
+          }
+          host.append(choices);
+          if(s.mode==="unsure")return stop("Check the original printouts or upload one verified ECG.");
+          return;
+        }
+        host.append(button("Change grouping",edit,"pr-link"));
+        if(s.mode==="several"&&n>2){
+          host.append(el("p",null,"Give pages of the same recording the same ECG number."));
+          rows.forEach(r=>select(host,"Photo "+(r.i+1),"prGroup"+r.i,rows.map(x=>[x.i+1,"ECG "+(x.i+1)]),s.map[r.i],v=>{s.map[r.i]=+v;s.latest=null;groupView(s);}));
+        }
+      }
+      const groups=[...new Set(s.map)].map(k=>rows.filter(r=>s.map[r.i]===k));
+      if(groups.some(rs=>["date","time","speed","gain","layout"].some(k=>vals(rs,k).length>1)))
+        return stop("Printed times or paper settings disagree. Separate the ECGs or retake the unclear photo.");
+      if(s.mode==="several"&&groups.length===1)return stop("Assign at least two ECGs or change the grouping.");
+      const auto=groups.length===1?0:latest(groups),pick=s.latest??auto;
+      const label=g=>[names(g),vals(g,"date")[0],vals(g,"time")[0]].filter(Boolean).join(" · ");
+      if(groups.length>1){
+        host.append(el("b",null,"Which ECG is latest?"));
+        select(host,auto==null?"Confirm the latest recording":"Suggested by printed date and time","prLatest",[["","Choose latest"],...groups.map((g,i)=>[i,label(g)])],pick,v=>{s.latest=v===""?null:+v;groupView(s);});
+        if(pick==null)return;
+        host.append(el("p",null,"Compare on screen only — "+groups.filter((g,i)=>i!==pick).map(label).join(" / ")));
+      }
+      const rank={full:0,limb:1,chest:2,detail:4};
+      const rs=groups[pick].slice().sort((a,b)=>(rank[a.meta.kind]??3)-(rank[b.meta.kind]??3));
+      if(rs.every(r=>r.meta.kind==="detail"))return stop("A close-up needs its complete ECG. Add the printout and review again.");
+      s.chosen=rs;s.label=label(rs)+(groups.length>1?" · Latest ECG only":"");
+      if(n>1){host.append(el("b",null,"Analyze "+s.label));if(rs.some(r=>r.meta.kind==="detail"))host.append(el("p",null,"Close-ups are supporting views of the same leads."));}
+      paper(s,rs);problem(s.error);if(s.error)scroll.scrollTop=0;
+      $("prCheckText").textContent=(n>1?"I checked the patient, grouping and selected ECG. ":"")+"The labels are upright and readable. The grid and paper settings match the original.";
+      changed(s);
+    }
+    async function open(replacements){
+      if(busy||!patientOK()||!files.length)return;
+      const old=matches()?approved:null;
+      const s={files:files.slice(),sources:replacements||old?.originals||files.slice(),epoch:fileEpoch,pt:ptNow(),
+        cfg:window.__cfg(),urls:new Set(),abort:new AbortController(),pending:true};
+      const code=store.get("eqg-code")||await askCode("Review photos");
+      if(!code||busy||s.epoch!==fileEpoch||!samePt(s.pt,ptNow())||!sameFiles(files,s.files)||s.cfg!==window.__cfg())return;
+      if(!old)required=true;
+      if(stage)dispose();
+      stage=s;sheetOpen("prSheet");sheetOnClose=dispose;
+      $("prScroll").scrollTop=0;$("prCheck").checked=false;$("prUse").disabled=true;
+      for(const id of ["prGroups","prPaper","prConfirm"])$(id).hidden=true;
+      $("prIntro").textContent="Checking direction, paper settings and recording times…";problem("");sync();
+      let timeout;
+      try{
+        let data=!replacements&&old?.metadata;
+        if(!data){
+          const images=[];
+          for(const f of s.sources){
+            const img=await loadImg(f);if(!live(s))return;
+            images.push(turnedJpeg(img,0,1440));
+          }
+          timeout=setTimeout(()=>s.abort.abort(),45000);
+          const res=await fetch("/api/read",{method:"POST",headers:{"x-access-code":code,"content-type":"application/json"},
+            body:JSON.stringify({photoReview:true,images}),signal:s.abort.signal,cache:"no-store"});
+          if(!live(s))return;
+          if(res.status===401){if(store.get("eqg-code")===code)store.set("eqg-code","");throw Error("code");}
+          if(!res.ok)throw Error();
+          data=await res.json();
+        }
+        if(!live(s))return;
+        if(!Array.isArray(data?.photos)||data.photos.length!==s.sources.length)throw Error();
+        s.metadata=data;s.conflict=data.patient==="conflict";s.rows=[];
+        if(!s.conflict&&![1,2].includes(data.checked))throw Error();
+        for(const [i,source] of s.sources.entries()){
+          const meta=data.photos[i],img=await loadImg(source);
+          if(!live(s))return;
+          const result=await window.__ecgRectify(img,meta.rotation??0,meta.corners);
+          if(!live(s))return;
+          const proposal=result.blob?new File([result.blob],"ecg-page-"+(i+1)+".jpg",{type:"image/jpeg"}):null;
+          s.rows.push({i,meta,source,proposal,candidate:proposal||source,caption:result.kind==="rotated"?"Turned "+meta.rotation+"°":"Straightened"+(meta.rotation?" · "+meta.rotation+"°":""),warning:result.caution});
+        }
+        s.rows.forEach(r=>card(s,r));
+        s.map=s.rows.map(r=>r.meta.group);
+        if(s.rows.length===1)s.map=[1];
+        s.mode=s.map.every(k=>Number.isInteger(k)&&k>0)?"auto":null;
+        s.pending=false;
+        $("prIntro").textContent=(s.rows.length>1&&data.patient!=="same"?"Patient match unverified. Check each printout. ":"")+"Tap a photo to zoom. Compare the labels and grid with the original.";
+        groupView(s);
+      }catch(e){
+        if(live(s)){
+          $("prIntro").textContent="Review incomplete. No analysis started.";
+          problem(e?.message==="code"?"Cancel and enter your access code again.":"Check your signal and photos, then try again.");
+          $("prList").replaceChildren(button("Try again",()=>{sheetClose();open(s.sources);},"pr-link"));
+        }
+      }finally{
+        clearTimeout(timeout);
+        if(stage===s&&!live(s)){sheetClose();setStatus("Patient or settings changed. Review the photos again.");}
+      }
+    }
+    function snapshot(){
+      if(!matches())return null;
+      const {cfg,paper,kinds,label}=approved;
+      return {cfg,paper,kinds,label};
+    }
+    function restore(o){
+      if(!o||o.cfg!==window.__cfg()||!o.paper||!Array.isArray(o.kinds)||o.kinds.length!==files.length)return;
+      const m=mon(),p=o.paper;
+      if(m.auto?!window.__ecgPaperSuggestion(p):p.layout!==m.layout||p.gain!==m.gain||p.speed!==m.speed)return;
+      approved={...o,list:files.slice()};required=true;
+    }
+    $("prRetake").onchange=e=>{
+      const f=e.target.files[0],slot=replaceSlot;e.target.value="";
+      if(!f||!slot||!live(slot.s)||slot.s.pending)return;
+      if(!/^image\//.test(f.type)){problem("Please choose a photo.");return;}
+      const next=slot.s.sources.slice();next[slot.i]=f;open(next);
+    };
+    $("prCheck").onchange=()=>{if(stage)validate(stage);};
+    $("prUse").onclick=()=>{
+      const s=stage;if(!s)return;
+      if(!live(s)){sheetClose();setStatus("Patient or settings changed. Review the photos again.");return;}
+      validate(s);if($("prUse").disabled||busy)return;
+      const list=s.chosen.map(r=>r.candidate),kinds=s.chosen.map(r=>r.meta.kind||"unknown");
+      sheetClose();photosChanged();dropUpload();invCache=stjCache=zoomCache=null;
+      if(mon().auto&&!window.__ecgPaperSuggestion(s.paper)){refresh();setStatus("Verify the layout, speed and gain again.");return;}
+      files=list;files.forEach(f=>window.__restored(f));
+      required=true;approved={cfg:s.cfg,paper:s.paper,list:list.slice(),originals:s.sources,metadata:s.metadata,kinds,label:s.label};
+      renderThumbs();refresh();runRead("fast");
+    };
+    $("prOpen").onclick=()=>open();
+    return {need,open,sync,reset,signature,snapshot,restore};
+  })();
+
   $("camInput").onchange=e=>{const fl=[...e.target.files];e.target.value="";if(window.__gcGot&&window.__gcGot(fl))return;addFiles(fl);};
   $("fileInput").onchange=e=>{addFiles(e.target.files);e.target.value="";};
   ["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
@@ -2849,11 +3379,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const fast=mode!=="thorough";
     const age=$("age").value.trim(),sex=$("sex").value,notes=$("notes").value.trim().slice(0,1500),thr=threshold();
     const pacer=window.__cx?window.__cx().pacer:"";
-    const dyn=[(pacer==="Pacemaker"||pacer==="ICD")?"DEVICE: the crew reports the patient has a "+pacer+". Look carefully for pacing spikes and a paced rhythm.":"",zoom?"IMAGES: "+zoom+". Use the zoomed images to read small waveforms (T waves, J-points, pacing spikes) and image 1 to confirm which lead is which. They are NOT other patients or other tracings.":"IMAGES: each image is a separate photo of this one patient's tracing(s).",layPrompt(),paperPrompt()].filter(Boolean).join("\n");
+    const dyn=[(pacer==="Pacemaker"||pacer==="ICD")?"DEVICE: the crew reports the patient has a "+pacer+". Look carefully for pacing spikes and a paced rhythm.":"",zoom?"IMAGES: "+zoom+". Use the zoomed images to read small waveforms (T waves, J-points, pacing spikes) and image 1 to confirm which lead is which. They are NOT other patients or other tracings.":"IMAGES: each image is a separate photo of this one patient's tracing(s).",layPrompt(),paperPrompt(),window.__egReview?.signature()&&files.length>1?"The crew grouped these as one recording. Verify against the print. Count each lead only once. Use mi=0 for combined views. Close-ups are supporting views only. If acquisitions differ report the discrepancy and do not combine them.":""].filter(Boolean).join("\n");
     return `You are OmniHeart v${OMNI.v}, the measuring engine of EMS Quick ECG Guide, used by an Abu Dhabi EMS service (ADCDA ambulance, UMOC command). The attached image(s) (up to 5) are photos of printed ECG paper from a corpuls, LIFEPAK or similar monitor, and MUST all belong to ONE patient: either several pages of the same 12-lead, or serial 12-leads of the same patient.
 
 SAME-PATIENT CHECK (do this first): compare everything printed on each image: name, patient ID, incident/record ID, age, sex, date and time, device. If any identifier conflicts between images (different name, ID, age or sex, or dates that can't be the same care episode), or the tracings are clearly from different people, set same_patient to false, explain which images conflict, and do NOT measure or combine them. If identifiers are simply not printed, set same_patient to "unconfirmed" and continue.
-MULTIPLE IMAGES: if they are pages of one 12-lead, combine them so every lead is measured once. ALWAYS say which image the measurements come from, in "mi" (compact format) or "measured_image" (full format): 0 = the images are pages of ONE recording that you combined; N = you measured the tracing on image N only (1 = first image). Copy printed data (STJ numbers, statements) only from the recording you measured. If they are serial 12-leads, measure the MOST RECENT one (latest printed time, or the last image if no time) for "leads", and describe changes from earlier ones in "serial_changes".
+MULTIPLE IMAGES: if they are pages of one 12-lead, combine them so every lead is measured once. ALWAYS say which image the measurements come from, in "mi" (compact format) or "measured_image" (full format): 0 = the images are pages of ONE recording that you combined; N = you measured the tracing on image N only (1 = first image). Copy printed data (STJ numbers, statements) only from the recording you measured. If they are serial 12-leads, measure the MOST RECENT one (latest printed acquisition date and time, never upload order) for "leads", and describe changes from earlier ones in "serial_changes".
 
 OMNIHEART RULES (these sit UNDER the service protocol and never change it):
 - PROTOCOL FIRST: this service follows the ${PROTOCOL.name}, and its own 12 OMI patterns (listed under OMI PATTERNS below). Those are the rules. No other guideline, textbook cut-off or general ECG knowledge replaces them. STEMI activation, UMOC calls and treatment come only from the protocol, which the app applies in code to your measurements. Where anything you know differs from the protocol, the protocol wins.
@@ -3810,7 +4340,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // 6.1: nothing changed since the last read (same photos, patient, layout and paper settings) -> show that result again, no new read.
   // 7.8: "nothing changed" means the very same photo objects, not photos with the same name, size and date.
   function readKey(prior){try{const was=typeof prior==="string"?JSON.parse(prior):prior;
-    return JSON.stringify({f:files.slice(0,maxCount).map(fidOf),age:$("age").value,sex:$("sex").value,pacer:(window.__cx?window.__cx().pacer:"")||"",lay:was?.lay??(store.get("eqg-layout")||""),paper:was?.paper??(store.get("eqg-paper")||""),dbl:was?.dbl??$("dblChk").checked});}catch(e){return null;}}
+    return JSON.stringify({f:files.slice(0,maxCount).map(fidOf),age:$("age").value,sex:$("sex").value,pacer:(window.__cx?window.__cx().pacer:"")||"",lay:was?.lay??(store.get("eqg-layout")||""),paper:was?.paper??(store.get("eqg-paper")||""),pr:was?.pr??(window.__egReview?.signature()||undefined),dbl:was?.dbl??$("dblChk").checked});}catch(e){return null;}}
   let forceRead=false;
   // 6.3: same photo, same answer. Each photo gets a fingerprint (SHA-256 of its bytes; the photo itself is not kept).
   // A finished reading is remembered for 12 hours under the fingerprints + patient + settings, so the same photo
@@ -3819,7 +4349,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function fpOf(f){if(!f)return Promise.resolve(null);if(!FP.has(f))FP.set(f,(async()=>{try{if(!(window.crypto&&crypto.subtle))return null;const h=await crypto.subtle.digest("SHA-256",await f.arrayBuffer());return [...new Uint8Array(h)].slice(0,16).map(x=>x.toString(16).padStart(2,"0")).join("");}catch(e){return null;}})());return FP.get(f);}
   window.__fpCarry=(from,to)=>{try{FP.set(to,fpOf(from));}catch(e){}};
   async function fpKey(){try{const list=files.slice(0,maxCount);if(!list.length)return null;const hs=await Promise.all(list.map(fpOf));if(hs.some(h=>!h))return null;
-    return JSON.stringify({v:APP_VERSION,h:hs,age:$("age").value,sex:$("sex").value,pacer:(window.__cx?window.__cx().pacer:"")||"",lay:store.get("eqg-layout")||"",paper:store.get("eqg-paper")||"",dbl:$("dblChk").checked});}catch(e){return null;}}
+    return JSON.stringify({v:APP_VERSION,h:hs,age:$("age").value,sex:$("sex").value,pacer:(window.__cx?window.__cx().pacer:"")||"",lay:store.get("eqg-layout")||"",paper:store.get("eqg-paper")||"",pr:window.__egReview?.signature()||undefined,dbl:$("dblChk").checked});}catch(e){return null;}}
   // A cancelled second read may be gone by the time the deferred cache writer runs.
   function awaitingCheck(d){return !!(d&&d._mode==="fast"&&!d._bgFailed&&!d._verifyFailed&&needsThorough(d));}
   async function cacheGet(k){try{const a=await idb.get(RC);if(!Array.isArray(a))return null;return a.find(x=>x&&x.k===k&&!awaitingCheck(x.data)&&!(x.data&&x.data._late&&x.data._late.length)&&Date.now()-x.at<RC_AGE)||null;}catch(e){return null;}}
@@ -4076,6 +4606,7 @@ ${dyn}`;}
   let lk=null;
   function lookCancel(){if(lk){lk.ctl.abort();clearInterval(lk.timer);lk=null;}}
   async function lookStart(d){
+    if(window.__egReview?.need())return;
     lookCancel();if(!isNetlify||!files.length||!d||!d.leads||blocked(d))return;const leads=lookLeads(d);if(!leads.length)return;
     const me={ctl:new AbortController(),t0:Date.now(),report:d,leads,timer:null};lk=me;
     d._look={pending:true,done:false,failed:false,src:"look",names:leads,leads:{},agree:[],disagree:[],unclear:[],missing:[]};d._conf=computeConfidence(d);
@@ -4101,6 +4632,7 @@ ${dyn}`;}
   // Navigation can interrupt a response body. Leave the saved check eligible to restart.
   window.addEventListener("pagehide",e=>{if(!e.persisted){lookCancel();bgCancel();}});
   async function bgThorough(fast){
+    if(window.__egReview?.need())return;
     bgCancel();fast._bgFailed=false;const me={ctl:new AbortController(),t0:Date.now(),fast,timer:null};bg=me;
     me.timer=setInterval(()=>{const e=document.getElementById("bgSecs");if(e)e.textContent=Math.round((Date.now()-me.t0)/1000)+" s";},1000);
     try{
@@ -4110,6 +4642,8 @@ ${dyn}`;}
       if(bg!==me||lastReport!==fast)return;
       // 7.11: after a Double-check only a pattern one reader found ON ITS OWN counts as a vote (the blended values are not a reader)
       const ex=expandCompact(raw);ex._nPhotos=fast._nPhotos;ex._votesOther=fast._double&&Array.isArray(fast._soloCands)?fast._soloCands:((fast.stemi&&fast.stemi.cands)||[]);ex._inv=await invFor(ex);ex._stjv=(fast._stjv&&fast._stjv.found)?fast._stjv:await stjFor(ex);if(bg!==me||lastReport!==fast)return;
+      if(files.length>1&&window.__egReview?.signature()&&ex.same_patient!==false&&(arr(ex.serial_changes).length||ex.measured_image>0))
+        throw {code:"recording_mismatch"};
       const data=finishRead(ex,"thorough",me.t0);const tx=applyTiming(data,takeTiming(tim));
       // 7.9: a second read that could not read the photo is a FAILED check. It never replaces (or "confirms") the first result.
       if(!differentRecordings(data,fast)&&(data.is_ecg===false||(data.stemi&&(data.stemi.unreadable||data.stemi.retake)&&!(fast.stemi&&(fast.stemi.unreadable||fast.stemi.retake)))))throw{code:"unreadable"};
@@ -4132,7 +4666,7 @@ ${dyn}`;}
   // Independent check of which leads are in the photos (3.7). Runs while the photo uploads.
   let invCache=null;
   // deg: look at the photos turned clockwise by deg (4.9: used to re-check a sideways or upside-down photo the right way up).
-  function leadInventory(list,deg){deg=[90,180,270].includes(deg)?deg:0;
+  function leadInventory(list,deg){if(window.__egReview?.need())return Promise.resolve(null);deg=[90,180,270].includes(deg)?deg:0;
     if(!isNetlify)return Promise.resolve(null);
     if(!invCache||!sameFiles(invCache.list,list))invCache={list:list.slice(),byDeg:{},fail:{}};
     if(invCache.byDeg[deg])return invCache.byDeg[deg];
@@ -4163,7 +4697,7 @@ ${dyn}`;}
       x.translate(c.width/2,c.height/2);x.rotate(rot*Math.PI/180);x.drawImage(img,sx,sy,sw,sh,-w/2,-h/2,w,h);
       res({media_type:"image/jpeg",data:c.toDataURL("image/jpeg",0.85).split(",")[1]});}catch(e){rej(e);}};
     img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("crop"));};img.src=u;});}
-  function stjCheck(list){
+  function stjCheck(list){if(window.__egReview?.need())return Promise.resolve(null);
     if(!isNetlify)return Promise.resolve(null);
     if(stjCache&&sameFiles(stjCache.list,list))return stjCache.p;
     const code=store.get("eqg-code");if(!code)return Promise.resolve(null);
@@ -4197,6 +4731,7 @@ ${dyn}`;}
   // Warm the analysis server and prepare the photos before Analyze is tapped.
   let warmed=false;
   function prewarm(){
+    if(window.__egReview?.need())return;
     if(!isNetlify||!patientOK()||!files.length||!files.every(f=>window.__cleared(f)))return;
     if(files.some(f=>orienting.has(f))||!$("rotOv").hidden||rotFile)return; // wait until every photo is the right way up, then upload once
     if(!warmed){warmed=true;fetch("/api/read",{method:"GET",cache:"no-store"}).catch(()=>{});}
@@ -4210,6 +4745,7 @@ ${dyn}`;}
     readMode=mode;
     if(!sample||!files.length||busy)return;
     if(!patientOK()){setStatus("Enter age and sex first, then tap Analyze ECG.",{err:true});try{gate();}catch(e){}return;} // 7.11: nothing is sent without them
+    if(window.__egReview?.need()){window.__egReview.open();return;}
     if(mode==="fast"&&!forceRead&&lastReport&&lastReport._key&&lastReport._key===readKey()&&!report.hidden&&!lastReport._dblLost){
       const n=el("div","notice reuse");n.appendChild(el("b",null,"Nothing changed since read #"+(lastReport._rid||"")+": showing the same result (no new read, no credits). "));
       const b=el("button","linkbtn","Read again anyway →");b.type="button";b.onclick=()=>{forceRead=true;n.remove();runRead("fast");};n.appendChild(b);
@@ -4299,6 +4835,9 @@ ${dyn}`;}
       {const bad=[a,b].find(x=>x.same_patient===false);if(bad){data.same_patient=false;data.same_patient_reason=S(bad.same_patient_reason);}}
       data._invented=[...new Set([...(a._invented||[]),...(b._invented||[])])];}else data=expandCompact(raws[0]);
     data._nPhotos=nPh;
+    if(nPh>1&&window.__egReview?.signature()&&data.same_patient!==false&&(readers||[data]).some(r=>arr(r.serial_changes).length||r.measured_image>0)){
+      const held=blockRecordings({_nPhotos:nPh,_mode:mode,_double:raws.length>1,_secs:Math.round((Date.now()-t0)/1000)});
+      held.stemi.criterion="The reader could not confirm one combined ECG";return held;}
     data._inv=await invFor(data);data._stjv=await stjFor(data);
     // 7.10: the lead check may have answered while the printed-table check was waited for: it is used, not lost
     if(!data._inv&&isNetlify){try{const inv2=await withinMs(leadInventory(files.slice(0,maxCount),0),60);if(Array.isArray(inv2)&&inv2.length){data._inv=inv2;data._invFail="";data._late=(data._late||[]).filter(x=>x!=="inv");}}catch(e){}}
@@ -4346,7 +4885,7 @@ ${dyn}`;}
   function sessReport(d){sessEdit(o=>{try{o.report={data:JSON.parse(JSON.stringify(d)),at:Date.now()};}catch(e){o.report=null;}});cachePut(d);}
   // The photos are saved together with their owner and their fingerprints, so a saved result can be matched to them.
   function sessPhotos(){if(!sessReady)return;clearTimeout(photoSave);photoSave=setTimeout(async()=>{const n=++photoSeq,ep=fileEpoch,owner=sessGet().photoOwner||TAB,list=files.slice(0,maxCount);let h=[];try{h=await Promise.all(list.map(fpOf));}catch(e){}
-    const o=sessGet();if(n!==photoSeq||ep!==fileEpoch||o.owner!==TAB||(o.photoOwner||TAB)!==owner)return;idb.set("photos",{owner,files:list,h});sessPatient();},300);}
+    const o=sessGet();if(n!==photoSeq||ep!==fileEpoch||o.owner!==TAB||(o.photoOwner||TAB)!==owner)return;idb.set("photos",{owner,files:list,h,review:window.__egReview?.snapshot()});sessPatient();},300);}
   window.__claim=()=>{try{sessClaim();}catch(e){}};
   function sessClear(){const o=sessGet();if(o.owner&&o.owner!==TAB&&sessLive(o))return;try{localStorage.removeItem(SESS);}catch(e){}idb.del("photos");}
   // Collect a read that was started before the app was closed.
@@ -4364,19 +4903,19 @@ ${dyn}`;}
     const prevOwner=o.photoOwner||o.owner||null;o.photoOwner=prevOwner||TAB;o.owner=TAB;sessPut(o); // keep the photo owner stable across repeated pickups
     if(o.age&&!$("age").value){$("age").value=o.age;}if(o.sex&&!$("sex").value){$("sex").value=o.sex;}syncPick();
     if(o.pacer&&!cx.pacer){cx.pacer=o.pacer;try{cxApply();}catch(e){}}
-    const ep=fileEpoch,cfg=cfgNow(),unchanged=()=>ep===fileEpoch&&cfg===cfgNow();
+    const ep=fileEpoch;let cfg=cfgNow();const unchanged=()=>ep===fileEpoch&&cfg===cfgNow();
     const ph=await idb.get("photos");if(!unchanged())return;
     // 7.8: photos saved by this version carry their owner and fingerprints; they are restored only when they belong to this session.
     const rec=Array.isArray(ph)?{files:ph,h:null,old:true}:(ph&&Array.isArray(ph.files)?ph:null);const phOK=!!rec&&(rec.old||!prevOwner||rec.owner===prevOwner);
     if(phOK&&rec.files.length&&!files.length){rec.files.slice(0,maxCount).forEach((f,i)=>{if(f&&f.size){const nf=f instanceof File?f:new File([f],"ecg-photo.jpg",{type:f.type||"image/jpeg"});files.push(nf);if(rec.h&&rec.h[i])FP.set(nf,Promise.resolve(rec.h[i]));window.__restored(nf);}});
-      renderThumbs();}
+      window.__egReview?.restore(rec.review);cfg=cfgNow();renderThumbs();}
     refresh();
     const pd=o.pend,code=store.get("eqg-code");
     // Shared settings can change in another tab while this session is closed.
     const saved=pd||o.report?.data,originalKey=pd?pd.key:saved?._key;
     if(saved){let changed=false;
       try{const k=typeof originalKey==="string"?JSON.parse(originalKey):originalKey,p=paperGet();
-        changed=(k?.lay!=null&&k.lay!==(store.get("eqg-layout")||""))||(k?.paper!=null&&k.paper!==(store.get("eqg-paper")||""))||
+        changed=!!window.__egReview?.need()||(k?.pr||"")!==(window.__egReview?.signature()||"")||(k?.lay!=null&&k.lay!==(store.get("eqg-layout")||""))||(k?.paper!=null&&k.paper!==(store.get("eqg-paper")||""))||
           !!(saved._paper&&(saved._paper.gain!==p.gain||saved._paper.speed!==p.speed));
       }catch(e){changed=true;}
       if(changed){sessEdit(x=>{x.report=null;x.pend=null;});setStatus("Paper or layout settings changed. Check the photos and analyze again.");return;}}
@@ -4563,7 +5102,7 @@ ${dyn}`;}
       else if(e.ev==="error")sp.append("Reading failed"+(e.d&&e.d.msg?" ("+e.d.msg+")":""));
       else if(e.ev==="analyze")sp.append("Started a "+(e.d&&e.d.mode==="thorough"?"thorough ":"")+"reading"+(e.d&&e.d.double?" (double-check)":""));
       else sp.append(EVT[e.ev]||e.ev);row.appendChild(sp);ev.appendChild(row);});}
-  clearBtn.onclick=()=>{fileEpoch++;if(busy&&ctl){changedStop=true;try{ctl.abort();}catch(e){}}bgCancel();lookCancel();zoomCache=null;dropUpload();sessClear();
+  clearBtn.onclick=()=>{fileEpoch++;window.__egReview?.reset();if(busy&&ctl){changedStop=true;try{ctl.abort();}catch(e){}}bgCancel();lookCancel();zoomCache=null;dropUpload();sessClear();
     files=[];renderThumbs();report.hidden=true;report.textContent="";lastReport=null;
     $("age").value="";$("sex").value="";$("notes").value="";syncPick();window.__cxReset&&window.__cxReset();
     setStatus("Enter age and sex, then add an ECG image.");refresh();window.scrollTo({top:0});
@@ -4733,6 +5272,10 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
+    {v:"7.13",d:"1 Jan 2027",t:"Monitor setup and photo review",i:[
+      "Choose LIFEPAK 15, corpuls or Other monitor. Paper settings can be checked for each ECG.",
+      "Review suggested photo corrections and compare recordings before analyzing one ECG. Retake a single page when needed."
+    ]},
     {v:"7.12",d:"1 Jan 2027",t:"Third independent check",i:[
       "Clinical review is pending. Do not use these results for patient decisions.",
       "Double-check compares the qualifying leads and separates different serial recordings. Printed STJ disagreements, QRS width, rotated lead checks and focused measurements are checked again.",

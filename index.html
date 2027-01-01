@@ -3047,6 +3047,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   const rateNum=x=>{const m=/(\d{2,3})/.exec(S(x));const v=m?+m[1]:0;return v>=20&&v<=300?v:0;};
   function printedRate(d){return rateNum(d&&d.printed&&d.printed.hr);}
   function paRate(d){return rateNum(d&&d.parameters&&d.parameters.rate&&d.parameters.rate.value);}
+  function rateConflict(...reads){const rates=reads.flatMap(d=>[Number(d.rate_bpm),printedRate(d),paRate(d),...(d._rateClash||[])]).filter(x=>x>0);
+    const lo=Math.min(...rates),hi=Math.max(...rates);return hi-lo>10?[lo,hi]:null;}
   // "400/501", "QT/QTc 400/501 ms", "QT 400 QTc 501", "QTc: 0.501 s", "501" -> {qt, qtc}. A lone "QT 520 ms" is a QT, not a QTc.
   function qtParse(x){const t=S(x);const ms=v=>{v=parseFloat(v);if(v>0&&v<2)v=Math.round(v*1000);return v>=200&&v<=800?Math.round(v):0;};let m;
     if((m=/(\d*\.?\d+)\s*(?:ms|s)?\s*\/\s*(\d*\.?\d+)/i.exec(t)))return {qt:ms(m[1]),qtc:ms(m[2])};
@@ -3071,12 +3073,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     p.ecg=st.decision==="met"?2:(p.wide||p.lvh)?1:(sigDep||sigUp)?2:(anyT||/RBBB|IVCD|bifascicular|LAFB|LPFB|fascicular/i.test(p.bbb))?1:p.full?0:null; // "normal" only when (nearly) all leads were read
     {const pq=printedQt(d);if(pq.qt)p.qt=pq.qt;if(pq.qtc)p.qtcPrinted=pq.qtc;}
     // 7.11: rate 60 read but 120 printed by the monitor (or 120 in the reader's own parameter line): neither is used in a calculator
-    {const ph=printedRate(d),pr2=paRate(d);
-      if(!p.rate)p.rate=(ph&&pr2&&Math.abs(ph-pr2)>10)?null:(ph||pr2||null);
-      if(!p.rate&&ph&&pr2&&Math.abs(ph-pr2)>10)p.rateClash=[pr2,ph,"monitor"];
-      else if(p.rate&&ph&&Math.abs(ph-p.rate)>10){p.rateClash=[p.rate,ph,"monitor"];p.rate=null;}
-      else if(p.rate&&pr2&&Math.abs(pr2-p.rate)>10){p.rateClash=[p.rate,pr2,"reader"];p.rate=null;}}
-    if(Array.isArray(d._rateClash)&&d._rateClash.length===2&&!p.rateClash){p.rateClash=[d._rateClash[0],d._rateClash[1],"two"];p.rate=null;} // the two Double-check readers counted different rates
+    {const ph=printedRate(d),pr2=paRate(d),conflict=rateConflict(d);
+      if(conflict){const other=conflict.find(v=>v!==ph);
+        p.rateClash=d._rateClash?[...conflict,"two"]:conflict.includes(ph)?[other,ph,"monitor"]:[...conflict,"reader"];p.rate=null;}
+      else if(!p.rate)p.rate=ph||pr2||null;}
     const conc1=LEADS.some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="positive"&&J(k)>=1;}),conc2=["V1","V2","V3"].some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="negative"&&J(k)<=-1;});
     let exc=null;LEADS.forEach(k=>{const o=L[k]||{},j=J(k),qm=Number(o.qrs_mm)||0;if(S(o.qrs).toLowerCase()==="negative"&&j>=1&&qm>0){const sN=Math.round(qm*gf*10)/10,r=j/sN;if(!exc||r>exc.r)exc={k,j,s:sN,r};}});
     p.sg=[conc1,conc2,!!(exc&&exc.r>=0.25)];p.exc=exc;p.v4=S((L.V4||{}).qrs).toLowerCase()==="positive"?(Number((L.V4||{}).qrs_mm)?Math.round(Number(L.V4.qrs_mm)*gf*10)/10:null):null;return p;}
@@ -3598,8 +3598,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     {const ra=S(a.rhythm_class),rb=S(b.rhythm_class);if(ra&&rb&&ra!==rb){m._disagree.push("rhythm "+ra+" vs "+rb);if(ra==="undetermined")m.rhythm_class=rb;}
       const fa=a.flags||{},fb=b.flags||{};m.flags=Object.assign({},fb,fa);["delta_wave","brugada","hyperk","pericarditis","early_repol","pacer_spikes","capture_failure","diffuse_std_avr"].forEach(k=>{if(!!fa[k]!==!!fb[k])m._disagree.push("flag "+k);m.flags[k]=!!(fa[k]||fb[k]);});
       if(ra!==rb&&(ra==="paced"||rb==="paced"))m.rhythm_class="paced"; // 7.10: a paced rhythm seen by one reader is kept
-      if(!m.rate_bpm&&b.rate_bpm)m.rate_bpm=b.rate_bpm;
-      {const r1=Number(a.rate_bpm)||0,r2=Number(b.rate_bpm)||0;if(r1&&r2&&Math.abs(r1-r2)>10){m._disagree.push("rate "+r1+" vs "+r2+"/min");m._rateClash=[r1,r2];m.rate_bpm=Math.max(r1,r2);}} // 7.11: the higher rate is kept for the alerts; calculators get none
+      m._rateClash=rateConflict(a,b);if(!m.rate_bpm&&b.rate_bpm)m.rate_bpm=b.rate_bpm;
+      {const r1=Number(a.rate_bpm)||0,r2=Number(b.rate_bpm)||0;if(r1&&r2&&Math.abs(r1-r2)>10){m._disagree.push("rate "+r1+" vs "+r2+"/min");m.rate_bpm=Math.max(r1,r2);}} // 7.11: the higher rate is kept for the alerts; calculators get none
       // 7.11: the long-QT value of either reader is kept (the higher one), and a clear difference is recorded
       {const qa=Number(fa.qtc_ms)||0,qb=Number(fb.qtc_ms)||0;if(qa||qb)m.flags.qtc_ms=Math.max(qa,qb);if(qa&&qb&&Math.abs(qa-qb)>20)m._disagree.push("QTc "+qa+" vs "+qb+" ms");}}
     // 7.11: extra leads (V3R, V4R, V7–V9) of BOTH readers are kept (before: reader 1's only). A lead only one reader recorded is
@@ -3804,7 +3804,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const num3=x=>{const m=/(\d{2,3})/.exec(S(x));return m?+m[1]:0;};
     const rc=S(d.rhythm_class).toLowerCase(),f=d.flags||{},c=d.conduction||{},pr0=d.printed||{};
     // when the reader's count and the monitor's printed rate differ by more than 10, the HIGHER one decides "fast" (a fast rhythm is never called controlled)
-    const rAll=[Number(d.rate_bpm)||0,printedRate(d),paRate(d)].filter(x=>x>0),rate=(rAll.length>1&&Math.max(...rAll)-Math.min(...rAll)>10?Math.max(...rAll):(rAll[0]||0))||null;
+    const conflict=rateConflict(d),rate=conflict?conflict[1]:Number(d.rate_bpm)||printedRate(d)||paRate(d)||null;
     const qtcP=printedQtc(d);
     const r={level:"none",title:"",actions:[],notes:[],flags:[]};
     const set=(lv,t,a)=>{r.level=lv;r.title=t;r.actions=a;};
@@ -4235,6 +4235,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     safestOfTwo(data,fast.stemi||{},"The quick read");}
   function joinFast(data,fast){data._from={decision:fast.stemi&&fast.stemi.decision,secs:fast._secs};if(fast._rid){data._rid=fast._rid;data._at=fast._at;}if(fast._dblLost)data._dblLost=true;
     if(differentRecordings(data,fast))return blockRecordings(data);
+    data._rateClash=rateConflict(fast,data);if(data._rateClash)data._rhythm=rhythmAssess(data,data._pt);
     const a=slim(fast);data._alts=a?[a]:[];data._altKind="fast";tailFast(data,fast);}
   // 7.11: what one reader found on its own
   const soloInfo=c=>{const s=(c&&c.stemi)||{};return {decision:s.decision,met:(s.metLeads||[]).length,extra:((s.basis&&s.basis.extra)||[]).length};};

@@ -26,3 +26,24 @@ await kase('V711-12', 'negative beat median is not lost', async a => {
     assert.deepEqual(d._look.agree, []);
   }
 });
+
+await kase('V711-19', 'rate spread reaches alerts and calculators', async a => {
+  const af = (rate, hr = rate, param = rate, L = {}) => F({ rc: 'afib', rate, pm: { hr: String(hr) }, L },
+    { pa: [String(param), 'irregular', 'absent', '', '90', '', 'normal'] });
+  const check = (d, high) => {
+    assert.match(d._rhythm.title, new RegExp('~' + high + '/min'));
+    assert.equal(d._rhythm.level, 'caution');
+    assert.equal(a.calcPrefill(d).rate, null);
+    assert.ok(a.calcPrefill(d).rateClash);
+  };
+  check(await a.settleReads([af(115, 105, 125)]), 125);
+  for (const b of [af(80, 160), af(80, 80, 160)]) {
+    check(await a.settleReads([af(80), b]), 160);
+    check(await a.settleReads([b, af(80)]), 160);
+  }
+  const L = { V4: 2, V5: 2 };
+  const fast = await a.settleReads([af(160, 160, 160, L)]);
+  check(await a.confirm(fast, af(80, 80, 80, L)), 160);
+  const control = await a.settleReads([af(115, 110, 120)]);
+  assert.equal(a.calcPrefill(control).rate, 115);
+});

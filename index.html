@@ -1724,7 +1724,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     b.onclick=()=>{if(k==="C")draft="";else if(k==="⌫")draft=draft.slice(0,-1);else if(draft.length<3){const n=draft+k;if(parseInt(n,10)<=120)draft=n.replace(/^0+(?=\d)/,"");}showDraft();};
     $("keypad").appendChild(b);});
   $("ageBtn").onclick=()=>{draft=$("age").value;showDraft();sheetOpen("ageSheet");};
-  $("ageDone").onclick=()=>{$("age").value=draft;window.__claim&&window.__claim();syncPick();sheetClose();if(draft&&!$("sex").value)setTimeout(()=>$("sexBtn").click(),180);};
+  $("ageDone").onclick=()=>{$("age").value=draft;window.__claim&&window.__claim();if(!draft)sessPatient();syncPick();sheetClose();if(draft&&!$("sex").value)setTimeout(()=>$("sexBtn").click(),180);};
   syncPick();
 
   // Navigation with back stack

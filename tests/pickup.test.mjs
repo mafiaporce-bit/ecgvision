@@ -130,3 +130,16 @@ await kase("V711-03", "retry hides stale answers and restores checks", async () 
     else assert.match(x.js("handoverText(lastReport)"),/POSSIBLE STEMI/);
   }
 });
+
+await kase("V711-32", "blank age survives reopening", async () => {
+  const x=await pending();
+  x.js([block("window.__claim"),block("gate"),block("syncPick"),block('$("ageDone").onclick'),
+    'const MALE="M",FEMALE="F",draft="";sheetClose=()=>{};sessReady=true;busy=true;',
+    'sessPut({...sessGet(),owner:TAB});$("ageDone").onclick()'].join("\n"));
+  x.mem.get("photos").owner=x.js("TAB");
+  assert.equal(x.$("age").value,"");
+  const y=open({...x,age:"",sex:"",raw:answer({L:{V2:2,V3:2}})});
+  await y.js("restoreSession()");
+  assert.equal(y.$("age").value,"");
+  assert.ok(y.js("!lastReport && report.hidden"));
+});

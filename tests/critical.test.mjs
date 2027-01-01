@@ -218,14 +218,21 @@ kase("C21", "edit", "Cancel thorough read", async (ok) => {
   await p.ctx.close();
 });
 kase("C22", "edit", "Run thorough read after a failure", async (ok) => {
+  const failed = page => page.waitForFunction(() => window.__last()?._bgFailed &&
+    document.querySelector("#bgCard button")?.textContent === "Run thorough read", null, { timeout: 40000 });
+  const retried = page => page.waitForFunction(() => window.__last()?._mode === "thorough", null, { timeout: 40000 });
   const fl = [null, 0, 0, 0, 0, 1, 0, 0, 0]; const sc = { fast: F({ L: { II: 1, III: 1 }, fl }), thorough: F({}), jobError: { kind: "thorough", body: { error: "network" } } };
-  const o = await h.open(sc); await patient(o.page, 55, "Male"); await add(o.page, pic("A")); await tap(o.page); await done(o.page); await o.page.waitForTimeout(4500); const a = await see(o.page);
-  delete sc.jobError; await o.page.click('button:text-is("Run thorough read")'); await o.page.waitForTimeout(3000); await settle(o.page); const b = await see(o.page); await o.ctx.close();
-  const c = await quick({ fast: F({ L: { II: 1, III: 1 }, fl }), thorough: F({}) }, 55);
+  const o = await h.open(sc); await patient(o.page, 55, "Male"); await add(o.page, pic("A")); await tap(o.page); await done(o.page); await failed(o.page); const a = await see(o.page);
+  delete sc.jobError; await o.page.click('button:text-is("Run thorough read")'); await retried(o.page); await settle(o.page); const b = await see(o.page); await o.ctx.close();
+  const control = await run({ fast: F({ L: { II: 1, III: 1 }, fl }), thorough: F({}) }, 55);
+  await retried(control.page); const c = await see(control.page); await control.ctx.close();
   ok("second read fails, 'Run thorough read' finds nothing: the answer is Consult like the automatic path, not NO", a.dec === "consult" && b.dec === "consult" && c.dec === "consult", `failed ${s(a)} / retry ${s(b)} / automatic ${s(c)}`);
-  const sc2 = { fast: F({ L: { II: 2, III: 3, aVF: 2.5 } }), jobError: { kind: "thorough", body: { error: "network" } } };
-  const p = await h.open(sc2); await patient(p.page, 55, "Male"); await add(p.page, pic("A")); await tap(p.page); await done(p.page); await p.page.waitForTimeout(4500); const d = await see(p.page);
-  delete sc2.jobError; await p.page.click('button:text-is("Run thorough read")'); await p.page.waitForTimeout(3000); await settle(p.page); const e = await see(p.page);
+  const sc2 = { hold: { thorough: true }, fast: F({ L: { II: 2, III: 3, aVF: 2.5 } }), jobError: { kind: "thorough", body: { error: "network" } } };
+  const p = await h.open(sc2); await patient(p.page, 55, "Male"); await add(p.page, pic("A")); await tap(p.page); await done(p.page); await p.page.waitForTimeout(4700);
+  const pending = await see(p.page);
+  ok("a still-running second check is provisional even after 4.5 seconds", pending.big === "Possible STEMI" && !/not double-checked/.test(pending.box), s(pending));
+  sc2.hold.thorough = false; await failed(p.page); const d = await see(p.page);
+  delete sc2.jobError; await p.page.click('button:text-is("Run thorough read")'); await retried(p.page); await settle(p.page); const e = await see(p.page);
   ok("control: clear STEMI, second read fails (YES not double-checked), retry agrees: YES confirmed by 2 reads", /not double-checked/.test(d.box) && e.big === "YES" && /confirmed by 2 reads/.test(e.sub), `failed ${s(d)} / retry ${s(e)} ${e.sub}`);
   await p.ctx.close();
 });

@@ -181,3 +181,13 @@ await kase('V711-28', 'posterior note uses extra values', async a => {
   assert.match(text, /V7 \+1 mm \(needs ≥0\.5\), V8 \+1 mm \(needs ≥0\.5\)/);
   assert.doesNotMatch(text, /null mm/);
 });
+
+await kase('V711-29', 'partial dispute retains both values', async a => {
+  const fast = await a.settleReads([F({ L: { V4: 1, V5: 2 } })]);
+  const d = await a.confirm(fast, F({ L: { V4: 2, V5: 2 } }));
+  const text = a.leadMap(d).textContent;
+  assert.equal(d.stemi.decision, 'met');
+  assert.match(text, /2 leads meet threshold/);
+  assert.match(text, /1 to check on the paper/);
+  assert.deepEqual(d._look.disagree, ['V4']);
+});

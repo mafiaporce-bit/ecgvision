@@ -5090,8 +5090,9 @@ ${dyn}`;}
     });
     // 7.3: the count first, so the grid can be read at a glance.
     {const sum=el("div","lsum"),n=(x,one,many)=>x+" "+(x===1?one:many);
-      if(!lb){if(cnt.ste)sum.appendChild(el("span","c-ste",n(cnt.ste,"lead meets threshold","leads meet threshold")));else{const nMeet=LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)).length; // 7.11: counted from the values, not from the tile colours
-          sum.appendChild(el("span",nMeet&&!r.unreadable&&!lvhNA?"c-ste":null,r.unreadable?"Leads could not be read":lvhNA?"LVH: standard thresholds not valid":nMeet?(LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)).every(k=>(r.edge||[]).includes(k))?n(nMeet,"lead exactly at its cut-off (not counted: check it on the paper)","leads exactly at their cut-off (not counted: check them on the paper)"):n(nMeet,"lead reaches its cut-off (the reads differ: check it on the paper)","leads reach their cut-off (the reads differ: check them on the paper)")):"No lead meets threshold"));}
+      if(!lb){const reached=LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)),nMeet=reached.length;
+        if(cnt.ste)sum.appendChild(el("span","c-ste",n(nMeet,"lead meets threshold","leads meet threshold")));else{
+          sum.appendChild(el("span",nMeet&&!r.unreadable&&!lvhNA?"c-ste":null,r.unreadable?"Leads could not be read":lvhNA?"LVH: standard thresholds not valid":nMeet?(reached.every(k=>(r.edge||[]).includes(k))?n(nMeet,"lead exactly at its cut-off (not counted: check it on the paper)","leads exactly at their cut-off (not counted: check them on the paper)"):n(nMeet,"lead reaches its cut-off (the reads differ: check it on the paper)","leads reach their cut-off (the reads differ: check them on the paper)")):"No lead meets threshold"));}
         if(cnt.sub)sum.appendChild(el("span","c-sub",cnt.sub+" elevated, below threshold"));if(cnt.std)sum.appendChild(el("span","c-std",cnt.std+" ST depression"));}
       else if(cnt.ste+cnt.std)sum.appendChild(el("span","c-ste",n(cnt.ste+cnt.std,"lead Sgarbossa-positive","leads Sgarbossa-positive"))); // 7.11: concordant ST depression counts too
       if(cnt.chk)sum.appendChild(el("span","c-chk",cnt.chk+" to check on the paper"));

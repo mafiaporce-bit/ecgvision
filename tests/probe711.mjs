@@ -1,5 +1,6 @@
 // Offline logic tests. Run against a source directory by passing its path as argv[2].
 // Only non-network functions are loaded from index.html. No browser or patient data.
+import { archivedPrefill } from "./archived-scores.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -22,7 +23,7 @@ function source(start, end) {
 const sections = [
   ["const APP_VERSION="], ["function v23Of("], ["function applyPaper(", "// ---------- 5.6:"],
   ["const mmTxt=", "function omniBox("], ["const RC_TXT=", "const PRICE="],
-  ["const rateNum=", "function calcHeart("], ["const ptNow="], ["const samePt="], ["const blocked="],
+  ["const rateNum=", lines.some(l=>l.startsWith("  function calcHeart(")) ? "function calcHeart(" : "// ---------- Offline mode"], ["const ptNow="], ["const samePt="], ["const blocked="],
   ["const LEADS="], ["const EIN=", "function cropPart("], ["const TC=", "let readMode="],
   ["function applyDevice(", "const lateDone="], ["function applyVisible(", "function logRead("],
   ["function yesFromPhoto(", "function lookPrompt("], ["function lookRecord(", "let lk="],
@@ -55,6 +56,7 @@ const make = new Function("env", "document", `
     return {img:0,unclear,...v};
   }
   ${sections}
+  ${sections.includes("function calcPrefill(") ? "" : archivedPrefill}
   return {APP_VERSION, v23Of, applyPaper, applyMonitorAxis, applyMonitorSTJ, applyMonitorStatement,
     prep, applyDevice, applyVisible, expandCompact, monFlags, monitorGuard, mergeReads, decideAgain,
     evaluate, stjAltDecide, applyCutoffRule, safestOfTwo, dblRule, joinFast, joinDouble, tailFast,

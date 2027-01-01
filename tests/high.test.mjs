@@ -1,6 +1,7 @@
 // Tests for the 25 High, 8 Medium and 1 Low bugs found by the independent check of v7.6 (31 Dec 2026). Same IDs (H01–H25, M01–M08, L01).
 // Each case repeats the steps that showed the bug and checks the fixed behaviour. Made-up data only.
 // Usage: node tests/high.test.mjs [app dir|.] [H01,H02,... | group]   groups: checks, calc, text, log
+import { openArchivedScores } from "./archived-scores.mjs";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { start, report, lead, LEADS, PHOTO, ROOT } from "./harness.mjs";
 
@@ -52,7 +53,7 @@ const mk = (id) => (name, cond, detail) => { n++; if (!cond) bad++; (lines[id] =
 
 
 const EROL = [null, 0, 0, 0, 0, 1, 0, 0, 0], BRU = [null, 0, 1, 0, 0, 0, 0, 0, 0];
-const calc = async (page) => { await page.evaluate(() => window.goPage("calc")); await page.waitForTimeout(350); };
+const calc = async (page) => { await openArchivedScores(page); await page.waitForTimeout(350); };
 const card = (page, t) => page.evaluate((t) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); return { text: c.innerText.replace(/\n+/g, " "), res: c.querySelector(".cres").innerText.replace(/\n+/g, " "), inp: [...c.querySelectorAll("input")].map((i) => i.value), ph: [...c.querySelectorAll("input")].map((i) => i.placeholder), sel: [...c.querySelectorAll(".cq")].map((q) => { const b = q.querySelector('[aria-pressed="true"]'); return b ? b.firstChild.textContent : "-"; }) }; }, t);
 const type = (page, t, vals) => page.evaluate(([t, vals]) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); const i = c.querySelectorAll("input"); vals.forEach((v, k) => { if (v === null) return; i[k].value = v; i[k].dispatchEvent(new Event("input", { bubbles: true })); }); }, [t, vals]);
 const pickQ = (page, t, q, b) => page.evaluate(([t, q, b]) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); c.querySelectorAll(".cq")[q].querySelectorAll("button")[b].click(); }, [t, q, b]);

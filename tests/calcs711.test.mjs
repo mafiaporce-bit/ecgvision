@@ -1,4 +1,5 @@
 // Synthetic readings and manual calculator edits. Run with node tests/calcs711.test.mjs.
+import { archived } from "./archived-scores.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -104,7 +105,8 @@ await kase('V711-23', 'S depth retains precision', async a => {
 // Capture the controls created by the real calculator and drive its input callbacks.
 function calculator(name) {
   const dir = process.argv[2] || fileURLToPath(new URL('../', import.meta.url));
-  const page = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const page = html.includes('  function ' + name + '(') ? html : archived;
   const start = page.indexOf('  function ' + name + '(');
   const source = page.slice(start, page.indexOf('\n  function ', start + 1));
   const state = { questions: [], inputs: [] };

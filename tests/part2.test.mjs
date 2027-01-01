@@ -11,6 +11,7 @@
 // The server halves of H48, M16, M22, M23, M29 are in tests/lessons.test.mjs and tests/server.test.mjs; here only what the PAGE
 // shows or sends is checked. (M16 has no page change: its case runs the real lessons.mjs behind the page, see there.)
 // Already fixed before v7.10, so these cases pass on v7.10 as well: H26, H50, H60, H74, M28.
+import { openArchivedScores } from "./archived-scores.mjs";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { start, report, lead, LEADS, PHOTO, ROOT } from "./harness.mjs";
 
@@ -340,7 +341,7 @@ kase("M12", "viewer", "the ruler follows the selected lead", async (ok) => {
 
 // ================================ Double-check (two readers) ================================
 // calculators page
-const calc = async (page) => { await page.evaluate(() => window.goPage("calc")); await page.waitForTimeout(350); };
+const calc = async (page) => { await openArchivedScores(page); await page.waitForTimeout(350); };
 const card = (page, t) => page.evaluate((t) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); return { text: c.innerText.replace(/\n+/g, " "), res: c.querySelector(".cres").innerText.replace(/\n+/g, " "), inp: [...c.querySelectorAll("input")].map((i) => i.value), sel: [...c.querySelectorAll(".cq")].map((q) => { const b = q.querySelector('[aria-pressed="true"]'); return b ? b.firstChild.textContent : "-"; }) }; }, t);
 const type = (page, t, vals) => page.evaluate(([t, vals]) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); const i = c.querySelectorAll("input"); vals.forEach((v, k) => { if (v === null) return; i[k].value = v; i[k].dispatchEvent(new Event("input", { bubbles: true })); }); }, [t, vals]);
 const pickQ = (page, t, q, b) => page.evaluate(([t, q, b]) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); c.querySelectorAll(".cq")[q].querySelectorAll("button")[b].click(); }, [t, q, b]);

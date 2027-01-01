@@ -1,0 +1,97 @@
+  function cCard(title,purpose){const c=el("div","card cc");c.appendChild(el("h3",null,title));if(purpose)c.appendChild(el("p","cp",purpose));return c;}
+  function cQ(card,label,sub,opts,cur,on,pre){const q=el("div","cq");const l=el("div","lbl",label);if(pre)l.appendChild(el("span","cpre","from this reading"));if(sub)l.appendChild(el("small",null,sub));q.appendChild(l);const s=el("div","cseg");
+    const draw=()=>{s.textContent="";opts.forEach(([v,t,pts])=>{const b=el("button",null,t);b.type="button";if(pts!=null)b.appendChild(el("small",null,"+"+pts));b.setAttribute("aria-pressed",String(v===cur));b.onclick=()=>{cur=v;draw();on(v);};s.appendChild(b);});};draw();q.appendChild(s);card.appendChild(q);return {set:v=>{cur=v;draw();}};}
+  function cNum(card,fields){const g=el("div","cnum"),ins=[];fields.forEach(f=>{const l=el("label",null,f.label+(f.unit?" ("+f.unit+")":""));if(f.pre)l.appendChild(el("span","cpre","from this reading"));const i=document.createElement("input");i.className="in";i.type="number";i.inputMode="decimal";i.step="any";if(f.val!=null&&isFinite(f.val))i.value=f.val;i.placeholder=f.ph||"";i.oninput=()=>f.on(parseFloat(i.value));l.appendChild(i);g.appendChild(l);ins.push(i);});card.appendChild(g);return ins;}
+  function cRes(card){const r=el("div","cres");card.appendChild(r);return (cls,title,txt)=>{r.className="cres"+(cls?" "+cls:"");r.textContent="";r.appendChild(el("b",null,title));if(txt)r.appendChild(el("p",null,txt));};}
+  function calcPrefill(){const d=lastReport,age=parseInt($("age").value,10),sex=$("sex").value;const p={age:isFinite(age)?age:null,sex,read:false,sg:[false,false,false],exc:null};
+    if(!d||d.is_ecg===false||!d.leads||blocked(d))return p; // 7.8: nothing from photos of mixed patients goes into a score
+    const st=d.stemi||{},J=st.J||(()=>null),L=d.leads||{},c=d.conduction||{},f=d.flags||{};
+    if(st.unreadable||st.retake)return p; // 7.9: a reading that failed is "no ECG information", never "normal ECG"
+    const nLeads=LEADS.filter(k=>J(k)!==null).length,gf=Number(st.f)>0?Number(st.f):1; // gf: paper boxes -> mm at 10 mm/mV
+    p.full=nLeads>=10;p.sgOK=p.full&&["V1","V2","V3"].every(k=>J(k)!==null)&&!LEADS.some(k=>L[k]&&L[k].qrs_disputed);
+    p.read=true;p.rate=Number(d.rate_bpm)||null;p.qtc=Number(f.qtc_ms)||null;p.bbb=S(c.bbb);p.lvh=!!c.lvh;
+    const anyDev=LEADS.some(k=>{const j=J(k);return j!==null&&(j>=1||j<=-1);}),anyT=LEADS.some(k=>["inverted","biphasic","hyperacute"].includes(S((L[k]||{}).t).toLowerCase())&&!tExpected(d,k)),anyUp=LEADS.some(k=>{const j=J(k);return j!==null&&j>0;});
+    // 7.6: HEART "ECG" item. 2 = significant ST deviation (not explained by LBBB, pacing or LVH); 1 = LBBB, paced,
+    // LVH, other conduction block or abnormal T waves; 0 = normal. aVR is not counted (its ST is normally negative),
+    // elevation counts only when it reaches that lead's own cut-off, and small elevation below the cut-off is 0.
+    p.wide=typeof st.wide==="boolean"?st.wide:/LBBB|paced/i.test(p.bbb);const thrOf=typeof st.thr==="function"?st.thr:(()=>1);
+    const sigDep=LEADS.some(k=>{const j=J(k);return k!=="aVR"&&j!==null&&j<=-1;}),sigUp=LEADS.some(k=>{const j=J(k);return k!=="aVR"&&j!==null&&j>=thrOf(k);});
+    p.ecg=st.decision==="met"?2:(p.wide||p.lvh)?1:(sigDep||sigUp)?2:(anyT||/RBBB|IVCD|bifascicular|LAFB|LPFB|fascicular/i.test(p.bbb))?1:p.full?0:null; // "normal" only when (nearly) all leads were read
+    {const pq=printedQt(d);if(pq.qt)p.qt=pq.qt;if(pq.qtc&&p.qtc&&Math.abs(pq.qtc-p.qtc)>20)p.qtc=null;
+      else if(pq.qtc)p.qtcPrinted=pq.qtc;}
+    if(d._qtcClash){p.qtc=null;delete p.qtcPrinted;}
+    // 7.11: rate 60 read but 120 printed by the monitor (or 120 in the reader's own parameter line): neither is used in a calculator
+    {const ph=printedRate(d),pr2=paRate(d),conflict=rateConflict(d);
+      if(conflict){const other=conflict.find(v=>v!==ph);
+        p.rateClash=d._rateClash?[...conflict,"two"]:conflict.includes(ph)?[other,ph,"monitor"]:[...conflict,"reader"];p.rate=null;}
+      else if(!p.rate)p.rate=ph||pr2||null;}
+    const conc1=LEADS.some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="positive"&&J(k)>=1;}),conc2=["V1","V2","V3"].some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="negative"&&J(k)<=-1;});
+    let exc=null;LEADS.forEach(k=>{const o=L[k]||{},j=J(k),qm=Number(o.qrs_mm)||0;if(S(o.qrs).toLowerCase()==="negative"&&j>=1&&qm>0){const sN=qm*gf,r=j/sN;if(!exc||r>exc.r)exc={k,j,s:sN,r};}});
+    p.sg=[conc1,conc2,!!(exc&&exc.r>=0.25)];p.exc=exc;p.v4=S((L.V4||{}).qrs).toLowerCase()==="positive"?(Number((L.V4||{}).qrs_mm)?Math.round(Number(L.V4.qrs_mm)*gf*10)/10:null):null;return p;}
+  function calcHeart(p){const c=cCard("HEART score (chest pain)","6-week risk of a major adverse cardiac event in undifferentiated chest pain. Without a troponin it becomes the HEAR score.");
+    const v={h:null,e:p.read&&p.ecg!=null?p.ecg:null,a:p.age==null?null:p.age>=65?2:p.age>=45?1:0,r:null,t:-1};let show=null;
+    const upd=()=>{if(!show)return;if(["h","e","a","r"].some(k=>v[k]==null)){show("","Answer every question","");return;}const hear=v.h+v.e+v.a+v.r;
+      if(v.t<0){const lv=hear<=1?"low":hear<=3?"mod":"high";show(lv,"HEAR "+hear+" / 8 (no troponin)",hear<=1?"Low risk in HEAR validation cohorts. Still follow the chest pain protocol: the ECG and the patient decide.":hear<=3?"Not low risk without a troponin: a HEART score needs the hospital troponin.":"Higher risk: treat as significant chest pain with early hospital evaluation.");return;}
+      const s=hear+v.t,lv=s<=3?"low":s<=6?"mod":"high";show(lv,"HEART "+s+" / 10 · "+(lv==="low"?"low":lv==="mod"?"moderate":"high")+" risk",lv==="low"?"About 1–2% MACE at 6 weeks in validation cohorts.":lv==="mod"?"About 12–17% MACE at 6 weeks: observation and serial testing.":"About 50–65% MACE at 6 weeks: early invasive strategy per the receiving team.");};
+    cQ(c,"History","How suspicious is the story for ACS?",[[0,"Slightly",0],[1,"Moderately",1],[2,"Highly",2]],v.h,x=>{v.h=x;upd();});
+    cQ(c,"ECG","",[[0,"Normal",0],[1,"Non-specific repolarisation (LBBB, LVH, digoxin)",1],[2,"Significant ST deviation",2]],v.e,x=>{v.e=x;upd();},p.read&&p.ecg!=null);
+    cQ(c,"Age","",[[0,"< 45",0],[1,"45–64",1],[2,"≥ 65",2]],v.a,x=>{v.a=x;upd();},p.age!=null);
+    cQ(c,"Risk factors","Diabetes, smoking, hypertension, high cholesterol, obesity, family history; or known coronary, cerebral or peripheral artery disease",[[0,"None",0],[1,"1–2",1],[2,"≥ 3, or known atherosclerotic disease",2]],v.r,x=>{v.r=x;upd();});
+    cQ(c,"Troponin","Usually not available pre-hospital",[[-1,"Not available",null],[0,"≤ normal limit",0],[1,"1–3× limit",1],[2,"> 3× limit",2]],v.t,x=>{v.t=x;upd();});
+    show=cRes(c);c.appendChild(el("p","csrc","Six AJ et al. 2008; Backus BE et al. 2013 (HEART). HEAR = HEART without troponin."));upd();return c;}
+  function calcWells(p){const c=cCard("Wells score (pulmonary embolism)","Pre-test probability of PE. Guides how urgently PE needs excluding; it is not a rule-out on its own.");
+    const items=[["dvt","Clinical signs of DVT (leg swelling, pain on deep-vein palpation)",3],["alt","PE is the most likely diagnosis",3],["hr","Heart rate > 100/min",1.5],["imm","Immobilisation ≥ 3 days, or surgery in the previous 4 weeks",1.5],["prev","Previous DVT or PE",1.5],["hem","Haemoptysis",1],["ca","Active cancer (treated within 6 months, or palliative)",1]];
+    const v={};items.forEach(([k])=>{v[k]=null;});if(p.rate!=null)v.hr=p.rate>100?1:0;let show=null;
+    const upd=()=>{if(!show)return;if(items.some(([k])=>v[k]==null)){show("","Answer every item","");return;}const s=items.reduce((a,[k,,pt])=>a+(v[k]?pt:0),0),three=s<2?"low":s<=6?"moderate":"high";
+      show(three==="low"?"low":three==="moderate"?"mod":"high","Wells "+s+" · "+(s>4?"PE likely":"PE unlikely"),"Three-tier: "+three+" probability. "+(s>4?"Treat as likely PE: oxygen, IV access, monitoring; the hospital decides on imaging.":"Unlikely by score: a D-dimer or the PERC rule in hospital can exclude PE. Reconsider if the picture changes."));};
+    items.forEach(([k,t,pt])=>cQ(c,t,"",[[0,"No",0],[1,"Yes",pt]],v[k],x=>{v[k]=x;upd();},k==="hr"&&p.rate!=null));
+    show=cRes(c);c.appendChild(el("p","csrc","Wells PS et al. 2000–2001; two-tier cut-off (> 4) from the Christopher study, van Belle 2006."));upd();return c;}
+  function calcSgarbossa(p){const lb=!!p.wide||/LBBB|paced/i.test(p.bbb||"");
+    // 7.6: this score is only for LBBB / a ventricular paced rhythm. A reading WITHOUT them is not pre-filled
+    // (a normal ECG has "concordant" ST by definition), and the card says the score does not apply.
+    const pre=!!(p.read&&lb&&p.sgOK),exc=pre?p.exc:null;let q3=null,nums=null; // 7.9: filled in only when V1–V3 and nearly all leads were read
+    const c=cCard("Modified Sgarbossa (Smith)","LBBB or ventricular paced rhythm only. Any ONE positive criterion suggests acute occlusion: discuss activation with UMOC."+(p.read&&!lb?" This reading did NOT show LBBB or pacing, so this score does not apply to it and nothing is filled in.":""));
+    const v={a:pre?(p.sg[0]?1:0):null,b:pre?(p.sg[1]?1:0):null,c:pre?(p.sg[2]?1:0):null,ste:exc?exc.j:null,s:exc?exc.s:null};let show=null;
+    // Criterion 3 from typed numbers: ST elevation of at least 1 mm AND at least 25% of the S-wave depth.
+    // The S depth can be typed as 10 or -10; a depth of 0 cannot be used.
+    const upd=()=>{if(!show)return;let c3=v.c;const ste=Number(v.ste),sw=Math.abs(Number(v.s)),typed=isFinite(ste)&&isFinite(sw)&&v.ste!=null&&v.s!=null&&!isNaN(v.ste)&&!isNaN(v.s),ratioOk=typed&&sw>0&&ste>0;
+      // 7.9: typed numbers and the Yes / No answer of criterion 3 can no longer disagree: numbers set the answer shown,
+      // and tapping Yes or No clears the numbers.
+      if(typed&&sw>0){c3=(ste>=1&&ste/sw>=0.25)?1:0;if(v.c!==c3){v.c=c3;q3&&q3.set(c3);}}
+      else if(v.ste!=null||v.s!=null){v.c=c3=null;q3&&q3.set(null);}
+      if(v.a==null||v.b==null||c3==null){show("","Answer the three criteria",typed&&!(sw>0)?"S-wave depth must be more than 0 mm.":"");return;}const pos=!!(v.a||v.b||c3);
+      show(pos?"high":"low",pos?"POSITIVE · modified Sgarbossa":"Negative · modified Sgarbossa",(pos?(p.read&&!lb?"Only valid if this patient has LBBB or a ventricular paced rhythm (this reading did not show one). If so, it suggests":"Suggests")+" acute coronary occlusion"+(lb?" despite the "+(/LBBB/i.test(p.bbb||"")?"LBBB":"paced rhythm"):"")+". Call UMOC 02 504 8555 to discuss STEMI PPCI activation.":"No concordant ST change and no excessively discordant ST elevation. Occlusion is not excluded: repeat the ECG and go by the patient.")+(ratioOk?" ST/S ratio "+(ste/sw).toFixed(2)+(exc?" (lead "+exc.k+")":"")+(ste<1?" (ST elevation under 1 mm does not count)":"")+".":""));};
+    cQ(c,"1. Concordant ST elevation ≥ 1 mm in any lead","ST going the same way as a mainly positive QRS",[[0,"No",null],[1,"Yes",null]],v.a,x=>{v.a=x;upd();},pre);
+    cQ(c,"2. Concordant ST depression ≥ 1 mm in V1, V2 or V3","",[[0,"No",null],[1,"Yes",null]],v.b,x=>{v.b=x;upd();},pre);
+    q3=cQ(c,"3. Excessively discordant ST elevation","ST elevation ≥ 1 mm that is ≥ 25% of the preceding S-wave depth (ST/S ≥ 0.25). Enter the lead's numbers below, or answer directly.",[[0,"No",null],[1,"Yes",null]],v.c,x=>{v.c=x;v.ste=null;v.s=null;if(nums)nums.forEach(i=>{i.value="";});upd();},pre);
+    nums=cNum(c,[{label:"ST elevation at the J-point",unit:"mm",val:v.ste,ph:"e.g. 3",on:x=>{v.ste=x;upd();},pre:!!exc},{label:"S-wave depth, same lead",unit:"mm",val:v.s,ph:"e.g. 10",on:x=>{v.s=x;upd();},pre:!!exc}]);
+    show=cRes(c);c.appendChild(el("p","csrc","Smith SW et al. 2012; validation Meyers HP et al. 2015."));upd();return c;}
+  function calcSmith(p){const c=cCard("Subtle anterior OMI vs early repolarisation (Smith 4-variable)","Only when it is unclear: ST elevation in V2–V4 below criteria, no obvious STEMI, no LVH, no anterior Q waves, no terminal QRS distortion, no T inversion, and the patient has symptoms.");
+    const v={qtc:p.qtcPrinted||p.qtc||null,v2:null,v4:p.v4||null,st:null};let show=null;
+    const upd=()=>{if(!show)return;if(!(v.qtc>0&&v.v2>0&&v.v4!=null&&isFinite(v.v4)&&v.v4>=0&&v.st!=null&&isFinite(v.st))){show("","Enter all four values","");return;}
+      // 7.9: an empty V4 field is not 0; and the sum is rounded to 3 decimals before the cut-off test (18.199999… is 18.2).
+      const f=Math.round((0.052*v.qtc-0.151*v.v2-0.268*v.v4+1.062*v.st)*1000)/1000,pos=f>=18.2;
+      show(pos?"high":"low","Formula "+f.toFixed(!pos&&f.toFixed(2)==="18.20"?3:2)+" · "+(pos?"≥ 18.2: LAD occlusion likely":"< 18.2: favours early repolarisation"),(pos?"Treat as a possible anterior occlusion: call UMOC 02 504 8555 and discuss activation; repeat the ECG.":"Early repolarisation more likely, but the formula is not a rule-out: repeat the ECG in 10–15 minutes and with any change in symptoms."));};
+    cNum(c,[{label:"QTc (Bazett)",unit:"ms",val:v.qtc,ph:"e.g. 410",on:x=>{v.qtc=x;upd();},pre:!!(p.qtcPrinted||p.qtc)},{label:"QRS amplitude in V2 (R + S)",unit:"mm",val:null,ph:"e.g. 15",on:x=>{v.v2=x;upd();}},{label:"R-wave amplitude in V4",unit:"mm",val:v.v4,ph:"e.g. 8",on:x=>{v.v4=x;upd();},pre:!!p.v4},{label:"ST elevation in V3, 60 ms after the J-point",unit:"mm",val:null,ph:(paperGet().speed===50?"3":"1.5")+" small boxes after J",on:x=>{v.st=x;upd();}}]);
+    show=cRes(c);c.appendChild(el("p","csrc","Driver BE, Khalil A, Henry T, Kazmi F, Adil A, Smith SW. J Electrocardiol 2017 (4-variable formula, cut-off 18.2)."));upd();return c;}
+  function calcQtc(p){const c=cCard("QTc (corrected QT)","Bazett over-corrects at fast rates and under-corrects at slow rates; Fridericia is steadier. The monitor's printed QTc is shown when it was read.");
+    const v={qt:p.qt||null,hr:p.rate||null},sex=p.sex;let show=null;
+    const upd=()=>{if(!show)return;if(!(v.qt>0&&v.hr>0)){show("","Enter QT and heart rate","");return;}
+      if(v.qt<200||v.qt>800||v.hr<20||v.hr>300){show("","Check the numbers",v.qt<200||v.qt>800?"QT is entered in milliseconds (for example 400), between 200 and 800.":"Heart rate must be between 20 and 300 per minute.");return;} // 7.6
+      const rr=60/v.hr,bz=Math.round(v.qt/Math.sqrt(rr)),fr=Math.round(v.qt/Math.cbrt(rr)),known=sex==="Female"||sex==="Male",lim=sex==="Female"?460:450,worst=Math.max(bz,fr),lv=worst>=500?"high":worst>(known?lim:450)?"mod":"low";
+      // 7.9: with no sex chosen the app does not pick the male limit by itself; it shows both.
+      if(!known&&worst<500){show(lv,"QTc "+fr+" ms (Fridericia) · "+bz+" ms (Bazett)",(worst>460?"Prolonged for men and for women (limits 450 and 460 ms).":worst>450?"Above the limit for men (450 ms), within the limit for women (460 ms).":"Within normal limits (450 ms men, 460 ms women).")+" Choose the patient's sex on the Analyze page for a rating."+(p.qtcPrinted?" Monitor printed QTc "+p.qtcPrinted+" ms.":""));return;}
+      show(lv,"QTc "+fr+" ms (Fridericia) · "+bz+" ms (Bazett)",(worst>=500?"≥ 500 ms: high risk of torsades. Avoid QT-prolonging drugs; magnesium for torsades; monitor closely.":worst>lim?"Prolonged for "+(sex||"this patient").toLowerCase()+" (limit "+lim+" ms). Avoid QT-prolonging drugs; electrolytes in hospital.":"Within normal limits (limit "+lim+" ms).")+(p.qtcPrinted?" Monitor printed QTc "+p.qtcPrinted+" ms.":""));};
+    cNum(c,[{label:"QT",unit:"ms",val:v.qt,ph:"e.g. 380",on:x=>{v.qt=x;upd();},pre:!!p.qt},{label:"Heart rate",unit:"/min",val:v.hr,ph:"e.g. 75",on:x=>{v.hr=x;upd();},pre:!!p.rate}]);
+    show=cRes(c);c.appendChild(el("p","csrc","Bazett 1920; Fridericia 1920. Limits: > 450 ms men, > 460 ms women; ≥ 500 ms high risk."));upd();return c;}
+  function calcShock(p){const c=cCard("Shock index","Heart rate ÷ systolic BP: a quick flag for occult shock in bleeding, sepsis and trauma.");const v={hr:p.rate||null,sbp:null};let show=null;
+    const upd=()=>{if(!show)return;if(!(v.hr>0&&v.sbp>0)){show("","Enter heart rate and systolic BP","");return;}
+      if(v.hr<20||v.hr>300||v.sbp<30||v.sbp>300){show("","Check the numbers",v.hr<20||v.hr>300?"Heart rate must be between 20 and 300 per minute.":"Systolic BP must be between 30 and 300 mmHg.");return;} // 7.6
+      // 7.6: the band is chosen from the number as shown (2 decimals), so "1.00" is never called borderline.
+      const si=Math.round(v.hr/v.sbp*100)/100,lv=si>=1?"high":si>=0.9?"mod":"low";
+      show(lv,"Shock index "+si.toFixed(2),lv==="high"?"≥ 1.0: high risk of haemodynamic compromise; treat the cause, early notification.":lv==="mod"?"0.9–1.0: borderline; reassess often.":"< 0.9: below the 0.9 alert level (usual resting values are about 0.5–0.7).");};
+    cNum(c,[{label:"Heart rate",unit:"/min",val:v.hr,ph:"e.g. 110",on:x=>{v.hr=x;upd();},pre:!!p.rate},{label:"Systolic BP",unit:"mmHg",val:null,ph:"e.g. 95",on:x=>{v.sbp=x;upd();}}]);
+    show=cRes(c);c.appendChild(el("p","csrc","Allgöwer & Burri 1967; Rady MY et al. 1994."));upd();return c;}
+  const renderScores=()=>{const sec=$("page-calc");[...sec.querySelectorAll(".card.cc")].forEach(x=>x.remove());const p=calcPrefill();
+    const n=$("calcNote");if(n)n.textContent=p.read?"Filled in from read #"+(lastReport._rid||"")+" and the patient card. Change anything that doesn't match the patient in front of you."+(p.rateClash?" The heart rate was NOT filled in: "+(p.rateClash[2]==="two"?"the two reads counted "+p.rateClash[0]+"/min and "+p.rateClash[1]+"/min":p.rateClash[2]==="reader"?"the reader gave two different rates ("+p.rateClash[0]+"/min and "+p.rateClash[1]+"/min)":"the reader counted "+p.rateClash[0]+"/min but the monitor printed "+p.rateClash[1]+"/min")+". Enter the rate you see.":""):"No reading yet: fill in the values by hand.";
+    [calcHeart,calcWells,calcSgarbossa,calcSmith,calcQtc,calcShock].forEach(f=>sec.appendChild(f(p)));};

@@ -21,3 +21,11 @@ Scenario keys for `open()`: `fast`, `thorough`, `look` (scripted AI answers), `l
 `selftest`, `jobError: { kind, body }`, `noServer`, `oldServer`, `srv`, `storage` (localStorage), `viewport`, `context`.
 `report({ L, dx, rc, rate, qrs_ms, bbb, lvh, fl, pm: { interp, stj }, omi })`: `L` = J-point per lead in mm (number) or `lead(j, t, pol, qrs, shape)`.
 `log.errors` = script errors on the page; `log.posts` = what the app sent to the server.
+
+## 7.12 page removal
+
+Run `node tests/pages712.test.mjs` against the current app. To compare decisions, rhythm alerts, triage, and handovers with the original draft, pass the path to a checkout of `c5ca935` as the first argument. Both pages run locally on synthetic inputs. No legacy controls are loaded by this suite.
+
+The calculator and Learn ECG routes were removed. The earlier implementation of Learn ECG is available in Git history at `c5ca935:index.html`. The separate Learning review log and the rhythm reference remain in the app.
+
+Some existing tests check both an ECG report and a manual score. They still check the report from the app under test. An explicit `openArchivedScores` call then mounts the retired component from `tests/fixtures/manual-scores.txt` on the local test page only. These runs print `[archive]`. The Node probes also use the archived score prefill and manual controls for those assertions. These are historical compatibility checks. They do not verify a calculator feature in the current app. Neither the app nor its service worker loads the fixture.

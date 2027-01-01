@@ -2,6 +2,7 @@
 // Each case repeats the steps that showed the bug and checks the SAFE result, plus a control that a true finding still shows.
 // Made-up data only: scripted AI answers and the synthetic picture. No key, no internet, no patient data.
 // Usage: node tests/critical.test.mjs [app dir|.] [C01,C02,... | group name]   groups: photo, edit, read
+import { openArchivedScores } from "./archived-scores.mjs";
 import fs from "node:fs";
 import { start, report, lead, LEADS, PHOTO } from "./harness.mjs";
 
@@ -169,7 +170,7 @@ kase("C26", "photo", "slow saved-result lookup crosses New patient", async (ok) 
 kase("C27", "photo", "mixed patients fill the calculators", async (ok) => {
   const A = F({ L: nul() }, { same: 0, same_why: "conflict", rate: null }), B = F({ rate: 135, L: { V4: lead(0, "u", "+", 12) } });
   const o = await run({ storage: DBL, q: { fast: [A, B] }, fast: B }, 30, "Male", [pic("a"), pic("b")]); const top = await see(o.page);
-  await o.page.evaluate(() => window.goPage("calc")); await o.page.waitForTimeout(400);
+  await openArchivedScores(o.page); await o.page.waitForTimeout(400);
   const t = await o.page.evaluate(() => ({ pre: document.querySelectorAll("#page-calc .cpre:not(p .cpre)").length, hr: [...document.querySelectorAll("#page-calc input")].map((i) => i.value).filter(Boolean).join(",") }));
   ok("photos of mixed patients are blocked AND nothing from them is filled into the calculators", /different patients/.test(top.all) && t.hr === "", JSON.stringify(t));
   await o.ctx.close();

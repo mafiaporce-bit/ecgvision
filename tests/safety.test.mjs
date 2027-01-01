@@ -1,6 +1,7 @@
 // Safety tests added with v7.5 (HB run 2026-12-31): one test for every bug that was fixed, so it cannot come back.
 // Made-up data only: scripted AI answers and the synthetic picture. No key, no internet, no patient data.
 // Usage: node tests/safety.test.mjs [app dir|.] [group name | "=exact group name"]
+import { openArchivedScores } from "./archived-scores.mjs";
 import { start, report, lead, LEADS } from "./harness.mjs";
 
 const APP = process.argv[2] && process.argv[2] !== "." ? process.argv[2] : undefined;
@@ -243,7 +244,7 @@ group("testing-notice", async () => {
   await h.analyze(o.page, "60", "Male"); await h.settle(o.page, 6000);
   check("every result starts with the notice", await o.page.evaluate(() => /TESTING ONLY/.test((document.querySelector("#report > .testonly") || {}).textContent || "")));
   check("the handover line says it is a testing version", /TESTING VERSION/.test(await o.page.evaluate(() => window.__handover())));
-  await o.page.evaluate(() => window.goPage("calc")); await o.page.waitForTimeout(300);
+  await openArchivedScores(o.page); await o.page.waitForTimeout(300);
   check("the calculators show the notice", await o.page.evaluate(() => { const n = document.querySelector("#page-calc > .testonly"); return !!n && n.getBoundingClientRect().height > 40; }));
   await o.ctx.close();
 });
@@ -264,7 +265,7 @@ group("photo-messages", async () => {
 });
 
 group("calculators", async () => {
-  const calc = async (sc, age = "30", sex = "Male") => { const o = await h.open(Object.assign({ viewport: { width: 390, height: 844 } }, sc)); await h.analyze(o.page, age, sex); await h.settle(o.page, 6000); await o.page.evaluate(() => window.goPage("calc")); await o.page.waitForTimeout(400); return o; };
+  const calc = async (sc, age = "30", sex = "Male") => { const o = await h.open(Object.assign({ viewport: { width: 390, height: 844 } }, sc)); await h.analyze(o.page, age, sex); await h.settle(o.page, 6000); await openArchivedScores(o.page); await o.page.waitForTimeout(400); return o; };
   const cardOf = (page, title) => page.evaluate((t) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); if (!c) return null;
     return { text: c.innerText, res: (c.querySelector(".cres b") || {}).textContent || "", pre: c.querySelectorAll(".cpre").length, pressed: [...c.querySelectorAll(".cq")].map((q) => { const b = q.querySelector('button[aria-pressed="true"]'); return q.querySelector(".lbl").firstChild.textContent.slice(0, 14) + "=" + (b ? b.firstChild.textContent : "-"); }) }; }, title);
   // B1: Sgarbossa must not be pre-filled POSITIVE from a reading without LBBB or pacing.

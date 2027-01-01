@@ -78,7 +78,13 @@ kase("H02", "checks", "Normal ECG line and a verified left main result", async (
 kase("H03", "checks", "app reopened during a second check", async (ok) => {
   for (const [n, sc, want] of [["second look", { fast: F({ L: { II: 0.5, III: 0.5 } }), look: lookR({ II: [1.5, 1.5, 1.5], III: [1.5, 1.5, 1.5] }), hold: { look: true } }, "consult"], ["thorough read after a named OMI pattern", { fast: F({ omi: ["Wellens"] }), thorough: F({ L: { II: 2, III: 2 } }), hold: { thorough: true } }, "consult"]]) {
     const o = await h.open(sc); await patient(o.page, 55, "Male"); await add(o.page, pic("A")); await o.page.waitForTimeout(600); await tap(o.page); await done(o.page); await o.page.waitForTimeout(1200);
-    await reload(o.page); sc.hold.look = sc.hold.thorough = false; await settle(o.page, 10000); const r = await see(o.page); await o.ctx.close();
+    await o.page.waitForSelector("#bgCard");
+    await reload(o.page); sc.hold.look = sc.hold.thorough = false;
+    await o.page.waitForFunction(() => {
+      const d = window.__last();
+      return d && (d._mode === "thorough" || d._look?.done || d._look?.failed || d._bgFailed);
+    }, null, { timeout: 40000 });
+    const r = await see(o.page); await o.ctx.close();
     // 7.10: in the second scenario the first read saw nothing and only the second read says YES: the two reads disagree, so the
     // answer is "consult" with or without reopening (before 7.10 it was a plain YES). The point of this test is unchanged:
     // the check starts again after reopening and ends in the same answer as a run without reopening.

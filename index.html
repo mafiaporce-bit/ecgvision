@@ -4612,6 +4612,8 @@ ${dyn}`;}
   // ---------- Background thorough read for borderline fast results ----------
   let bg=null;
   function bgCancel(){if(bg){bg.ctl.abort();clearInterval(bg.timer);bg=null;}}
+  // Navigation can interrupt a response body. Leave the saved check eligible to restart.
+  window.addEventListener("pagehide",e=>{if(!e.persisted){lookCancel();bgCancel();}});
   async function bgThorough(fast){
     bgCancel();fast._bgFailed=false;const me={ctl:new AbortController(),t0:Date.now(),fast,timer:null};bg=me;
     me.timer=setInterval(()=>{const e=document.getElementById("bgSecs");if(e)e.textContent=Math.round((Date.now()-me.t0)/1000)+" s";},1000);

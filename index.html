@@ -4397,6 +4397,19 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       if(!(data.stemi.warnings||[]).includes(note))data.stemi.warnings=[note].concat(data.stemi.warnings||[]);}}
   function joinFast(data,fast){data._from={decision:fast.stemi&&fast.stemi.decision,secs:fast._secs};if(fast._rid){data._rid=fast._rid;data._at=fast._at;}if(fast._dblLost)data._dblLost=true;
     if(differentRecordings(data,fast))return blockRecordings(data);
+    // The close-ups are reused. Two opposing main copies cannot each break the same tie.
+    const original=data._traceBeforeSTJ;delete data._traceBeforeSTJ;
+    if(original&&fast.printed&&data.printed){
+      const pr=data.printed,first=fast.printed,prior=first.stj_ai||{},other=first.stj_ai2||{},now=pr.stj_ai||{};
+      const previous={};
+      for(const k of LEADS){
+        const copies=[prior[k],other[k]].filter(x=>x!=null&&x!=="");
+        if(copies.length)previous[k]=copies.find(x=>String(x)!==String(now[k]??copies[0]))??copies[0];}
+      if(Object.keys(previous).length){
+        data.leads=original;pr.stj_ai2=previous;applyMonitorSTJ(data);applyMonitorAxis(data);
+        const hidden=[...new Set([...(data._invented||[]),...(data._viaStj||[])])];
+        data._viaStj=hidden.filter(k=>data.leads[k]?.stj_exact);data._invented=hidden.filter(k=>!data.leads[k]?.stj_exact);
+        decideAgain(data,ptNow());data._conf=computeConfidence(data);data._lowv=lowVoltageNote(data);}}
     const qtc=[fast,data].flatMap(d=>[Number((d.flags||{}).qtc_ms),printedQtc(d),...qtCopies(d).map(x=>x.qtc)]).filter(v=>v>0);
     if(qtc.length&&Math.max(...qtc)-Math.min(...qtc)>20)data._qtcClash=[Math.min(...qtc),Math.max(...qtc)];
     data._printedQtcMax=Math.max(printedQtc(fast),printedQtc(data));
@@ -4560,7 +4573,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     d._vis=[...vis];return d;}
   function finishRead(data,mode,t0){
     if(!data._nPhotos)data._nPhotos=files.length;prep(data);
-    ensureRid(data);applyPaper(data);applyVisible(data);applyMonitorSTJ(data);
+    ensureRid(data);applyPaper(data);applyVisible(data);
+    if(mode==="thorough"&&data.leads&&data._stjv?.found)data._traceBeforeSTJ=JSON.parse(JSON.stringify(data.leads));
+    applyMonitorSTJ(data);
     // 4.9: a lead the lead check couldn't find but the monitor printed an STJ number for is on the printout.
     // Its printed number is used, so it is not "ignored": it is listed separately with a smaller confidence cost.
     {const L=data.leads||{},inv=data._invented||[];data._viaStj=inv.filter(k=>L[k]&&L[k].stj_exact);data._invented=inv.filter(k=>!(L[k]&&L[k].stj_exact));

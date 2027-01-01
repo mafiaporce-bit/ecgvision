@@ -22,3 +22,9 @@ test('C03 Verified STJ values do not resolve a block disagreement',async()=>{
   }
   eq((await run(t,t,t,table(T))).dec,'met');
 });
+test('C04 Opposing main copies cannot independently break the same close-up tie',async()=>{
+  const A=fill({V1:1,V6:-.5}), B={...A,...S},mk=t=>read(t,{pm:{stj:t},omi:['Precordial swirl']});
+  const x=await run(mk(A),null,mk(B),table(A,B));eq(x.dec,'consult');eq(x.d._stjVerified.length,10);
+  assert.deepEqual(x.d._stjUnclear,['V4','V5']);eq(x.d.printed.stj.V4,'?');
+  const y=await app(table(A,B)).settleReads([mk(A),mk(B)]);eq(y.stemi.decision,'consult');eq(y._stjVerified.length,10);
+});

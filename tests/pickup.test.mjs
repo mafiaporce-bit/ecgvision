@@ -209,3 +209,20 @@ await kase("V711-14", "a second reopen retains the job", async () => {
   delayed.release(answer());await first;
   assert.equal(y.js("sessGet().owner===TAB"),true);
 });
+
+await kase("V711-15", "single read cannot impersonate Double-check", async () => {
+  for(const pickup of [true,false]){
+    const x=await pending({dbl:pickup});
+    if(pickup)await x.js("restoreSession()");
+    else{
+      await x.js('sessReady=true;files.push(fa);runRead("fast")');
+      x.$("dblChk").checked=true;
+      x.js("reEvalHook()");
+    }
+    assert.equal(x.js("JSON.parse(lastReport._key).dbl"),false);
+    x.log.length=0;
+    await x.js('runRead("fast")');
+    assert.equal(x.log.filter(v=>v==="read").length,2);
+    assert.ok(x.js("lastReport._double"));
+  }
+});

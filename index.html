@@ -3317,7 +3317,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(canRead&&!started&&!d._double&&!(bg&&bg.fast===d)){try{const have=(d._look&&d._look.leads)||{};const need=lookLeads(d).filter(k=>!have[k]&&!(lk&&lk.report===d&&lk.leads.includes(k)));if(need.length)lookStart(d);}catch(e){}}
     // The result now belongs to the details on screen. It is saved for "app reopened", and it is no longer stored as the
     // answer for "same photo again" (a fresh read under these details may also run its own second reads).
-    d._pt=ptNow();d._key=readKey();if(ptChanged)d._fpKey=null;
+    d._pt=ptNow();d._key=readKey(d._key);if(ptChanged)d._fpKey=null;
     sessEdit(o=>{if(o.report||wasHeld){try{o.report={data:JSON.parse(JSON.stringify(d)),at:(o.report&&o.report.at)||Date.now()};}catch(e){}}});
     if(d.stemi.decision!==wasDec)logUpdate(d);
     const y=window.scrollY;render(d);window.scrollTo({top:y});
@@ -4270,7 +4270,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   analyzeBtn.onclick=()=>runRead("fast");
   // 6.1: nothing changed since the last read (same photos, patient, layout and paper settings) -> show that result again, no new read.
   // 7.8: "nothing changed" means the very same photo objects, not photos with the same name, size and date.
-  function readKey(){try{return JSON.stringify({f:files.slice(0,maxCount).map(fidOf),age:$("age").value,sex:$("sex").value,pacer:(window.__cx?window.__cx().pacer:"")||"",lay:store.get("eqg-layout")||"",paper:store.get("eqg-paper")||"",dbl:$("dblChk").checked});}catch(e){return null;}}
+  function readKey(prior){try{const was=typeof prior==="string"?JSON.parse(prior):prior;
+    return JSON.stringify({f:files.slice(0,maxCount).map(fidOf),age:$("age").value,sex:$("sex").value,pacer:(window.__cx?window.__cx().pacer:"")||"",lay:was?.lay??(store.get("eqg-layout")||""),paper:was?.paper??(store.get("eqg-paper")||""),dbl:was?.dbl??$("dblChk").checked});}catch(e){return null;}}
   let forceRead=false;
   // 6.3: same photo, same answer. Each photo gets a fingerprint (SHA-256 of its bytes; the photo itself is not kept).
   // A finished reading is remembered for 12 hours under the fingerprints + patient + settings, so the same photo
@@ -4697,7 +4698,7 @@ ${dyn}`;}
       // 7.10: every analysis gets its own id. A job id is saved only for the analysis that started it, together with the
       // fingerprints of its photos, so a pick-up after the app was closed can never give one patient another patient's read.
       const runId=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-      sessPend({mode,dbl,ids:[],startedAt:Date.now(),run:runId,h:hashOf(fp0)||null});track("analyze",{mode,double:dbl});
+      sessPend({mode,dbl,key:readKey(),ids:[],startedAt:Date.now(),run:runId,h:hashOf(fp0)||null});track("analyze",{mode,double:dbl});
       const one=()=>sample.json(buildPrompt(zz.zoom,mode),{images:zz.imgs,modelTier:mode==="fast"?"default":"complex",effort:mode==="fast"?"fast":"",signal:ctl.signal,cache:false,onTiming:t=>tim.push(t),onJob:id=>sessJob(id,runId),onText:()=>{if(!started&&!dbl){started=true;phase="Writing the report";tick();}}});
       const raws=dbl?await Promise.all([one(),one()]):[await one()];
       if(!patientOK())throw{code:"nopatient"}; // 7.10: age or sex was removed while it was reading: no decision without them
@@ -4822,7 +4823,7 @@ ${dyn}`;}
       try{const raws=await Promise.all(pd.ids.slice(0,pd.dbl?2:1).map(id=>pollJob(id,code,ctl.signal)));
         check();
         const data=await settleReads(raws,pd.mode||"fast",t0);check();
-        try{data._h=await Promise.all(original.map(fpOf));}catch(e){}check();data._key=readKey();
+        try{data._h=await Promise.all(original.map(fpOf));}catch(e){}check();data._key=readKey(pd.key||pd);
         // 7.10: Double-check was on, but only one of its two reads had started (or was saved) when the app closed. It is shown as
         // what it is, a single read, and the next tap on Analyze runs the Double-check again.
         if(pd.dbl&&raws.length<2){data._dblLost=true;data._key=null;}
@@ -4839,7 +4840,7 @@ ${dyn}`;}
     if(rpOK){let hs=[];try{hs=await Promise.all(files.map(fpOf));}catch(e){}const dh=rp.data._h;rpOK=Array.isArray(dh)&&dh.length===hs.length&&dh.every((x,i)=>!!x&&x===hs[i]);}
     if(!unchanged())return;
     if(rp&&!rpOK)sessEdit(x=>{x.report=null;});
-    if(rpOK){const d=rp.data;lastReport=d;d._key=readKey();
+    if(rpOK){const d=rp.data;lastReport=d;d._key=readKey(d._key);
       // 7.9: the whole saved decision comes back (checks, cut-off notes, patterns), not only its headline; the fresh
       // evaluate() only supplies the measuring functions that cannot be saved.
       if(d.stemi&&typeof d.stemi.J!=="function"){try{const saved=d.stemi;d.stemi=Object.assign(evaluate(d,{age:parseInt($("age").value,10),sex:$("sex").value}),saved);}catch(e){}}

@@ -123,3 +123,13 @@ test('H38 • equivalent printed rates are retained',async()=>{
     assert.equal(a.printedRate(d),160);
   }
 });
+test('H39 • use ventricular rate regardless of label order',async()=>{
+  const a=app();
+  for(const hr of ['Atrial rate 240, ventricular rate 80','Ventricular rate 80, atrial rate 240']){
+    const r=raw({rc:'aflutter',rate:80,q:140,pm:{hr:'80'},hr});
+    const d=await read(a,[r,r]);
+    assert.equal(d._rhythm.level,'none');
+    assert.match(d._rhythm.title,/80\/min/);
+  }
+  assert.equal(a.printedRate({printed:{hr:'Atrial rate 240'}}),0);
+});

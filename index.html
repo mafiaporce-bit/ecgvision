@@ -2810,7 +2810,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     return r;}
 
   // 7.11: the heart rate the MONITOR printed ("HR 120 bpm"), and the rate in the reader's own parameter line (its second statement of the rate)
-  const rateNum=x=>{const m=/(\d{2,3})/.exec(S(x));const v=m?+m[1]:0;return v>=20&&v<=300?v:0;};
+  const rateNum=x=>{
+    const t=S(x),v=/\b(?:ventricular|vent\.?)\s*(?:rate|hr)?\s*[:=]?\s*(\d{2,3})(?!\d)/i.exec(t);
+    const m=v||(!/\batrial\b/i.test(t)&&/(?:^|[^\d.])(\d{2,3})(?!\d)/.exec(t));
+    const n=m?+m[1]:0;return n>=20&&n<=300?n:0;};
   const decimalSeconds=x=>S(x).replace(/\b0,(?=\d)/g,"0.");
   function qrsMs(x){
     const m=/(?:^|[^\d.])(\d*\.?\d+)\s*(ms|s)?\b/i.exec(decimalSeconds(x));

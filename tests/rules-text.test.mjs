@@ -25,3 +25,12 @@ test("C06 qualifiers belong to their own finding",async()=>{
     assert.equal(await decision(line,{L:pair}),"met",line);
   for(const line of ["Old MI","Old STEMI"])assert.equal(await decision(line),"not_met",line);
 });
+test("C07 distinguish unchanged from resolved findings",async()=>{
+  for(const line of ["No significant change in LBBB","Left bundle branch block unchanged"])
+    assert.equal(await decision(line,{L:pair,qrs_ms:140}),"consult",line);
+  for(const line of ["No significant change in RBBB","Right bundle branch block unchanged"])
+    assert.equal(await decision(line,{qrs_ms:140}),"consult",line);
+  for(const line of ["LBBB no longer present","No LBBB","No longer meets criteria for LBBB"])
+    assert.equal(await decision(line,{L:pair,qrs_ms:140}),"met",line);
+  assert.equal(await decision("STEMI criteria no longer met"),"not_met");
+});

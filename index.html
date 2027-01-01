@@ -4011,10 +4011,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const soft=/\b(possibl[ey]|probabl[ey]|borderline|consider|cannot rule out|can ?not be ruled out|minimal|may be|suspect(ed)?|non-?specific|age undetermined)\b/i;
     // A comparison can negate a change without negating the finding. A modifier of a
     // second finding ("LVH with possible strain") must not qualify the first.
-    const before=(c,m)=>c.slice(0,m.index).split(/[,:]|\b(?:with|but|however)\b/i).pop();
+    const before=(c,m)=>c.slice(0,m.index).split(/[,:]|\b(?:with|but|however)\b/i).pop()
+      .replace(/\bno (?:significant |interval )*changes?\b/ig," ");
     const after=(c,m)=>c.slice(m.index+m[0].length).split(/[,:]|\b(?:with|but|however|and)\b/i)[0];
     const neg=(c,m)=>/(\b(no|not|without|negative for|absent|absence of|free of|rule[sd]? out|excluded?)\b.{0,40}|\bnon[-‐‑– ]?)$/i.test(before(c,m))||
-      /^.{0,30}\b(excluded|ruled out|absent|unlikely|not (present|seen|met|detected))\b/i.test(after(c,m));
+      /^.{0,30}\b(excluded|ruled out|absent|unlikely|(?:not|no longer) (present|seen|met|detected))\b/i.test(after(c,m));
     const pick=(re,skip,force)=>{
       let tentative=null;
       for(const c of clauses){

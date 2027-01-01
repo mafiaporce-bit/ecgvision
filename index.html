@@ -3844,7 +3844,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(d._stjMath==="inconsistent"){sc-=10;why.push("Printed limb-lead STJ numbers, as read, do not add up (Einthoven's law): at least one was probably misread, so none is treated as exact");}
     if(d._invFail){sc-=5;why.push("The separate lead check did not run ("+d._invFail+"): only the reading's own lead list was used");}
     if(d._monSet&&d._monSet.length)why.push("From the monitor's own statement: "+d._monSet.join(", "));
-    const monClash=!!(d.stemi&&/^(stemi|normal)$/.test(S(d.stemi._mon)));if(monClash)why.push("The monitor's own statement and the photo read disagree: check the paper");
+    const monClash=monitorNeedsReview(d.stemi);
+    if(monClash)why.push(/^acute/.test(d.stemi._mon)?"The monitor's acute MI statement requires review. Check the paper.":"The monitor's own statement and the photo read disagree: check the paper");
     let hlClash=false;try{hlClash=!!headline(d).changed;}catch(e){}if(hlClash)why.push("The reader's own one-line wording did not match the final numbers, so the header was written from the numbers");
     if(d._stjUnclear&&d._stjUnclear.length){sc-=Math.min(15,5*d._stjUnclear.length);why.push("Printed STJ unclear in "+d._stjUnclear.join(", ")+" (readers disagree): photo values used");}
     if(d._axisNote){why.push("Limb-lead T waves set from the monitor's T axis");}
@@ -4073,6 +4074,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // printout the monitor calls "Normal ECG", or a NO on one where it reports STEMI, becomes "consult, check the paper".
   // Left bundle branch block, paced rhythm, RBBB and LV hypertrophy stated plainly by the monitor are treated as
   // present even when the photo read missed them (the protocol's standard criteria need them to be absent).
+  // All definite monitor alerts use the same review safeguards, regardless of wording.
+  function monitorNeedsReview(st){return !!st&&["stemi","normal","acuteMI","acuteNonST"].includes(st._mon);}
   function monFlags(d){const lines=interpLines((d.printed||{}).interpretation).map(x=>x.replace(/[•]+/g," ").replace(/\s+/g," ").trim()).filter(Boolean);if(!lines.length)return null;
     // Join only recognized line wraps. An unrelated line keeps its own negation scope.
     const wrapped=[],wrap=/\b(?:left\|ventricular hypertrophy|left ventricular\|hypertrophy|(?:right|left) bundle\|branch block|bundle branch\|block|st\|elevation mi|st[- ]elevation\|(?:mi|myocardial infarction)|bifascicular\|block|paced\|ventricular rhythm|ventricular\|paced rhythm)\b/i;
@@ -6188,7 +6191,7 @@ ${dyn}`;}
         w.appendChild(el("p","lbl","Printed STJ level (mm)"+(nv&&!unv.length?" · confirmed"+(d._stjv&&d._stjv.found?" from a close-up by two readers":"")+(d._stjMath==="ok"?" · limb leads add up (Einthoven)":""):nv?" · "+nv+" confirmed"+(d._stjMath==="ok"?" (limb leads add up)":"")+", "+unv.length+" NOT confirmed (marked ?)":" · as copied by the AI, NOT confirmed"+(d._stjv&&d._stjv.old?": server file read.js is old":d._stjv&&d._stjv.reason?": "+d._stjv.reason:""))));w.appendChild(t);}
       if(d._photoVs){const pv=d._photoVs;const x=el("p","lbl","Photo read against the monitor's confirmed STJ numbers on this printout: average difference "+pv.mean+" mm over "+pv.n+" leads, largest "+pv.max+" mm ("+pv.lead+"). The monitor's numbers are the ones used.");x.style.marginTop="8px";w.appendChild(x);}
       const n=el("p","lbl","The monitor's automatic statement is unconfirmed. Your own reading and UMOC decide.");n.style.marginTop="8px";w.appendChild(n);
-      report.appendChild(fcard("printout","Monitor printout",w,{open:(d._stjUnverified||[]).length>0||/^(stemi|normal)$/.test(S(st._mon)),sub:pi.length?S(pi[0]).replace(/[*•]+/g," ").replace(/\s+/g," ").trim().slice(0,40):stj.length?"STJ table":""}));}
+      report.appendChild(fcard("printout","Monitor printout",w,{open:(d._stjUnverified||[]).length>0||monitorNeedsReview(st),sub:pi.length?S(pi[0]).replace(/[*•]+/g," ").replace(/\s+/g," ").trim().slice(0,40):stj.length?"STJ table":""}));}
 
     // Bifascicular onset is addressed in the evaluated finding above. A raw
     // reader tag must not reintroduce a "new-onset" diagnosis below it.

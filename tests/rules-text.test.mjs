@@ -184,3 +184,14 @@ test("H21 a prior RBBB does not establish both components were present",async()=
   for(const line of ["Known bifascicular block","No significant change in RBBB with LAFB","RBBB with LAFB unchanged"])
     assert.ok((await read(line,bif)).st.bifUnchanged,line);
 });
+
+test("H12 preserve the review safeguard for every acute monitor alert",async()=>{
+  const ref=(await read("STEMI")).d._conf.score;
+  assert.ok(ref<(await read("")).d._conf.score);
+  for(const line of ["Acute inferior MI","Acute non-ST elevation MI","Acute NSTEMI"]){
+    const {d,st}=await read(line);
+    assert.equal(st.decision,"consult",line);
+    assert.equal(d._conf.score,ref,line);
+    assert.ok(d._conf.why.some(x=>/monitor.*review/i.test(x)),line);
+  }
+});

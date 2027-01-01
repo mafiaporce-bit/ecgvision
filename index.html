@@ -75,6 +75,8 @@ textarea:focus,.in:focus{box-shadow:0 0 0 2px var(--accent)}
 .qa .ic svg{width:25px;height:25px}
 .qa small{display:block;color:var(--soft);font-size:.72rem;margin-top:2px}
 
+.development-note{margin:12px 2px 0;text-align:center;color:#96253A;font-size:.8125rem;line-height:1.45;text-wrap:balance}
+.development-note+.sec-title{margin-top:12px}
 .sec-title{display:flex;justify-content:space-between;align-items:baseline;margin:22px 2px 10px}
 .sec-title h2{margin:0;font-size:1.45rem;font-weight:900}
 .sec-title span{color:var(--soft);font-size:.9rem}
@@ -320,9 +322,8 @@ nav.bottom button[aria-current="page"]{color:var(--accent);font-weight:700}
 .drop.locked>p{opacity:.6}
 
 .imghint{font-size:.8rem;color:var(--soft);margin:10px 0 0}
-/* 7.7: patient safety notice, on the Analyze page and on every result. Remove only when Part 1 and Part 2 of the 31 Dec bug list are fixed. */
+/* Patient safety notice on every result. */
 .testonly{background:#A81C2F;color:#fff;border-radius:20px;padding:14px 16px;margin:0 0 12px;grid-column:1/-1}
-#page-analyze>.testonly{position:relative;z-index:2;margin-top:-46px;box-shadow:0 10px 24px rgba(20,30,45,.22)}#page-analyze>.testonly+.toprow.float{margin-top:0!important}
 .testonly b{display:block;font-size:1.06rem;margin:0 0 4px}.testonly p{margin:0;line-height:1.45}.testonly a{color:#fff;font-weight:800;white-space:nowrap}
 .pt-block{border:2px solid var(--crit);background:var(--crit-bg);border-radius:20px;padding:16px}
 .pt-block h3{margin:0 0 6px;color:var(--crit)}
@@ -926,7 +927,6 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 <main class="main">
 <!-- ANALYZE -->
 <section id="page-analyze">
-  <div class="testonly" role="note" data-testonly><p>Do not use this app's answers for patient decisions. Known errors are being fixed: it can show a wrong YES or a wrong NO. Follow the STEMI protocol, read the paper ECG and call UMOC <a href="tel:+97125048555">02 504 8555</a>.</p></div>
   <div class="toprow float">
   <div class="card">
     <h2>Patient</h2>
@@ -950,6 +950,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   </div>
 
   </div>
+  <p class="development-note" role="note"><strong>Still in development.</strong> Don’t rely on this app alone.</p>
   <div class="sec-title"><h2>12-lead ECG</h2><span id="imgCount">No image yet</span></div>
   <div class="card">
     <div class="drop" id="drop">

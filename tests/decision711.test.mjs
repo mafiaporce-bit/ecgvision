@@ -94,3 +94,17 @@ await kase("V711-07", "two versus two STJ stays unresolved", async () => {
   assert.equal(control.stemi.decision, "met");
   assert.equal(control._stjVerified.length, 12);
 });
+
+await kase("V711-08", "limb fit cannot round up a disputed pair", async () => {
+  const api = app({ stj: close({ I: 0, II: 0.99 }) });
+  const copy = v => F({ pm: { stj: { I: 0, II: 0.99, III: v, aVR: -0.50, aVL: -0.50, aVF: v } } });
+  const d = await api.settleReads([copy(1)]);
+  assert.equal(d.stemi.decision, "consult");
+  assert.deepEqual(d.stemi._stjAlt.leads, ["III", "aVF"]);
+  assert.equal(d.stemi.J("II"), 0.99);
+  assert.equal((await api.settleReads([copy(0.99)])).stemi.decision, "not_met");
+  const exact = app({ stj: close({ II: 1.2, III: 1.2 }) });
+  const control = await exact.settleReads([F({ pm: { stj: { I: 0, II: 1.2, III: 1.2, aVR: -0.6, aVL: -0.6, aVF: 1.2 } } })]);
+  assert.equal(control.stemi.decision, "met");
+  assert.equal(control._stjVerified.length, 6);
+});

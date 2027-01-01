@@ -3007,7 +3007,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   window.__handover=d=>{try{return handoverText(d||lastReport);}catch(e){return "";}};
   function glanceData(d){const rc=S(d.rhythm_class).toLowerCase(),rate=Number(d.rate_bpm)||null;
     const c=d.conduction||{},q=Number(c.qrs_ms)||null,bbb=S(c.bbb),bb=bbb&&!/^none$/i.test(bbb)?bbb:"";
-    const f=d.flags||{},o=[];if(c.lvh)o.push("LVH voltage");if(f.delta_wave)o.push("delta wave (pre-excitation)");if(f.brugada)o.push("Brugada pattern");if(f.hyperk)o.push("hyperkalaemia signs");if(f.pericarditis)o.push("pericarditis pattern");if(f.early_repol)o.push("early repolarisation");if(f.pacer_spikes)o.push("pacing spikes");if(f.capture_failure)o.push("failure to capture");if(f.diffuse_std_avr)o.push("diffuse ST depression with STE in aVR");if(Number(f.qtc_ms)>=500)o.push("QTc "+f.qtc_ms+" ms (long)");if(d._lowv)o.push("low voltage");
+    const f=d.flags||{},o=[];if(c.lvh)o.push("LVH voltage");if(f.delta_wave)o.push("delta wave (pre-excitation)");if(f.brugada)o.push("Brugada pattern");if(f.hyperk)o.push("hyperkalaemia signs");if(f.pericarditis)o.push("pericarditis pattern");if(f.early_repol)o.push("early repolarisation");if(f.pacer_spikes)o.push("pacing spikes");if(f.capture_failure)o.push("failure to capture");if(f.diffuse_std_avr)o.push("diffuse ST depression with STE in aVR");const qtc=Math.max(Number(f.qtc_ms)||0,printedQtc(d));if(qtc>=500)o.push("QTc "+qtc+" ms (long)");if(d._lowv)o.push("low voltage");
     return {rhythm:RC_TXT[rc]||S(d.rhythm_class)||"—",rate:rate?rate+"/min":"",cond:bb||(q?(q>=120?"Wide QRS":"Narrow QRS"):"—"),qrs:q?"QRS "+q+" ms":"",other:o.map(x=>x.replace(/^./,y=>y.toUpperCase()))};}
   const RID_CH="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   function ensureRid(d){if(!d._rid){const a=new Uint8Array(4);try{crypto.getRandomValues(a);}catch(e){for(let i=0;i<4;i++)a[i]=Math.floor(Math.random()*256);}let s="";a.forEach(b=>{s+=RID_CH[b%RID_CH.length];});d._rid=s;}if(!d._at)d._at=Date.now();}
@@ -3055,8 +3055,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const c=/qtc[a-z]*\s*[:=]?\s*(\d*\.?\d+)/i.exec(t),q=/\bqt\b\s*[:=]?\s*(\d*\.?\d+)/i.exec(t);
     if(c||q)return {qt:q?ms(q[1]):0,qtc:c?ms(c[1]):0};
     m=/(\d*\.?\d+)/.exec(t);return {qt:0,qtc:m?ms(m[1]):0};}
-  function printedQt(d){const pr=(d&&d.printed)||{},pa=(d&&d.parameters)||{};const a=qtParse(pr.qtc);if(a.qt||a.qtc)return a;return qtParse(pa.qt&&pa.qt.value);}
-  function printedQtc(d){return printedQt(d).qtc||0;}
+  function qtCopies(d){const pr=(d&&d.printed)||{},pa=(d&&d.parameters)||{};return [qtParse(pr.qtc),qtParse(pa.qt&&pa.qt.value)];}
+  function printedQt(d){const [a,b]=qtCopies(d),pick=k=>a[k]&&b[k]&&Math.abs(a[k]-b[k])>20?0:a[k]||b[k];
+    return {qt:pick("qt"),qtc:pick("qtc")};}
+  function printedQtc(d){return Math.max(d._printedQtcMax||0,...qtCopies(d).map(x=>x.qtc));}
   function calcPrefill(){const d=lastReport,age=parseInt($("age").value,10),sex=$("sex").value;const p={age:isFinite(age)?age:null,sex,read:false,sg:[false,false,false],exc:null};
     if(!d||!d.leads||blocked(d))return p; // 7.8: nothing from photos of mixed patients goes into a score
     const st=d.stemi||{},J=st.J||(()=>null),L=d.leads||{},c=d.conduction||{},f=d.flags||{};
@@ -3071,7 +3073,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     p.wide=typeof st.wide==="boolean"?st.wide:/LBBB|paced/i.test(p.bbb);const thrOf=typeof st.thr==="function"?st.thr:(()=>1);
     const sigDep=LEADS.some(k=>{const j=J(k);return k!=="aVR"&&j!==null&&j<=-1;}),sigUp=LEADS.some(k=>{const j=J(k);return k!=="aVR"&&j!==null&&j>=thrOf(k);});
     p.ecg=st.decision==="met"?2:(p.wide||p.lvh)?1:(sigDep||sigUp)?2:(anyT||/RBBB|IVCD|bifascicular|LAFB|LPFB|fascicular/i.test(p.bbb))?1:p.full?0:null; // "normal" only when (nearly) all leads were read
-    {const pq=printedQt(d);if(pq.qt)p.qt=pq.qt;if(pq.qtc)p.qtcPrinted=pq.qtc;}
+    {const pq=printedQt(d);if(pq.qt)p.qt=pq.qt;if(pq.qtc&&p.qtc&&Math.abs(pq.qtc-p.qtc)>20)p.qtc=null;
+      else if(pq.qtc)p.qtcPrinted=pq.qtc;}
     // 7.11: rate 60 read but 120 printed by the monitor (or 120 in the reader's own parameter line): neither is used in a calculator
     {const ph=printedRate(d),pr2=paRate(d),conflict=rateConflict(d);
       if(conflict){const other=conflict.find(v=>v!==ph);
@@ -3620,6 +3623,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     {const seen=new Set(),li=[];interpLines(pa.interpretation).concat(interpLines(pb.interpretation)).forEach(x=>{const k=x.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();if(k&&!seen.has(k)){seen.add(k);li.push(x);}});m.printed.interpretation=li;}
     // 7.11: printed rate / QTc the two readers copied DIFFERENTLY are not handed on as if they were sure: the field is left
     // empty (so no calculator is filled from it) and the difference is recorded.
+    m._printedQtcMax=Math.max(printedQtc(a),printedQtc(b)); // preserve the alert even when conflicting copies are cleared below
     ["hr","qtc"].forEach(k=>{const x=S(pa[k]).replace(/\s+/g,""),y=S(pb[k]).replace(/\s+/g,"");if(x&&y&&x!==y){m._disagree.push("printed "+(k==="hr"?"heart rate":"QT/QTc")+" "+S(pa[k]).trim()+" vs "+S(pb[k]).trim());m.printed[k]="";}});
     {const A=a.parameters||{},B=b.parameters||{};if(m.parameters)[["rate","heart rate"],["qt","QT/QTc"]].forEach(([k,nm])=>{const x=S(A[k]&&A[k].value).replace(/\s+/g,""),y=S(B[k]&&B[k].value).replace(/\s+/g,"");
       const num=v=>{const r=/(\d{2,3})/.exec(v);return r?+r[1]:0;},far=k==="rate"?Math.abs(num(x)-num(y))>10:(()=>{const qa=qtParse(x),qb=qtParse(y);return Math.abs(qa.qtc-qb.qtc)>20||Math.abs(qa.qt-qb.qt)>20;})();
@@ -3805,14 +3809,14 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const rc=S(d.rhythm_class).toLowerCase(),f=d.flags||{},c=d.conduction||{},pr0=d.printed||{};
     // when the reader's count and the monitor's printed rate differ by more than 10, the HIGHER one decides "fast" (a fast rhythm is never called controlled)
     const conflict=rateConflict(d),rate=conflict?conflict[1]:Number(d.rate_bpm)||printedRate(d)||paRate(d)||null;
-    const qtcP=printedQtc(d);
+    const qtc=Math.max(Number(f.qtc_ms)||0,printedQtc(d));
     const r={level:"none",title:"",actions:[],notes:[],flags:[]};
     const set=(lv,t,a)=>{r.level=lv;r.title=t;r.actions=a;};
     const rateTxt=rate?" at ~"+rate+"/min":"";
     switch(rc){
       case "vf":set("critical","Ventricular fibrillation",["Pulseless: start CPR now, defibrillate (workbook: 200 J adult), minimise pauses.","Epinephrine 1 mg IV/IO every 3–5 min; amiodarone 300 mg, then 150 mg.","Call UMOC; consider reversible causes."]);break;
       case "vt_poly_torsades":set("critical","Polymorphic VT / torsades",["Pulseless: defibrillate and CPR.","Magnesium sulfate 1–2 g IV (workbook: diluted in 50–100 mL, over 5–20 min).","Stop QT-prolonging drugs; check K+/Mg; call UMOC."]);break;
-      case "vt_mono":set("critical","Monomorphic ventricular tachycardia"+rateTxt,["No pulse: treat as VF (defibrillate, CPR, epinephrine, amiodarone).","Pulse + unstable (hypotension, altered LOC, chest pain, failure): synchronized cardioversion (workbook: 100 → 150 → 200 J), sedate if time allows.",((Number(f.qtc_ms)||qtcP)>=500?"Pulse + stable: the QTc is long (~"+(Number(f.qtc_ms)||qtcP)+" ms) and amiodarone prolongs the QT: 12-lead and call UMOC before giving it.":"Pulse + stable: amiodarone 150 mg IV over 10 min, 12-lead, call UMOC.")]);break;
+      case "vt_mono":set("critical","Monomorphic ventricular tachycardia"+rateTxt,["No pulse: treat as VF (defibrillate, CPR, epinephrine, amiodarone).","Pulse + unstable (hypotension, altered LOC, chest pain, failure): synchronized cardioversion (workbook: 100 → 150 → 200 J), sedate if time allows.",(qtc>=500?"Pulse + stable: the QTc is long (~"+qtc+" ms) and amiodarone prolongs the QT: 12-lead and call UMOC before giving it.":"Pulse + stable: amiodarone 150 mg IV over 10 min, 12-lead, call UMOC.")]);break;
       case "asystole":set("critical","Asystole",["Confirm in 2 leads and check lead contact.","CPR; epinephrine 1 mg IV/IO every 3–5 min.","Treat reversible causes (H's and T's); call UMOC."]);break;
       case "complete_block":set("critical","Complete (third-degree) AV block"+rateTxt,["Atropine 1 mg IV every 3–5 min (max 3 mg) often fails in complete block: prepare transcutaneous pacing (workbook: start at 60/min).","Epinephrine infusion 2–10 mcg/min if pacing is delayed or ineffective.","Pads on, 12-lead, call UMOC."]);break;
       case "mobitz2":set("critical","Second-degree AV block, Mobitz II"+rateTxt,["High risk of progressing to complete block: pads on, pacing ready.","If symptomatic: atropine 1 mg (max 3 mg) and transcutaneous pacing."+CG,"Call UMOC."]);break;
@@ -3833,7 +3837,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(rate&&rate>=150&&(Number(c.qrs_ms)||0)>=120&&!/vt_|vf|paced/.test(rc)){r.level="critical";r.notes.push("Wide-complex tachycardia at ~"+rate+"/min: treat as VT until proven otherwise.");}
     // 7.11: failure to capture is a critical finding whatever the rhythm was called
     if(f.capture_failure&&rc!=="paced"){r.level="critical";r.flags.unshift({lv:"critical",t:"FAILURE TO CAPTURE flagged (pacing spikes without a QRS after them): check the monitor now, treat as symptomatic bradycardia if the patient is unwell, prepare transcutaneous pacing and call UMOC."});if(!r.title)r.title="Pacing: failure to capture";}
-    const qtc=Number(f.qtc_ms)||qtcP||0;if(qtc>=500)r.flags.push({lv:"caution",t:"Prolonged QTc (~"+qtc+" ms"+(Number(f.qtc_ms)?"":", printed by the monitor")+"): torsades risk. Avoid QT-prolonging drugs (e.g. ondansetron"+(/^(vt_mono|vf)$/.test(rc)?"); amiodarone also prolongs the QT, so follow UMOC for it":", amiodarone)")+"; magnesium if torsades."});
+    if(qtc>=500)r.flags.push({lv:"caution",t:"Prolonged QTc (~"+qtc+" ms"+(Number(f.qtc_ms)===qtc?"":", printed by the monitor")+"): torsades risk. Avoid QT-prolonging drugs (e.g. ondansetron"+(/^(vt_mono|vf)$/.test(rc)?"); amiodarone also prolongs the QT, so follow UMOC for it":", amiodarone)")+"; magnesium if torsades."});
     if(f.delta_wave)r.flags.push({lv:"caution",t:"Delta wave (WPW pattern): with AF, avoid adenosine, diltiazem and beta-blockers; cardiovert if unstable."});
     if(f.brugada)r.flags.push({lv:"caution",t:"Brugada pattern in V1–V2: it can lift the ST there without an occlusion. Tell UMOC; cardiology referral; call UMOC at once if syncope or arrhythmia."});
     if(f.hyperk)r.flags.push({lv:"critical",t:"Hyperkalaemia pattern (peaked T, wide QRS, flat P): treat"+CG+" (calcium, salbutamol, bicarbonate). Ask about kidney disease / dialysis."});

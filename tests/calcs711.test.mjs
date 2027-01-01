@@ -47,3 +47,22 @@ await kase('V711-19', 'rate spread reaches alerts and calculators', async a => {
   const control = await a.settleReads([af(115, 110, 120)]);
   assert.equal(a.calcPrefill(control).rate, 115);
 });
+
+await kase('V711-20', 'higher QTc survives mixed sources', async a => {
+  const qt = (pm, pa, flag = null) => F({ rate: 94, pm: { qtc: pm }, fl: [flag] },
+    { pa: ['94', 'regular', 'present', '150', '90', pa, 'normal'] });
+  const check = d => assert.match(d._rhythm.flags.map(x => x.t).join(' '), /Prolonged QTc \(~501 ms/);
+  const conflict = await a.settleReads([qt('400/501', '400/501', 410)]);
+  check(conflict);
+  assert.ok(!a.calcPrefill(conflict).qtcPrinted && !a.calcPrefill(conflict).qtc);
+  const split = await a.settleReads([qt('QT 400 ms', '400/501')]);
+  check(split);
+  assert.equal(a.calcPrefill(split).qt, 400);
+  assert.equal(a.calcPrefill(split).qtcPrinted, 501);
+  const dbl = await a.settleReads([qt('380/410', '380/410'), qt('400/501', '400/501')]);
+  check(dbl);
+  assert.ok(!a.calcPrefill(dbl).qtcPrinted);
+  const both = await a.settleReads([qt('400/400', '400/400'), qt('510/510', '510/510', 510)]);
+  assert.equal(a.calcPrefill(both).qtc, 510);
+  assert.ok(!a.calcPrefill(both).qt);
+});

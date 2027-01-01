@@ -124,10 +124,23 @@ kase("H22", "checks", "Double-check at two paper gains", async (ok) => {
 
 // ================================ calculators ================================
 kase("H07", "calc", "calculators open while the reading changes", async (ok) => {
-  // 7.11: the second reply states its rate the same way in both places (two different rates in ONE reply are no longer filled in)
-  const L = { V2: lead(0, "i"), V3: lead(0, "i") }; const hold = { thorough: true }; const o = await h.open({ fast: F({ L }), thorough: F({ L, rc: "sinus_tach", rate: 126 }, { pa: ["126", "regular", "present", "150", "90", "400/420", "normal"] }), hold }); await patient(o.page, 60, "Male"); await add(o.page, pic("A")); await tap(o.page); await done(o.page); await o.page.waitForTimeout(700);
-  await calc(o.page); const a = await card(o.page, "Shock index"); hold.thorough = false; await o.page.waitForTimeout(5500); const b = await card(o.page, "Shock index"); await o.ctx.close();
-  ok("heart rate 72 from the first read, 126 from the second: the open calculators show 126", a.inp[0] === "72" && b.inp[0] === "126", `before ${a.inp[0]} after ${b.inp[0]}`);
+  // Each reply states the same rate in both fields. Across two reads the limit is 10/min.
+  const L = { V2: lead(0, "i"), V3: lead(0, "i") };
+  const params = rate => ({ pa: [String(rate), "regular", "present", "150", "90", "400/420", "normal"] });
+  for (const first of [72, 116, 115]) {
+    const hold = { thorough: true };
+    const o = await h.open({ fast: F({ L, rate: first }, params(first)), thorough: F({ L, rc: "sinus_tach", rate: 126 }, params(126)), hold });
+    await patient(o.page, 60, "Male"); await add(o.page, pic("A")); await tap(o.page); await done(o.page); await o.page.waitForSelector("#bgCard");
+    await calc(o.page); const a = await card(o.page, "Shock index"); hold.thorough = false;
+    await o.page.waitForFunction(() => window.__last()?._mode === "thorough", null, { timeout: 40000 });
+    const b = await card(o.page, "Shock index");
+    const note = await o.page.locator("#calcNote").textContent(), alert = await o.page.evaluate(() => window.__last()._rhythm?.title || "");
+    await o.ctx.close();
+    const clash = 126 - first > 10;
+    const updated = clash ? b.inp[0] === "" && note.includes(`the two reads counted ${first}/min and 126/min`) : b.inp[0] === "126";
+    ok(`rate ${first} then 126 while open: ${clash ? "calculator empty with both values explained" : "calculator updates to 126"}, alert uses 126`,
+      a.inp[0] === String(first) && updated && /126/.test(alert), `before ${a.inp[0]} after [${b.inp[0]}] alert ${alert} note ${note}`);
+  }
 });
 kase("H08", "calc", "failed reading in the scores", async (ok) => {
   const o = await run({ fast: F({ L: nul() }) }, 30); await calc(o.page); const a = await card(o.page, "HEART"); await o.ctx.close();

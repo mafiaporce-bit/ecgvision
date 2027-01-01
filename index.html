@@ -3021,8 +3021,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const draw=()=>{s.textContent="";opts.forEach(([v,t,pts])=>{const b=el("button",null,t);b.type="button";if(pts!=null)b.appendChild(el("small",null,"+"+pts));b.setAttribute("aria-pressed",String(v===cur));b.onclick=()=>{cur=v;draw();on(v);};s.appendChild(b);});};draw();q.appendChild(s);card.appendChild(q);return {set:v=>{cur=v;draw();}};}
   function cNum(card,fields){const g=el("div","cnum"),ins=[];fields.forEach(f=>{const l=el("label",null,f.label+(f.unit?" ("+f.unit+")":""));if(f.pre)l.appendChild(el("span","cpre","from this reading"));const i=document.createElement("input");i.className="in";i.type="number";i.inputMode="decimal";i.step="any";if(f.val!=null&&isFinite(f.val))i.value=f.val;i.placeholder=f.ph||"";i.oninput=()=>f.on(parseFloat(i.value));l.appendChild(i);g.appendChild(l);ins.push(i);});card.appendChild(g);return ins;}
   function cRes(card){const r=el("div","cres");card.appendChild(r);return (cls,title,txt)=>{r.className="cres"+(cls?" "+cls:"");r.textContent="";r.appendChild(el("b",null,title));if(txt)r.appendChild(el("p",null,txt));};}
-  // 7.11: the monitor's printed heart rate and QTc, from the printed field or from the copied parameter line ("HR 120 bpm", "400/520")
-  function printedRate(d){const n=x=>{const m=/(\d{2,3})/.exec(S(x));const v=m?+m[1]:0;return v>=20&&v<=300?v:0;};const pr=(d&&d.printed)||{},pa=(d&&d.parameters)||{};return n(pr.hr)||n(pa.rate&&pa.rate.value)||0;}
+  // 7.11: the heart rate the MONITOR printed ("HR 120 bpm"), and the rate in the reader's own parameter line (its second statement of the rate)
+  const rateNum=x=>{const m=/(\d{2,3})/.exec(S(x));const v=m?+m[1]:0;return v>=20&&v<=300?v:0;};
+  function printedRate(d){return rateNum(d&&d.printed&&d.printed.hr);}
+  function paRate(d){return rateNum(d&&d.parameters&&d.parameters.rate&&d.parameters.rate.value);}
   // "400/501", "QT/QTc 400/501 ms", "QT 400 QTc 501", "QTc: 0.501 s", "501" -> {qt, qtc}. A lone "QT 520 ms" is a QT, not a QTc.
   function qtParse(x){const t=S(x);const ms=v=>{v=parseFloat(v);if(v>0&&v<2)v=Math.round(v*1000);return v>=200&&v<=800?Math.round(v):0;};let m;
     if((m=/(\d*\.?\d+)\s*(?:ms|s)?\s*\/\s*(\d*\.?\d+)/i.exec(t)))return {qt:ms(m[1]),qtc:ms(m[2])};
@@ -3046,10 +3048,13 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const sigDep=LEADS.some(k=>{const j=J(k);return k!=="aVR"&&j!==null&&j<=-1;}),sigUp=LEADS.some(k=>{const j=J(k);return k!=="aVR"&&j!==null&&j>=thrOf(k);});
     p.ecg=st.decision==="met"?2:(p.wide||p.lvh)?1:(sigDep||sigUp)?2:(anyT||/RBBB|IVCD|bifascicular|LAFB|LPFB|fascicular/i.test(p.bbb))?1:p.full?0:null; // "normal" only when (nearly) all leads were read
     {const pq=printedQt(d);if(pq.qt)p.qt=pq.qt;if(pq.qtc)p.qtcPrinted=pq.qtc;}
-    const ph=printedRate(d);if(ph>0&&!p.rate)p.rate=ph;
-    // 7.11: rate 60 read, 120 printed: neither is used in a calculator
-    else if(ph>0&&p.rate&&Math.abs(ph-p.rate)>10){p.rateClash=[p.rate,ph];p.rate=null;}
-    if(Array.isArray(d._rateClash)&&d._rateClash.length===2&&!p.rateClash){p.rateClash=d._rateClash.slice();p.rate=null;} // the two Double-check readers counted different rates
+    // 7.11: rate 60 read but 120 printed by the monitor (or 120 in the reader's own parameter line): neither is used in a calculator
+    {const ph=printedRate(d),pr2=paRate(d);
+      if(!p.rate)p.rate=(ph&&pr2&&Math.abs(ph-pr2)>10)?null:(ph||pr2||null);
+      if(!p.rate&&ph&&pr2&&Math.abs(ph-pr2)>10)p.rateClash=[pr2,ph,"monitor"];
+      else if(p.rate&&ph&&Math.abs(ph-p.rate)>10){p.rateClash=[p.rate,ph,"monitor"];p.rate=null;}
+      else if(p.rate&&pr2&&Math.abs(pr2-p.rate)>10){p.rateClash=[p.rate,pr2,"reader"];p.rate=null;}}
+    if(Array.isArray(d._rateClash)&&d._rateClash.length===2&&!p.rateClash){p.rateClash=[d._rateClash[0],d._rateClash[1],"two"];p.rate=null;} // the two Double-check readers counted different rates
     const conc1=LEADS.some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="positive"&&J(k)>=1;}),conc2=["V1","V2","V3"].some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="negative"&&J(k)<=-1;});
     let exc=null;LEADS.forEach(k=>{const o=L[k]||{},j=J(k),qm=Number(o.qrs_mm)||0;if(S(o.qrs).toLowerCase()==="negative"&&j>=1&&qm>0){const sN=Math.round(qm*gf*10)/10,r=j/sN;if(!exc||r>exc.r)exc={k,j,s:sN,r};}});
     p.sg=[conc1,conc2,!!(exc&&exc.r>=0.25)];p.exc=exc;p.v4=S((L.V4||{}).qrs).toLowerCase()==="positive"?(Number((L.V4||{}).qrs_mm)?Math.round(Number(L.V4.qrs_mm)*gf*10)/10:null):null;return p;}
@@ -3117,7 +3122,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     cNum(c,[{label:"Heart rate",unit:"/min",val:v.hr,ph:"e.g. 110",on:x=>{v.hr=x;upd();},pre:!!p.rate},{label:"Systolic BP",unit:"mmHg",val:null,ph:"e.g. 95",on:x=>{v.sbp=x;upd();}}]);
     show=cRes(c);c.appendChild(el("p","csrc","Allgöwer & Burri 1967; Rady MY et al. 1994."));upd();return c;}
   window.__calcShow=()=>{const sec=$("page-calc");[...sec.querySelectorAll(".card.cc")].forEach(x=>x.remove());const p=calcPrefill();
-    const n=$("calcNote");if(n)n.textContent=p.read?"Filled in from read #"+(lastReport._rid||"")+" and the patient card. Change anything that doesn't match the patient in front of you."+(p.rateClash?" The heart rate was NOT filled in: the reader counted "+p.rateClash[0]+"/min but the monitor printed "+p.rateClash[1]+"/min. Enter the rate you see.":""):"No reading yet: fill in the values by hand.";
+    const n=$("calcNote");if(n)n.textContent=p.read?"Filled in from read #"+(lastReport._rid||"")+" and the patient card. Change anything that doesn't match the patient in front of you."+(p.rateClash?" The heart rate was NOT filled in: "+(p.rateClash[2]==="two"?"the two reads counted "+p.rateClash[0]+"/min and "+p.rateClash[1]+"/min":p.rateClash[2]==="reader"?"the reader gave two different rates ("+p.rateClash[0]+"/min and "+p.rateClash[1]+"/min)":"the reader counted "+p.rateClash[0]+"/min but the monitor printed "+p.rateClash[1]+"/min")+". Enter the rate you see.":""):"No reading yet: fill in the values by hand.";
     [calcHeart,calcWells,calcSgarbossa,calcSmith,calcQtc,calcShock].forEach(f=>sec.appendChild(f(p)));window.__track&&window.__track("calc");};
 
   // ---------- Offline mode (Netlify only) ----------
@@ -3770,7 +3775,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const num3=x=>{const m=/(\d{2,3})/.exec(S(x));return m?+m[1]:0;};
     const rc=S(d.rhythm_class).toLowerCase(),f=d.flags||{},c=d.conduction||{},pr0=d.printed||{};
     // when the reader's count and the monitor's printed rate differ by more than 10, the HIGHER one decides "fast" (a fast rhythm is never called controlled)
-    const rRead=Number(d.rate_bpm)||0,rPrn=printedRate(d),rate=(rRead&&rPrn&&Math.abs(rRead-rPrn)>10?Math.max(rRead,rPrn):(rRead||rPrn))||null;
+    const rAll=[Number(d.rate_bpm)||0,printedRate(d),paRate(d)].filter(x=>x>0),rate=(rAll.length>1&&Math.max(...rAll)-Math.min(...rAll)>10?Math.max(...rAll):(rAll[0]||0))||null;
     const qtcP=printedQtc(d);
     const r={level:"none",title:"",actions:[],notes:[],flags:[]};
     const set=(lv,t,a)=>{r.level=lv;r.title=t;r.actions=a;};

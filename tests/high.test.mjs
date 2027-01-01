@@ -118,7 +118,8 @@ kase("H22", "checks", "Double-check at two paper gains", async (ok) => {
 
 // ================================ calculators ================================
 kase("H07", "calc", "calculators open while the reading changes", async (ok) => {
-  const L = { V2: lead(0, "i"), V3: lead(0, "i") }; const hold = { thorough: true }; const o = await h.open({ fast: F({ L }), thorough: F({ L, rc: "sinus_tach", rate: 126 }), hold }); await patient(o.page, 60, "Male"); await add(o.page, pic("A")); await tap(o.page); await done(o.page); await o.page.waitForTimeout(700);
+  // 7.11: the second reply states its rate the same way in both places (two different rates in ONE reply are no longer filled in)
+  const L = { V2: lead(0, "i"), V3: lead(0, "i") }; const hold = { thorough: true }; const o = await h.open({ fast: F({ L }), thorough: F({ L, rc: "sinus_tach", rate: 126 }, { pa: ["126", "regular", "present", "150", "90", "400/420", "normal"] }), hold }); await patient(o.page, 60, "Male"); await add(o.page, pic("A")); await tap(o.page); await done(o.page); await o.page.waitForTimeout(700);
   await calc(o.page); const a = await card(o.page, "Shock index"); hold.thorough = false; await o.page.waitForTimeout(5500); const b = await card(o.page, "Shock index"); await o.ctx.close();
   ok("heart rate 72 from the first read, 126 from the second: the open calculators show 126", a.inp[0] === "72" && b.inp[0] === "126", `before ${a.inp[0]} after ${b.inp[0]}`);
 });

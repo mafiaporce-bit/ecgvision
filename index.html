@@ -3782,7 +3782,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // 7.11: printed rate / QTc the two readers copied DIFFERENTLY are not handed on as if they were sure: the field is left
     // empty and the difference is recorded.
     m._printedQtcMax=Math.max(printedQtc(a),printedQtc(b)); // preserve the alert even when conflicting copies are cleared below
-    ["hr","qtc"].forEach(k=>{const x=S(pa[k]).replace(/\s+/g,""),y=S(pb[k]).replace(/\s+/g,"");if(x&&y&&x!==y){m._disagree.push("printed "+(k==="hr"?"heart rate":"QT/QTc")+" "+S(pa[k]).trim()+" vs "+S(pb[k]).trim());m.printed[k]="";}});
+    ["hr","qtc"].forEach(k=>{const x=S(pa[k]).replace(/\s+/g,""),y=S(pb[k]).replace(/\s+/g,"");if(k==="hr"&&printedRate(a)&&printedRate(a)===printedRate(b))return;if(x&&y&&x!==y){m._disagree.push("printed "+(k==="hr"?"heart rate":"QT/QTc")+" "+S(pa[k]).trim()+" vs "+S(pb[k]).trim());m.printed[k]="";}});
     {const A=a.parameters||{},B=b.parameters||{};m.parameters=m.parameters||{};[["rate","heart rate"],["qt","QT/QTc"]].forEach(([k,nm])=>{const x=S(A[k]&&A[k].value).replace(/\s+/g,""),y=S(B[k]&&B[k].value).replace(/\s+/g,"");
       if(!x&&y)m.parameters[k]=Object.assign({},B[k]);
       const far=k==="rate"?!!rateConflict(a,b):(()=>{const qa=qtParse(x),qb=qtParse(y);return Math.abs(qa.qtc-qb.qtc)>20||Math.abs(qa.qt-qb.qt)>20;})();

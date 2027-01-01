@@ -115,3 +115,11 @@ test('H37 • both printed patient copies are checked against entered values',as
     }
   }
 });
+test('H38 • equivalent printed rates are retained',async()=>{
+  const a=app(),make=hr=>raw({rc:'svt',q:140,rate:null,pm:{hr}});
+  for(const p of pair(make('160'),make('160 bpm'))){
+    const d=await read(a,p);
+    assert.equal(d._rhythm.level,'critical');
+    assert.equal(a.printedRate(d),160);
+  }
+});

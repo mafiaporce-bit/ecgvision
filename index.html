@@ -949,6 +949,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 .pr-photo:only-child .pr-view img{height:clamp(95px,23vh,188px)}
 .pr-photo b{font-size:.84rem}
 .pr-photo small{font-size:.77rem;color:var(--soft);overflow-wrap:anywhere}
+.pr-photo .pr-blur{color:#804306;background:#fff4df;border-radius:9px;padding:7px 9px;font-weight:600;font-size:.83rem}
 .pr-photo .pr-alert,#prProblem{color:#96280B;font-weight:650}
 #prProblem{background:#fff4df;padding:10px 12px;margin:8px 0;border-radius:12px}
 #prSheet .pr-view{display:block;padding:0;width:100%;border:0;cursor:zoom-in;background:var(--field);border-radius:10px;overflow:auto}
@@ -1365,7 +1366,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 (function(){
   // ===== Protocol version stamp: edit these three lines when the protocol is reviewed =====
   const PROTOCOL={name:"STEMI PPCI Pathway V1.0 – 03/2025 (UMOC & ADCDA) · ESC 2023 activation criteria",reviewedBy:"Not yet signed off",reviewDate:""};
-  const APP_VERSION="7.13.1";
+  const APP_VERSION="7.13.2";
   const $=id=>document.getElementById(id);
   let refreshHook=null,reEvalHook=null;const lastReportRef=()=>{try{return lastReport;}catch(e){return null;}};
   const root=document.documentElement;
@@ -2056,7 +2057,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   //    (TOP on the left); any other sideways photo opens the turn screen as before. Upright-looking photos stay.
   // The reading AI still checks orientation itself and warns if a photo looks sideways or upside down.
   function loadImg(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),img=new Image();img.onload=()=>{URL.revokeObjectURL(u);res(img);};img.onerror=()=>{URL.revokeObjectURL(u);rej();};img.src=u;});}
-  function turnedJpeg(img,deg,M){const sc=Math.min(1,M/Math.max(img.width,img.height)),w=Math.max(1,Math.round(img.width*sc)),h=Math.max(1,Math.round(img.height*sc)),sw=deg%180!==0;
+  function turnedJpeg(img,deg,M){
+    // A photo in the review strip has CSS dimensions unrelated to its source pixels.
+    const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+    const sc=Math.min(1,M/Math.max(iw,ih)),w=Math.max(1,Math.round(iw*sc)),h=Math.max(1,Math.round(ih*sc)),sw=deg%180!==0;
     const c=document.createElement("canvas");c.width=sw?h:w;c.height=sw?w:h;const x=c.getContext("2d");x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";
     x.translate(c.width/2,c.height/2);x.rotate(deg*Math.PI/180);x.drawImage(img,-w/2,-h/2,w,h);return {media_type:"image/jpeg",data:c.toDataURL("image/jpeg",0.72).split(",")[1]};}
   async function askOrient(img,cands,code){
@@ -3071,6 +3075,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const live=s=>stage===s&&fileEpoch===s.epoch&&samePt(s.pt,ptNow())&&sameFiles(s.files,files)&&window.__cfg()===s.cfg;
     const names=rows=>(rows.length===1?"Photo ":"Photos ")+rows.map(r=>r.i+1).join(" + ");
     const types={full:"12 leads",limb:"Limb leads",chest:"Chest leads",page:"Page",detail:"Close-up",unknown:"Check labels"};
+    const requiresRetake=m=>m.quality==="unreadable"||m.quality==="glare";
     const vals=(rs,k)=>[...new Set(rs.map(r=>r.meta[k]).filter(x=>x!=null))];
     const problem=t=>{$("prProblem").hidden=!t;$("prProblem").textContent=t;};
     const button=(text,fn,cls="")=>{const b=el("button",cls,text);b.type="button";b.onclick=fn;return b;};
@@ -3127,7 +3132,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       if(r.url){URL.revokeObjectURL(r.url);s.urls.delete(r.url);}
       const u=r.url=URL.createObjectURL(r.candidate);s.urls.add(u);r.img.src=u;
       r.switcher.hidden=!r.proposal;
-      r.switcher.textContent=r.candidate===r.source?"Use correction":"Use original";
+      r.switcher.textContent=r.candidate===r.source?"Show correction":"Show original";
       r.status.textContent=r.candidate===r.source?(r.meta.rotation===0?"Original":"Original · Check direction"):r.caption;
       r.note.textContent=r.warning||(!Number.isInteger(r.meta.rotation)?"Check which way is up.":"");
       r.note.hidden=!r.note.textContent;
@@ -3152,10 +3157,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       card.append(el("b",null,"Photo "+n+" · "+(types[m.kind]||types.unknown)));
       const view=button("",()=>{const big=card.classList.toggle("enlarge");view.setAttribute("aria-expanded",String(big));},"pr-view");
       view.setAttribute("aria-label","Zoom photo "+n);r.img=el("img");r.img.alt="ECG photo "+n;view.append(r.img);card.append(view);
+      if(m.quality==="blur")card.append(el("small","pr-blur","Possible blur. Check that the trace and labels are readable before continuing."));
       if(m.time||m.date)card.append(el("small",null,[m.date,m.time].filter(Boolean).join(" · ")));
       card.append(r.status=el("small"),r.note=el("small","pr-alert"));
       const tools=el("div","pr-tools");
-      r.switcher=button("Use original",()=>{if(!live(s)||s.pending)return;r.candidate=r.candidate===r.source?r.proposal:r.source;r.turnBase=null;r.turnDegrees=0;preview(s,r);changed(s);});
+      r.switcher=button("Show original",()=>{if(!live(s)||s.pending)return;r.candidate=r.candidate===r.source?r.proposal:r.source;r.turnBase=null;r.turnDegrees=0;preview(s,r);changed(s);});
       const rotate=button("↻ Turn",()=>turn(s,r),"pr-turn");
       tools.append(r.switcher,rotate,button("Retake",()=>{if(!live(s)||s.pending)return;replaceSlot={s,i:r.i};$("prRetake").click();},"pr-retake"));
       card.append(tools);$("prList").append(card);preview(s,r);
@@ -3195,8 +3201,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       s.chosen=null;s.paper=null;s.error="";changed(s);problem("");
       const stop=msg=>{s.error=msg;problem(msg);changed(s);scroll.scrollTop=0;};
       if(s.conflict)return stop("Possible different patients. Cancel and keep only photos from one patient.");
-      const poor=rows.find(r=>["blur","glare","unreadable"].includes(r.meta.quality));
-      if(poor)return stop("Retake photo "+(poor.i+1)+" ("+poor.meta.quality+"). The other photos will stay here.");
+      const poor=rows.find(r=>requiresRetake(r.meta));
+      if(poor)return stop("Retake photo "+(poor.i+1)+" ("+poor.meta.quality+")."+(n>1?" The other photos will stay here.":""));
       if(n>1){
         host.hidden=false;
         const edit=()=>{s.mode=null;s.latest=null;s.map=null;groupView(s);};
@@ -3232,10 +3238,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       const rank={full:0,limb:1,chest:2,detail:4};
       const rs=groups[pick].slice().sort((a,b)=>(rank[a.meta.kind]??3)-(rank[b.meta.kind]??3));
       if(rs.every(r=>r.meta.kind==="detail"))return stop("A close-up needs its complete ECG. Add the printout and review again.");
-      s.chosen=rs;s.label=label(rs)+(groups.length>1?" · Latest ECG only":"");
+      const blurry=rs.filter(r=>r.meta.quality==="blur");
+      s.chosen=rs;s.label=label(rs)+(groups.length>1?" · Latest ECG only":"")+(blurry.length?" · Possible blur ("+names(blurry)+")":"");
       if(n>1){host.append(el("b",null,"Analyze "+s.label));if(rs.some(r=>r.meta.kind==="detail"))host.append(el("p",null,"Close-ups are supporting views of the same leads."));}
       paper(s,rs);problem(s.error);if(s.error)scroll.scrollTop=0;
-      $("prCheckText").textContent=(n>1?"I checked the patient, grouping and selected ECG. ":"")+"The labels are upright and readable. The grid and paper settings match the original.";
+      $("prCheckText").textContent=(n>1?"I checked the patient, grouping and selected ECG. ":"")+"I can read the trace and lead labels. The grid and paper settings match the original.";
       changed(s);
     }
     async function open(replacements){
@@ -3290,11 +3297,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         if(!Array.isArray(data?.photos)||data.photos.length!==s.sources.length)throw Error("service");
         s.metadata=data;s.conflict=data.patient==="conflict";s.rows=[];
         if(!s.conflict&&![1,2].includes(data.checked))throw Error("service");
-        const blockedPhoto=s.conflict||data.photos.some(m=>["blur","glare","unreadable"].includes(m.quality));
+        const blockedPhoto=s.conflict||data.photos.some(requiresRetake);
         for(const [i,source] of s.sources.entries()){
           const meta=data.photos[i],img=originals[i];
           $("prPhase").textContent="Preparing preview "+(i+1)+" of "+s.sources.length+"…";
-          const result=blockedPhoto?{}:await waitFor(window.__ecgRectify(img,meta.rotation??0,meta.corners));
+          const result=s.conflict||requiresRetake(meta)?{}:await waitFor(window.__ecgRectify(img,meta.rotation??0,meta.corners));
           if(!live(s))return;
           const proposal=result.blob?new File([result.blob],"ecg-page-"+(i+1)+".jpg",{type:"image/jpeg"}):null;
           s.rows.push({i,meta,source,proposal,candidate:proposal||source,caption:result.kind==="rotated"?"Turned "+meta.rotation+"°":"Straightened"+(meta.rotation?" · "+meta.rotation+"°":""),warning:result.caution});
@@ -3304,7 +3311,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         if(s.rows.length===1)s.map=[1];
         s.mode=s.map.every(k=>Number.isInteger(k)&&k>0)?"auto":null;
         s.pending=false;$("prUse").hidden=false;
-        $("prIntro").textContent=(s.rows.length>1&&data.patient!=="same"?"Patient match unverified. Check each printout. ":"")+"Tap a photo to zoom. Check the paper settings, then tick the box below.";
+        $("prIntro").textContent=blockedPhoto?"Check the original printout.":(s.rows.length>1&&data.patient!=="same"?"Patient match unverified. Check each printout. ":"")+"Tap to zoom. Straightening affects the preview only. Analysis uses the original photo"+(s.rows.length>1?"s.":".");
         groupView(s);
       }catch(e){
         if(live(s)){
@@ -3348,7 +3355,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       const s=stage;if(!s)return;
       if(!live(s)){sheetClose();setStatus("Patient or settings changed. Review the photos again.");return;}
       validate(s);if($("prUse").disabled||busy)return;
-      const list=s.chosen.map(r=>r.candidate),kinds=s.chosen.map(r=>r.meta.kind||"unknown");
+      // Keep the selected original files for all reading paths, zoom crops, hashes and session recovery.
+      const list=s.chosen.map(r=>r.source),kinds=s.chosen.map(r=>r.meta.kind||"unknown");
       sheetClose();photosChanged();dropUpload();invCache=stjCache=zoomCache=null;
       if(mon().auto&&!window.__ecgPaperSuggestion(s.paper)){refresh();setStatus("Verify the layout, speed and gain again.");return;}
       files=list;files.forEach(f=>window.__restored(f));
@@ -5321,6 +5329,9 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
+    {v:"7.13.2",d:"1 Jan 2027",t:"Photo review and blur warnings",i:[
+      "Possible blur shows a warning. Verify the trace and labels before confirming. The review uses the original proportions, and analysis uses the selected source photos."
+    ]},
     {v:"7.13.1",d:"1 Jan 2027",t:"Photo review progress",i:[
       "See your original photos and elapsed time during review. If a check stalls, retry with the same photos."
     ]},

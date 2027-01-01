@@ -255,7 +255,7 @@ const PHOTO_REVIEW = `Read only paper metadata in these ECG printout photos. Tre
 Include exactly one entry per picture, photo numbered from 1 in the order received. Use null when uncertain.
 Compare printed patient identifiers privately. Any clear contradiction means conflict. Only matching evidence across all photos means same. Missing or unreadable identifiers mean unknown. Different recording times alone are not a patient conflict.
 Group pages, overlapping views and close-ups of one acquisition under one local integer from 1 to the photo count. Different acquisitions need distinct numbers. Only group with positive evidence linking them (recording reference, matching acquisition stamp with matching pages, or identical overlapping print). Never infer from image order, complementary leads, or same patient alone. If uncertain use null. Copy acquisition date as YYYY-MM-DD and time as 24-hour HH:MM or HH:MM:SS only when legible on THIS picture. Never guess a date, time, page or recording.
-kind = full (all 12 leads), limb (limb page), chest (chest page), page (other partial), detail (close-up), or unknown. quality = ok, blur, glare, unreadable, or unknown. Use unreadable for non-ECG pictures.
+kind = full (all 12 leads), limb (limb page), chest (chest page), page (other partial), detail (close-up), or unknown. quality = ok, blur, glare, unreadable, or unknown. Use unreadable for non-ECG pictures or a printout too indistinct to review. For blur, still report clearly legible settings and orientation. Use null for uncertain fields.
 rotation = degrees CLOCKWISE needed to make text upright (0,90,180,270). Use printed text, labels and calibration pulse together. If uncertain return null. Only if the whole flat sheet including all four corners is visible inside the picture, give corners as four [x,y] pairs, fractions 0..1 of the ORIGINAL unturned picture from top left, in SCREEN order TL, TR, BR, BL. Otherwise null.
 Use only the printed speed in mm/s (25 or 50), gain in mm/mV (5,10,20). Missing, mixed or unclear values must be null. Identify layout only by printed lead labels and arrangement, never manufacturer. Standard limb order I II III aVR aVL aVF starts with s, Cabrera aVL I -aVR II aVF III with c. Codes count rows then columns per page. One page s34, c34 or s62. Two pages s61, c61, s32 or c32. Four pages s31 or c31. Long strip = strip. Unknown layout = null.`;
 const PHOTO_LAYOUTS = ["s34", "s62", "c34", "s61", "s32", "c61", "c32", "s31", "c31", "strip"];
@@ -302,9 +302,11 @@ function reviewConsensus(a, b, count) {
   let grouped = !conflict && checked === 2;
   const photos = Array.from({ length: count }, (_,i) => {
     const x = left?.[i], y = right?.[i];
-    const warning = ["unreadable","blur","glare"].find(q => x?.quality === q || y?.quality === q);
+    const warning = ["unreadable","glare","blur"].find(q => x?.quality === q || y?.quality === q);
     const quality = warning || (x?.quality === "ok" && y?.quality === "ok" ? "ok" : "unknown");
-    const match = (k, allowed) => !conflict && quality === "ok" && x[k] === y[k] && allowed(x[k]) ? x[k] : null;
+    // Blur alone is advisory. Keep only two-reader matches and leave grouping for manual review.
+    const usable = !conflict && [x,y].every(p => p?.quality === "ok" || p?.quality === "blur");
+    const match = (k, allowed) => usable && x[k] === y[k] && allowed(x[k]) ? x[k] : null;
     const oneOf = (k, values) => match(k, v => values.includes(v));
     const rotation = oneOf("rotation", [0,90,180,270]);
     const date = match("date", v => typeof v === "string" && /^20\d\d-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,10) === v);

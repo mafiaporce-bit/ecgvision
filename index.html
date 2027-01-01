@@ -4827,6 +4827,7 @@ ${dyn}`;}
         // 7.10: Double-check was on, but only one of its two reads had started (or was saved) when the app closed. It is shown as
         // what it is, a single read, and the next tap on Analyze runs the Double-check again.
         if(pd.dbl&&raws.length<2){data._dblLost=true;data._key=null;}
+        else if(data._mode==="fast"&&data._key&&data._key===readKey()&&samePt(data._pt,ptNow())){data._fpKey=await fpKey();check();}
         lastReport=data;sessReport(data);
         if(data._mode==="fast"&&needsThorough(data)&&files.length)bgThorough(data);else if(isNetlify&&!data._double)lookStart(data);render(data);
         setStatus(data._dblLost?"Picked up ONE of the two Double-check reads (the app was closed before the second one started). Tap Analyze ECG to run the Double-check again.":"Reading picked up after the app was closed ("+timeTxt(data)+"). Confirm against your own reading before acting.",data._dblLost?{err:true}:undefined);logRead(data);}

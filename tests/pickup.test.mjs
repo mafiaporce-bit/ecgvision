@@ -226,3 +226,16 @@ await kase("V711-15", "single read cannot impersonate Double-check", async () =>
     assert.ok(x.js("lastReport._double"));
   }
 });
+
+await kase("V711-16", "finished pickup is reusable", async () => {
+  const x=await pending();
+  await x.js("restoreSession()");
+  const rid=x.js("lastReport._rid");
+  await new Promise(r=>setTimeout(r,15));
+  x.env.raw=answer({L:{II:2,III:2}});
+  x.env.again=file("A");
+  await x.js('sessReady=true;clearBtn.onclick();$("age").value="55";$("sex").value="Male";files.push(again);photosChanged();runRead("fast")');
+  assert.ok(!x.log.includes("read"),"recovery caused another job");
+  assert.equal(x.js("lastReport._rid"),rid);
+  assert.equal(x.js("lastReport.stemi.decision"),"not_met");
+});

@@ -56,3 +56,23 @@ await kase("V711-11", "lead keys ignore letter case", async () => {
   assert.equal(c.stemi.X("V3R"), 0);
 });
 
+
+await kase("V711-33", "late conflicting table rechecks the decision", async () => {
+  const {app,F} = await import("./probe711.mjs");
+  const stj={found:true,stj:{},a:{V4:2,V5:2},b:{V4:0,V5:0},unclear:["V4","V5"]};
+  const a=app(), d=await a.settleReads([F()]);
+  assert.equal(d.stemi.decision,"not_met");
+  let reruns=0;
+  const bind = new Function("lastReport","runRead",`
+    const fileEpoch=1,busy=false,patientOK=()=>true,report={hidden:false},window={scrollTo(){}};
+    const render=()=>{}, bgCancel=()=>{},lookCancel=()=>{},sessEdit=()=>{},cacheDrop=()=>{},setStatus=()=>{},cachePut=()=>{},sessReport=()=>{};
+    let forceRead=false;
+    ${section("const lateDone=", "async function invFor(")}
+    return lateSide;
+  `)(d,()=>{reruns++});
+  bind(d,Promise.resolve(stj),"stj");
+  await new Promise(r=>setImmediate(r));
+  assert.equal(reruns,1);
+  assert.equal((await app({stj}).settleReads([F()])).stemi.decision,"consult");
+});
+

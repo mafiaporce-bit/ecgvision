@@ -4281,12 +4281,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const cur=lastReport;if(!cur||cur._rid!==d._rid)return;
       cur._late=(cur._late||[]).filter(x=>x!==kind);d._late=(d._late||[]).filter(x=>x!==kind);
       let hit=false;
-      if(kind==="stj")hit=!!(v&&v.found&&v.stj&&Object.keys(v.stj).some(k=>typeof v.stj[k]==="number"))&&!(cur._stjv&&cur._stjv.found);
+      if(kind==="stj")hit=!!(v&&v.found&&((v.unclear||[]).length||v.stj&&Object.keys(v.stj).some(k=>typeof v.stj[k]==="number")))&&!(cur._stjv&&cur._stjv.found);
       else{const have=Array.isArray(v)?v.map(normLead).filter(Boolean):[];hit=have.length>0&&LEADS.some(k=>{const o=cur.leads&&cur.leads[k];return o&&o.present!==false&&typeof o.j_mm==="number"&&!have.includes(k);});}
       if(!hit||lateDone.has(p)){if(!report.hidden&&!busy){const y=window.scrollY;try{render(cur);}catch(e){}window.scrollTo({top:y});}return;}
       lateDone.add(p);
       const k0=cur._fpKey;bgCancel();lookCancel();lastReport=null;report.hidden=true;report.textContent="";sessEdit(o=>{o.report=null;});cacheDrop(k0);
-      setStatus(kind==="stj"?"The printed STJ numbers were confirmed after the result was shown. Reading again with them…":"The lead check finished after the result was shown and does not find every lead that was read. Reading again…",{pulse:true});
+      setStatus(kind==="stj"?"The printed STJ check finished after the result was shown. Reading again with it…":"The lead check finished after the result was shown and does not find every lead that was read. Reading again…",{pulse:true});
       forceRead=true;runRead("fast");};fire();}).catch(()=>{});}
   async function invFor(d){
     const list=files.slice(0,maxCount);const pInv=leadInventory(list,0);let inv=await withinMs(pInv,4000);if(inv===null)lateSide(d,pInv,"inv");

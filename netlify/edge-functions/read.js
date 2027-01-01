@@ -131,19 +131,20 @@ const whyOf = (t) => {
 // - No sampling settings (see the note at the top).
 // - Thinking is on by default on current models and counts toward max_tokens, so the answer gets room
 //   (2000 tokens) and the thinking level is kept low. A model that doesn't take "effort" is asked again without it.
-async function ask(key, model, content, ms) {
+async function ask(key, model, content, ms, signal) {
   const send = async (body) => {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), ms || 18000);
+    if (signal?.aborted) throw signal.reason;
+    const ctl = signal ? null : new AbortController();
+    const t = ctl && setTimeout(() => ctl.abort(), ms || 18000);
     try {
       return await fetch(API, {
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify(body),
-        signal: ctl.signal,
+        signal: signal || ctl.signal,
       });
     } finally {
-      clearTimeout(t);
+      if (ctl) clearTimeout(t);
     }
   };
   const body = { model, max_tokens: 2000, output_config: { effort: "low" }, messages: [{ role: "user", content }] };
@@ -240,8 +241,8 @@ const STJ_READ =
   'Reply with ONLY this JSON: {"I":0.29,"II":0.04,"III":-0.25,"aVR":-0.17,"aVL":0.27,"aVF":-0.10,"V1":0.06,"V2":0.40,"V3":0.37,"V4":0.36,"V5":0.16,"V6":0.15} (example values). ' +
   "Use null for a row you cannot read. If there is no STJ table in this picture, reply {}.";
 // Returns the parsed JSON object, or { err, why }.
-async function askJson(key, images, text, model) {
-  const r = await ask(key, model, [...imageBlocks(images), { type: "text", text }], 18000);
+async function askJson(key, images, text, model, signal) {
+  const r = await ask(key, model, [...imageBlocks(images), { type: "text", text }], 18000, signal);
   if (!r.text) return { err: r.err, why: r.why || "" };
   const a = r.text.indexOf("{"), b = r.text.lastIndexOf("}");
   if (a < 0 || b < a) return { err: "format", why: "no JSON in the answer" };
@@ -258,6 +259,20 @@ kind = full (all 12 leads), limb (limb page), chest (chest page), page (other pa
 rotation = degrees CLOCKWISE needed to make text upright (0,90,180,270). Use printed text, labels and calibration pulse together. If uncertain return null. Only if the whole flat sheet including all four corners is visible inside the picture, give corners as four [x,y] pairs, fractions 0..1 of the ORIGINAL unturned picture from top left, in SCREEN order TL, TR, BR, BL. Otherwise null.
 Use only the printed speed in mm/s (25 or 50), gain in mm/mV (5,10,20). Missing, mixed or unclear values must be null. Identify layout only by printed lead labels and arrangement, never manufacturer. Standard limb order I II III aVR aVL aVF starts with s, Cabrera aVL I -aVR II aVF III with c. Codes count rows then columns per page. One page s34, c34 or s62. Two pages s61, c61, s32 or c32. Four pages s31 or c31. Long strip = strip. Unknown layout = null.`;
 const PHOTO_LAYOUTS = ["s34", "s62", "c34", "s61", "s32", "c61", "c32", "s31", "c31", "strip"];
+// One deadline per reader covers headers, bodies and any effort retry. Keep the
+// other reader's warnings even if a stream stalls and ignores the abort signal.
+async function photoCheck(key, images, model) {
+  const ctl = new AbortController();
+  let timer;
+  const deadline = new Promise(resolve => {
+    timer = setTimeout(() => { resolve({ err: "timeout" }); ctl.abort(); }, 18000);
+  });
+  try {
+    return await Promise.race([askJson(key, images, PHOTO_REVIEW, model, ctl.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 function reviewCorners(a, b) {
   const valid = q => Array.isArray(q) && q.length === 4 &&
     q.every(p => Array.isArray(p) && p.length === 2 && p.every(v => Number.isFinite(v) && v > 0 && v < 1)) &&
@@ -445,8 +460,8 @@ export default async (req) => {
   // Two independent checks. The second sees the same thumbnails in reverse order.
   if (body && body.photoReview === true) {
     if (badImages(images) || images.some(x => !x.data)) return json({ error: "bad_request" }, 400);
-    const [a,b] = await Promise.all([askJson(key, images, PHOTO_REVIEW, helpModel()),
-      askJson(key, images.slice().reverse(), PHOTO_REVIEW, mainModel())]);
+    const [a,b] = await Promise.all([photoCheck(key, images, helpModel()),
+      photoCheck(key, images.slice().reverse(), mainModel())]);
     return json(reviewConsensus(a,b,images.length));
   }
 

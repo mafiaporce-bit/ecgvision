@@ -13,6 +13,7 @@ const calls = [], replies = {};
 globalThis.fetch = async (url, init) => {
   const body = JSON.parse(init.body), response = replies[body.model];
   calls.push({url, model:body.model, data:body.messages[0].content.filter(x=>x.type==="image").map(x=>x.source.data)});
+  if (typeof response==="function") return response(body,init.signal);
   if (response === false) return new Response("upstream detail",{status:503});
   return Response.json({content:[{type:"text",text:typeof response==="string"?response:JSON.stringify(response)}]});
 };
@@ -117,6 +118,50 @@ try {
       assert.ok(!JSON.stringify(r).includes("upstream detail"));
     }
     assert.equal((await review(false,false)).checked,0);
+  });
+  // Fire the real deadline callbacks without waiting 18 s. A stalled response
+  // deliberately ignores AbortSignal to test the upper bound on the whole check.
+  async function deadline(fast,main,attempts){
+    const {setTimeout,clearTimeout}=globalThis,timers=new Set(),created=[];
+    globalThis.setTimeout=(fn,ms)=>{const timer={fn,ms};created.push(timer);timers.add(timer);return timer;};
+    globalThis.clearTimeout=timer=>timers.delete(timer);
+    try{
+      replies.fast=fast;replies.main=main;calls.length=0;
+      const request=post(images.slice(0,2));
+      await new Promise(setImmediate);
+      assert.equal(calls.length,attempts);
+      assert.deepEqual(created.map(t=>t.ms),[18000,18000],"One deadline per reader, including retries");
+      for(const t of [...timers])t.fn();
+      await new Promise(setImmediate);
+      const result=await Promise.race([request,Promise.resolve(null)]);
+      assert.ok(result,"Review must settle even when a response body hangs");
+      assert.equal(result.status,200);
+      assert.equal(timers.size,0,"All timers cleared after completion or timeout");
+      return result.data;
+    }finally{Object.assign(globalThis,{setTimeout,clearTimeout});}
+  }
+  const hang=()=>new Promise(()=>{});
+  await check("a hung JSON body cannot hide the other reader's patient conflict",async()=>{
+    let pending;
+    const r=await deadline(set([{},{}],"conflict"),(_,signal)=>{pending=signal;return {status:200,ok:true,json:hang};},2);
+    assert.ok(pending.aborted);
+    assert.equal(r.patient,"conflict");assert.equal(r.checked,1);
+    assert.ok(r.photos.every(p=>p.rotation===null&&p.group===null));
+  });
+  await check("an effort retry reuses the original deadline and preserves the other reader's warning",async()=>{
+    const signals=[];
+    const r=await deadline((body,signal)=>{
+      signals.push(signal);
+      return body.output_config?new Response("unsupported effort",{status:400}):hang();
+    },set([{quality:"glare"},{}]),3);
+    assert.equal(signals[0],signals[1]);assert.ok(signals[0].aborted);
+    assert.equal(r.checked,1);assert.equal(r.photos[1].quality,"glare");
+    assert.ok(r.photos.every(p=>p.group===null&&p.gain===null));
+  });
+  await check("both checks time out without authorizing defaults or leaking a timer",async()=>{
+    const r=await deadline(hang,()=>({status:400,text:hang}),2);
+    assert.equal(r.checked,0);assert.equal(r.patient,"unknown");
+    assert.ok(r.photos.every(p=>p.group===null&&p.speed===null&&p.rotation===null));
   });
   assert.equal(globalThis.__BLOBS.size,0,"No photos or answers saved");
   console.log(n,"photo review tests passed");

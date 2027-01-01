@@ -4563,7 +4563,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const dev=window.__cx?window.__cx().pacer:"";if(dev!=="Pacemaker"&&dev!=="ICD")return;
     const q=Number(c.qrs_ms)||0,rc=S(d.rhythm_class).toLowerCase(),clash=rateConflict(d);
     // A rate exception cannot override the selected device if the readings straddle 150.
-    const rate=clash?clash[0]:Number(d.rate_bpm)||0;
+    const rate=clash?clash[0]:alertRate(d);
     if(/vt_|vf|asystole/.test(rc)||rate>=150){d._device=dev+" reported. This rhythm needs its own treatment, so the device setting was not applied to the STEMI check.";return;}
     if(/LBBB|paced/i.test(d._bbbAI)){d._device=dev+" reported: wide paced / LBBB pattern, so the STEMI check uses modified Sgarbossa.";return;}
     if(q>=120){c.bbb="paced";d._device=dev+" reported and the QRS is wide ("+q+" ms): treated as a paced rhythm, so the STEMI check uses modified Sgarbossa instead of the standard ST criteria.";return;}

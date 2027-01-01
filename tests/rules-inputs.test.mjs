@@ -62,3 +62,12 @@ test('C29 • conflicting widths survive all copies and reader order',async()=>{
   }
   assert.equal((await read(a,[narrow,narrow])).stemi.decision,'met');
 });
+test('H13 • device rule and alert use the same unambiguous rate',async()=>{
+  const a=app({pacer:'Pacemaker'});
+  for(const [rate,hr,printed] of [[null,'','160'],[null,'160',''],[160,'160','160']]){
+    const r=raw({L,rc:'sinus_tach',q:145,rate,hr,pm:{hr:printed}});
+    const d=await read(a,[r,r]);
+    assert.equal(d._rhythm.level,'critical');
+    assert.equal(d.stemi.decision,'met');
+  }
+});

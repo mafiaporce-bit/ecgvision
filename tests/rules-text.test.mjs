@@ -1,0 +1,27 @@
+// Offline. Two identical synthetic reads and, where requested, the same thorough read.
+// Run with node tests/rules-text.test.mjs [source-dir].
+import assert from "node:assert/strict";
+import test from "node:test";
+import {app, F, lead, LEADS} from "./probe711.mjs";
+
+const pair={V4:2,V5:2}, bif={bbb:"bifascicular",qrs_ms:150};
+async function read(line, opts={}, verified=null) {
+  const interp=Array.isArray(line)?line:[line];
+  const table=verified&&Object.fromEntries(LEADS.map(k=>[k,verified[k]??0]));
+  const a=app({stj:table&&{found:true,img:0,a:table,b:table,stj:table}});
+  const input=()=>F({...opts,pm:{interp,stj:table||{}}},
+    {pa:["72","regular","present",String(opts.pr||160),String(opts.qrs_ms||90),"","normal"]});
+  let d=await a.settleReads([input(),input()]);
+  if(a.needsThorough(d))d=await a.confirm(d,input());
+  return {d,st:d.stemi,tri:a.omniTriage(d),hl:a.headline(d),hand:a.handoverText(d)};
+}
+const decision=async (line,opts)=> (await read(line,opts)).st.decision;
+test("C06 qualifiers belong to their own finding",async()=>{
+  for(const line of ["LVH with possible strain","LVH","Old LBBB","Known LBBB"])
+    assert.equal(await decision(line,{L:pair,qrs_ms:150}),"consult",line);
+  for(const line of ["STEMI, possible right ventricular involvement","STEMI"])
+    assert.equal(await decision(line),"consult",line);
+  for(const line of ["Possible LVH","No LVH","LVH unlikely"])
+    assert.equal(await decision(line,{L:pair}),"met",line);
+  for(const line of ["Old MI","Old STEMI"])assert.equal(await decision(line),"not_met",line);
+});

@@ -4007,11 +4007,28 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // in its OWN clause: "*** MEETS ST ELEVATION MI CRITERIA *** NO PREVIOUS ECG AVAILABLE" is still a STEMI banner,
     // "Normal ECG" is still normal next to "No abnormal ST findings", and "No evidence of LVH" is not LVH.
     const clauses=[];lines.forEach(l=>l.split(/\*+|[.;](?:\s|$)/).forEach(c=>{c=c.replace(/\s+/g," ").trim();if(c)clauses.push(c);}));
-    const all=lines.map(x=>x.replace(/\*+/g," ").replace(/\s+/g," ").trim()).join(" | ");const soft=/\b(possibl[ey]|probabl[ey]|borderline|consider|cannot rule out|can ?not be ruled out|minimal|may be|suspect(ed)?|non-?specific|age undetermined|old)\b/i;
-    const NEG_B=/(\b(no|not|without|negative for|absent|absence of|free of|rule[sd]? out|excluded?)\b[^,:]{0,40}|\bnon[-‐‑– ]?)$/i,NEG_A=/^[^,:]{0,30}\b(excluded|ruled out|absent|unlikely|not (present|seen|met|detected))\b/i;
-    const neg=(c,m)=>NEG_B.test(c.slice(0,m.index))||NEG_A.test(c.slice(m.index+m[0].length));
-    // "force": the monitor's own STEMI banner is a plain statement even though it contains a word like "suspected".
-    const pick=(re,not,force)=>{const m=clauses.filter(c=>{const x=re.exec(c);return !!x&&!neg(c,x)&&!(not&&not.test(c));});if(!m.length)return null;const hard=m.filter(x=>!soft.test(x)||(force&&force.test(x)));return {text:(hard[0]||m[0]).slice(0,90),hard:hard.length>0};};
+    const all=lines.map(x=>x.replace(/\*+/g," ").replace(/\s+/g," ").trim()).join(" | ");
+    const soft=/\b(possibl[ey]|probabl[ey]|borderline|consider|cannot rule out|can ?not be ruled out|minimal|may be|suspect(ed)?|non-?specific|age undetermined)\b/i;
+    // A comparison can negate a change without negating the finding. A modifier of a
+    // second finding ("LVH with possible strain") must not qualify the first.
+    const before=(c,m)=>c.slice(0,m.index).split(/[,:]|\b(?:with|but|however)\b/i).pop();
+    const after=(c,m)=>c.slice(m.index+m[0].length).split(/[,:]|\b(?:with|but|however|and)\b/i)[0];
+    const neg=(c,m)=>/(\b(no|not|without|negative for|absent|absence of|free of|rule[sd]? out|excluded?)\b.{0,40}|\bnon[-‐‑– ]?)$/i.test(before(c,m))||
+      /^.{0,30}\b(excluded|ruled out|absent|unlikely|not (present|seen|met|detected))\b/i.test(after(c,m));
+    const pick=(re,skip,force)=>{
+      let tentative=null;
+      for(const c of clauses){
+        if(skip&&skip.test(c))continue;
+        for(const m of c.matchAll(new RegExp(re.source,"ig"))){
+          if(neg(c,m))continue;
+          const weak=/\bold\b/i.test(before(c,m))&&!/\b(?:lbbb|rbbb|bifascicular|bundle[-‐‑– ]branch)\b/i.test(m[0])||soft.test(before(c,m))||soft.test(m[0])||/^\s*(?:is\s+)?(?:possible|probable|suspected|cannot be ruled out)\b/i.test(after(c,m));
+          const result={text:c.slice(0,90),hard:!weak||!!(force&&force.test(c))};
+          if(result.hard)return result;
+          tentative=tentative||result;
+        }
+      }
+      return tentative;
+    };
     const isNormal=clauses.some(c=>/(^|[^a-z])normal ecg/i.test(c)&&!/abnormal|borderline|otherwise/i.test(c)),notNormal=clauses.some(c=>{const m=/\babnormal\w*|\bborderline\b|otherwise normal/i.exec(c);return !!m&&!neg(c,m);});
     return {all:all.slice(0,400),
       normal:isNormal&&!notNormal,

@@ -25,3 +25,58 @@ await kase("V711-05", "printed QRS survives the merge", async () => {
   }
   assert.equal((await api.settleReads([A, A])).stemi.decision, "met");
 });
+
+await kase("V711-06", "photo confirmation requires matching support", async () => {
+  const api = app();
+  const A = F({ L: pair(3) }), B = F({}), C = F({ L: { II: 3, III: 3 } });
+  for (const [a, b] of [[A, B], [A, C], [F({ L: pair(2) }), B],
+    [F({ L: { ...pair(3), V6: 3 } }), F({ L: { V6: null } })]]) {
+    for (const readers of [[a, b], [b, a]]) {
+      const first = await api.settleReads(readers);
+      assert.equal(first.stemi.decision, "consult");
+      const result = await api.confirm(first, a);
+      assert.equal(result.stemi.decision, "consult");
+      assert.match(result.stemi.criterion, /reads disagree/i);
+      assert.ok(!result._confirmedYes);
+      const prior = JSON.parse(JSON.stringify(result._alts[0]));
+      const pt = { age: 52, sex: "Male" };
+      for (const x of [result, prior, ...prior._dbl]) api.decideAgain(x, pt);
+      api.dblRule(prior, ...prior._dbl);
+      api.tailFast(result, prior);
+      assert.equal(result.stemi.decision, "consult");
+    }
+  }
+  const mismatch = await api.confirm(await api.settleReads([A]), C);
+  assert.equal(mismatch.stemi.decision, "consult");
+  assert.ok(!mismatch._confirmedYes);
+  const extra = F({}, { xl: { V3R: [2, "u"], V4R: [2, "u"] } });
+  // A common qualifying finding can appear second. Extra findings do not invalidate it.
+  const alsoRV = F({ L: pair(3) }, { xl: extra.xl });
+  const six = { I: -1, II: -1, III: -1, V4: -1, V5: -1, V6: -1, aVR: 1 };
+  const iv = F({ L: six }), seven = F({ L: { ...six, aVL: -1 } });
+  for (const [a, b] of [[extra, alsoRV], [alsoRV, extra], [iv, seven], [seven, iv]]) {
+    for (const initial of [[a], [a, b]]) {
+      const first = await api.settleReads(initial);
+      const checked = await api.confirm(first, b);
+      assert.equal(checked.stemi.decision, "met");
+      assert.equal(checked._confirmedYes, true);
+      if (a === extra || b === extra) assert.match(checked.stemi.criterion, /right ventricular/i);
+    }
+  }
+  const weak = F({ L: pair(1) }, { xl: extra.xl }); weak.fl[5] = 1;
+  const other = F({ L: pair(1) }, { xl: { V7: [2, "u"], V8: [2, "u"] } }); other.fl[5] = 1;
+  const five = F({ L: { ...six, I: 0, aVL: -1 } });
+  const otherRaise = F({ L: { ...six, aVR: 0, V1: 1 } });
+  const denied = F({ L: { II: 3, III: 3 } }, { xl: { V3R: [0, "u"], V4R: [0, "u"] } });
+  for (const [a, b] of [[weak, other], [iv, five], [iv, otherRaise], [alsoRV, denied]]) {
+    const result = await api.confirm(await api.settleReads([a]), b);
+    assert.equal(result.stemi.decision, "consult");
+    assert.ok(!result._confirmedYes);
+  }
+  for (const [a, b] of [[B, extra], [extra, B], [A, A]]) {
+    const first = await api.settleReads([a, b]);
+    assert.equal(first.stemi.decision, "met");
+    assert.equal(api.needsThorough(first), true);
+    assert.equal((await api.confirm(first, a === A ? A : extra))._confirmedYes, true);
+  }
+});

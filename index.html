@@ -3114,6 +3114,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       // 7.9: typed numbers and the Yes / No answer of criterion 3 can no longer disagree: numbers set the answer shown,
       // and tapping Yes or No clears the numbers.
       if(typed&&sw>0){c3=(ste>=1&&ste/sw>=0.25)?1:0;if(v.c!==c3){v.c=c3;q3&&q3.set(c3);}}
+      else if(v.ste!=null||v.s!=null){v.c=c3=null;q3&&q3.set(null);}
       if(v.a==null||v.b==null||c3==null){show("","Answer the three criteria",typed&&!(sw>0)?"S-wave depth must be more than 0 mm.":"");return;}const pos=!!(v.a||v.b||c3);
       show(pos?"high":"low",pos?"POSITIVE · modified Sgarbossa":"Negative · modified Sgarbossa",(pos?(p.read&&!lb?"Only valid if this patient has LBBB or a ventricular paced rhythm (this reading did not show one). If so, it suggests":"Suggests")+" acute coronary occlusion"+(lb?" despite the "+(/LBBB/i.test(p.bbb||"")?"LBBB":"paced rhythm"):"")+". Call UMOC 02 504 8555 to discuss STEMI PPCI activation.":"No concordant ST change and no excessively discordant ST elevation. Occlusion is not excluded: repeat the ECG and go by the patient.")+(ratioOk?" ST/S ratio "+(ste/sw).toFixed(2)+(exc?" (lead "+exc.k+")":"")+(ste<1?" (ST elevation under 1 mm does not count)":"")+".":""));};
     cQ(c,"1. Concordant ST elevation ≥ 1 mm in any lead","ST going the same way as a mainly positive QRS",[[0,"No",null],[1,"Yes",null]],v.a,x=>{v.a=x;upd();},pre);

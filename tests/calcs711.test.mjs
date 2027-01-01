@@ -1,4 +1,7 @@
 // Synthetic readings and manual calculator edits. Run with node tests/calcs711.test.mjs.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import assert from 'node:assert/strict';
 import { app, F, lead } from './probe711.mjs';
 
@@ -96,4 +99,41 @@ await kase('V711-23', 'S depth retains precision', async a => {
     assert.equal(p.sg[2], depth === 4);
     assert.equal(p.exc.r, 1 / depth);
   }
+});
+
+// Capture the controls created by the real calculator and drive its input callbacks.
+function calculator(name) {
+  const dir = process.argv[2] || fileURLToPath(new URL('../', import.meta.url));
+  const page = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const start = page.indexOf('  function ' + name + '(');
+  const source = page.slice(start, page.indexOf('\n  function ', start + 1));
+  const state = { questions: [], inputs: [] };
+  const cQ = (_, label, sub, options, selected, pick) => {
+    const item = { selected, pick, set(v) { this.selected = v; } };
+    state.questions.push(item);
+    return item;
+  };
+  const cNum = (_, inputs) => (state.inputs = inputs);
+  const cRes = () => (level, title) => { state.title = title; };
+  const card = () => ({ appendChild() {} });
+  const run = new Function('cQ', 'cNum', 'cRes', 'cCard', 'el', 'paperGet', source + '\nreturn ' + name + '({});');
+  run(cQ, cNum, cRes, card, card, () => ({ speed: 25 }));
+  return state;
+}
+
+await kase('V711-24', 'invalid depth clears numeric criterion', async () => {
+  const ui = calculator('calcSgarbossa');
+  const [a, b, c] = ui.questions;
+  const [st, depth] = ui.inputs;
+  a.pick(0); b.pick(0); st.on(3); depth.on(10);
+  assert.match(ui.title, /POSITIVE/);
+  for (const value of [0, NaN]) {
+    depth.on(value);
+    assert.match(ui.title, /Answer the three criteria/);
+    assert.equal(c.selected, null);
+  }
+  c.pick(0);
+  assert.match(ui.title, /Negative/);
+  c.pick(1);
+  assert.match(ui.title, /POSITIVE/);
 });

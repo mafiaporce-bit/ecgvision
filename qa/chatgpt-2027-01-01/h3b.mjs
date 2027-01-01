@@ -117,7 +117,7 @@ kase("H66", async () => {
 
 // ---- offline worker (sw.js) in Node with stand-in caches and network (same approach as tests/sw.test.mjs)
 const swCode = fs.readFileSync(path.join(SRC, "sw.js"), "utf8");
-const pg = (txt, status = 200, ct = "text/html") => ({ ok: status >= 200 && status < 300, status, type: "basic", body: txt, ct, clone() { return pg(txt, status, ct); } });
+const pg = (txt, status = 200, ct = "text/html") => ({ ok: status >= 200 && status < 300, status, type: "basic", body: txt, ct, headers: { get: (k) => (String(k).toLowerCase() === "content-type" ? ct : null) }, clone() { return pg(txt, status, ct); } });
 function world(net, savedPage, opt = {}) {
   const store = new Map(); if (savedPage) store.set("/index.html", pg(savedPage)); const flags = { skip: 0 };
   const key = (k) => (typeof k === "string" ? k : new URL(k.url).pathname);

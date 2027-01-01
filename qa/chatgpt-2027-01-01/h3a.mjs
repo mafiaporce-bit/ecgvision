@@ -171,9 +171,9 @@ kase("H47", async () => {
 });
 kase("H48", async () => {
   const f = F({ L: X.nul() }); const r = await runX({ fast: f, thorough: f }, 50, async (page) => { await page.waitForTimeout(600); return null; });
-  const lg = (r.lessons || []).filter((b) => b.verdict === "log" || b.verdict === "update").map((b) => b.verdict + ":" + (b.entry || {}).decision + (b.entry && b.entry.unreadable !== undefined ? " unreadable=" + b.entry.unreadable : "") + " '" + S((b.entry || {}).criterion).slice(0, 40) + "'");
+  const lg = (r.lessons || []).filter((b) => b.verdict === "log" || b.verdict === "update").map((b) => b.verdict + ":" + (b.entry || {}).decision + (b.entry && b.entry.kind ? " kind=" + b.entry.kind : "") + " '" + S((b.entry || {}).criterion).slice(0, 40) + "'");
   const hd = (r.hand.match(/Decision: [^·]*/) || [""])[0];
-  return [/No reading/i.test(r.big) && (/not fully met, consult UMOC/.test(hd) || lg.some((x) => /^log:consult/.test(x))), `all 12 leads unreadable: box "${r.big}" | handover "${hd}" (triage: ${(r.hand.match(/Triage: [^·]*/) || [""])[0]}) | logged: [${lg}]`];
+  return [/No reading/i.test(r.big) && (/not fully met, consult UMOC/.test(hd) || lg.some((x) => /^log:consult(?! kind=)/.test(x))), `all 12 leads unreadable: box "${r.big}" | handover "${hd}" (triage: ${(r.hand.match(/Triage: [^·]*/) || [""])[0]}) | logged: [${lg}]`];
 });
 kase("H49", async () => {
   const f = F({}, { xl: { V7: [0.5, "u"], V8: [0.5, "u"] } }); const r = await quick({ fast: f, thorough: f }, 50); const js = (r.hand.match(/J-points[^·]*(·[^·]*)?/) || [""])[0];

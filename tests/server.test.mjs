@@ -16,6 +16,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "eqg-srv-"));
 fs.cpSync(path.join(HERE, "stubs/blobs"), path.join(tmp, "node_modules/@netlify/blobs"), { recursive: true });
 fs.copyFileSync(path.join(SRC, "netlify/edge-functions/read.js"), path.join(tmp, "read.mjs"));
 fs.copyFileSync(path.join(SRC, "netlify/functions/read-background.mjs"), path.join(tmp, "bg.mjs"));
+fs.copyFileSync(path.join(SRC, "netlify/functions/lessons.mjs"), path.join(tmp, "lessons.mjs")); // 7.11: for the check that read.js and lessons.mjs agree
 
 const ENV = { APP_ACCESS_CODE: "team", ANTHROPIC_API_KEY: "sk-test-good", ADMIN_CODE: "adm" };
 globalThis.Netlify = { env: { get: (k) => ENV[k] } };
@@ -65,10 +66,13 @@ function anthropic(init) {
 const { default: edge } = await import(path.join(tmp, "read.mjs"));
 const { default: bg } = await import(path.join(tmp, "bg.mjs"));
 const pending = [];
+const BGS = { starts: 0, down: false }; // 7.11: how many jobs were handed to the background reader; "down" = it does not answer
 globalThis.fetch = async (u, init = {}) => {
   const url = String(u);
   if (url.startsWith("https://api.anthropic.com/")) return anthropic(init);
   if (url.includes("/.netlify/functions/read-background")) {
+    if (BGS.down) return new Response(null, { status: 500 });
+    BGS.starts++;
     const p = bg(new Request(url, { method: "POST", headers: init.headers, body: init.body })); pending.push(p);
     return new Response(null, { status: 202 });
   }
@@ -84,6 +88,7 @@ const results = [];
 let failedN = 0;
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); if (!ok) failedN++; console.log((ok ? "  PASS  " : "  FAIL  ") + name + (detail ? "  ->  " + detail : "")); };
 const brief = (o) => JSON.stringify(o).slice(0, 230);
+const ID2 = (out) => out.length === 2 && out.every((o) => o.status === 200 && o.j && typeof o.j.id === "string" && o.j.id.length > 10); // both start requests answered with a job id
 const sentSampling = () => API.calls.filter((b) => "temperature" in b || "top_p" in b || "top_k" in b).length;
 
 console.log("\n=== " + LABEL + " ===");
@@ -198,6 +203,82 @@ if (LABEL.startsWith("NEW")) {
   globalThis.__BLOBS.get("ecg-jobs").set("img/legacy1-abcdef", JSON.stringify(IMG));
   const RL = await readJob({ prompt: "p\n#DYNAMIC\nx", img: "legacy1-abcdef", effort: "fast" });
   check("photos stored by the previous server version still read", RL.done && RL.done.status === "done", brief(RL.done || RL.start).slice(0, 90));
+  // ---------- 7.11 (M29): the same start sent twice is ONE job ----------
+  setEnv({});
+  const JS = globalThis.__BLOBS.get("ecg-jobs"), rqKeysOf = (rq) => [...JS.keys()].filter((k) => k.startsWith("rq/") && k.endsWith("-" + rq));
+  const U = await post({ upload: true, images: IMG }), U2 = await post({ upload: true, images: IMG });
+  const P = { prompt: "p\n#DYNAMIC\nx", img: U.j.img, effort: "fast" };
+  const twice = async (fn) => { const b0 = BGS.starts, a0 = API.calls.length; const out = await fn(); await Promise.all(pending.splice(0)); return { out, bg: BGS.starts - b0, ai: API.calls.length - a0 }; };
+  let X = await twice(async () => [await post(P), await post(P)]);
+  check("M29 control: the same start twice WITHOUT a request id is two jobs, as before", ID2(X.out) && X.out[0].j.id !== X.out[1].j.id && X.bg === 2 && X.ai === 2 && !("dup" in X.out[1].j), brief({ bg: X.bg, ai: X.ai }));
+  X = await twice(async () => [await post({ ...P, rq: "rq-test-0001" }), await post({ ...P, rq: "rq-test-0001" })]);
+  const J1 = X.out[0].j.id;
+  check("M29: the same start sent again with the same request id gets the SAME job, and nothing new is queued", ID2(X.out) && X.out[1].j.id === J1 && X.out[1].j.dup === true && !("dup" in X.out[0].j) && X.bg === 1 && X.ai === 1, brief({ same: X.out[1].j.id === J1, dup: X.out[1].j.dup, bg: X.bg, ai: X.ai }));
+  const G1 = await get("?id=" + J1);
+  X = await twice(async () => [await post({ ...P, rq: "rq-test-0001" })]);
+  check("M29: a retry that comes after the job has finished still gets that job and its result", G1.j.status === "done" && X.out[0].j.id === J1 && X.bg === 0 && (await get("?id=" + J1)).j.status === "done", brief({ status: G1.j.status, bg: X.bg }));
+  check("M29: the request id is stored under rq/ with the server's hour in front (so the clean-up can date it)", rqKeysOf("rq-test-0001").length === 1 && /^rq\/[a-z0-9]{8}-rq-test-0001$/.test(rqKeysOf("rq-test-0001")[0]) && JSON.parse(JS.get(rqKeysOf("rq-test-0001")[0])).id === J1, rqKeysOf("rq-test-0001").join(" "));
+  X = await twice(async () => [await post({ ...P, rq: "rq-reader-A1" }), await post({ ...P, rq: "rq-reader-B2" })]);
+  check("M29 control: two DIFFERENT request ids (the two Double-check readers) are two jobs", ID2(X.out) && X.out[0].j.id !== X.out[1].j.id && X.bg === 2 && X.ai === 2 && !X.out[1].j.dup, brief({ bg: X.bg, ai: X.ai }));
+  X = await twice(async () => [await post({ ...P, img: U2.j.img, rq: "rq-test-0001" }), await post({ ...P, effort: "", rq: "rq-reader-A1" })]);
+  check("M29: the same request id with OTHER photos or another thinking level is a new job, never the old answer", ID2(X.out) && X.out[0].j.id !== J1 && !X.out[0].j.dup && !X.out[1].j.dup && X.bg === 2, brief({ bg: X.bg, dup: [X.out[0].j.dup, X.out[1].j.dup] }));
+  X = await twice(async () => [await post({ ...P, rq: "short" }), await post({ ...P, rq: "short" }), await post({ ...P, rq: "bad id with spaces!" }), await post({ ...P, rq: "bad id with spaces!" }), await post({ ...P, rq: 12345678 })]);
+  check("M29 control: a request id of the wrong shape is ignored (the read still starts)", X.out.every((o) => o.status === 200 && o.j.id && !o.j.dup) && new Set(X.out.map((o) => o.j.id)).size === 5 && X.bg === 5 && rqKeysOf("short").length === 0, brief({ bg: X.bg }));
+  globalThis.__BLOB_SLOW = 3; // storage takes a moment, so both copies look for the request id before either has saved it
+  X = await twice(async () => Promise.all([post({ ...P, rq: "rq-same-moment" }), post({ ...P, rq: "rq-same-moment" })]));
+  globalThis.__BLOB_SLOW = 0;
+  check("M29: two copies at the very same moment are one job (storage library with write-only-if-new, version 10 on)", ID2(X.out) && X.out[0].j.id === X.out[1].j.id && X.bg === 1 && X.ai === 1 && X.out.filter((o) => o.j.dup).length === 1, brief({ bg: X.bg, ai: X.ai }));
+  globalThis.__OLD_BLOB_LIB = true; // the library version the site has now (8.x) ignores write-only-if-new
+  X = await twice(async () => [await post({ ...P, rq: "rq-old-library" }), await post({ ...P, rq: "rq-old-library" })]);
+  check("M29: with the older storage library a retry (one after the other) is still one job", ID2(X.out) && X.out[0].j.id === X.out[1].j.id && X.out[1].j.dup === true && X.bg === 1, brief({ bg: X.bg }));
+  globalThis.__OLD_BLOB_LIB = false;
+  // a job that was stopped, or that failed, is not handed out again
+  X = await twice(async () => [await post({ ...P, rq: "rq-stopped-01" })]); const JX = X.out[0].j.id;
+  await edge(new Request("http://app.test/api/read?id=" + JX + "&cancel=1", { method: "DELETE", headers: { "x-access-code": "team" } }));
+  X = await twice(async () => [await post({ ...P, rq: "rq-stopped-01" })]);
+  check("M29: a job that was stopped is not handed out again (the retry starts a new one)", X.out[0].j.id && X.out[0].j.id !== JX && !X.out[0].j.dup && X.bg === 1, brief(X.out[0].j));
+  setEnv({ ANTHROPIC_API_KEY: "sk-test-expired" });
+  X = await twice(async () => [await post({ ...P, rq: "rq-failed-001" })]); const JF = X.out[0].j.id, GF = await get("?id=" + JF);
+  X = await twice(async () => [await post({ ...P, rq: "rq-failed-001" })]);
+  check("M29: a job that ended with an error is not handed out again", GF.j.status === "error" && X.out[0].j.id !== JF && !X.out[0].j.dup && X.bg === 1, brief({ first: GF.j.error, bg: X.bg }));
+  setEnv({});
+  // nothing stored yet for a young job = still waiting (same rule as the status request); nothing stored for an old one = gone
+  X = await twice(async () => [await post({ ...P, rq: "rq-young-0001" })]); const JY = X.out[0].j.id; JS.delete("done/" + JY);
+  X = await twice(async () => [await post({ ...P, rq: "rq-young-0001" })]);
+  const yOk = X.out[0].j.id === JY && X.out[0].j.dup === true && X.bg === 0;
+  { const k = rqKeysOf("rq-young-0001")[0], v = JSON.parse(JS.get(k)); v.id = (Date.now() - 180000).toString(36) + "-abcdefghij"; JS.set(k, JSON.stringify(v)); }
+  X = await twice(async () => [await post({ ...P, rq: "rq-young-0001" })]);
+  check("M29: a job just started with nothing stored yet counts as waiting; after 2 minutes with nothing stored it is gone and the retry starts a new job", yOk && X.out[0].j.id && !X.out[0].j.dup && X.bg === 1 && JSON.parse(JS.get(rqKeysOf("rq-young-0001")[0])).id === X.out[0].j.id, brief({ young: yOk, bg: X.bg }));
+  // clean-up: the background reader's own clean-up removes old rq entries with the results (no change to that file)
+  const hour = Math.floor(Date.now() / 3600000) * 3600000;
+  JS.set("rq/" + (hour - 5 * 3600000).toString(36) + "-rq-old-entry1", JSON.stringify({ id: "x", h: "y" })); JS.set("rq/" + (hour - 3600000).toString(36) + "-rq-last-hour1", JSON.stringify({ id: "x", h: "y" }));
+  await twice(async () => [await post({ ...P, rq: "rq-cleanup-01" })]);
+  check("M29: an rq entry from 5 hours ago is removed by the normal clean-up; fresh ones stay", rqKeysOf("rq-old-entry1").length === 0 && rqKeysOf("rq-last-hour1").length === 1 && rqKeysOf("rq-cleanup-01").length === 1, [...JS.keys()].filter((k) => k.startsWith("rq/")).length + " rq entries");
+  { const k = "rq/" + (hour - 3600000).toString(36) + "-rq-last-hour2"; X = await twice(async () => [await post({ ...P, rq: "rq-last-hour2" })]); const own = rqKeysOf("rq-last-hour2")[0]; JS.set(k, JS.get(own)); JS.delete(own);
+    const again = await twice(async () => [await post({ ...P, rq: "rq-last-hour2" })]);
+    check("M29: a retry just after the clock hour changed is still recognised", again.out[0].j.id === X.out[0].j.id && again.out[0].j.dup === true && again.bg === 0, brief(again.out[0].j)); }
+  // the background reader does not take the job: the read is streamed as before and no rq entry is left behind
+  BGS.down = true;
+  const D = await edge(new Request("http://app.test/api/read", { method: "POST", headers: { "content-type": "application/json", "x-access-code": "team" }, body: JSON.stringify({ ...P, rq: "rq-bg-down-01" }) }));
+  const dText = await D.text(); BGS.down = false;
+  check("M29: when the job cannot be queued the read is streamed as before and its rq entry is removed", D.status === 200 && /event-stream/.test(D.headers.get("content-type") || "") && dText.includes("message_stop") && rqKeysOf("rq-bg-down-01").length === 0, D.headers.get("content-type"));
+  const Mi = await post({ ...P, img: "zzzzzzzz-nophotos1", rq: "rq-nophoto-01" });
+  check("control: a read for photos that are no longer stored says img_missing, and stores no rq entry", Mi.status === 409 && Mi.j.error === "img_missing" && rqKeysOf("rq-nophoto-01").length === 0, brief(Mi.j));
+
+  // ---------- 7.11 (M23): the lessons the Learning page marks as "sent" are the ones in the AI's prompt ----------
+  process.env.ADMIN_CODE = "adm";
+  const { default: lessonsFn } = await import(path.join(tmp, "lessons.mjs"));
+  const les = async (method, body, admin) => { const h = { "content-type": "application/json", "x-access-code": "team" }; if (admin) h["x-admin-code"] = "adm"; const r = await lessonsFn(new Request("http://app.test/api/lessons", { method, headers: h, body: body ? JSON.stringify(body) : undefined })); return r.json(); };
+  const lessonBody = (text) => ({ verdict: "corrected", lesson: { reviewed: true, text, final: "test", leads: ["V1"], role: "ACP" }, reading: "x" });
+  const promptText = async () => { API.calls.length = 0; await readJob({ prompt: "p\n#DYNAMIC\nx", img: U.j.img, effort: "fast" }); return API.calls[API.calls.length - 1].messages[0].content.filter((c) => c.type === "text").map((c) => c.text).join("\n"); };
+  for (let i = 1; i <= 3; i++) await les("POST", lessonBody("SYN-LESSON " + String(i).padStart(2, "0") + " V1 check"), true);
+  await les("POST", lessonBody("SYN-WAITING lesson not approved"), false);
+  let LG = await les("GET"), PT = await promptText();
+  check("M23 control: 3 approved lessons are all marked sent and all in the prompt; the waiting one is neither", LG.lessons.filter((l) => l.sent).length === 3 && LG.lessons.filter((l) => l.sent).every((l) => PT.includes(l.text)) && LG.lessons.some((l) => l.pending && l.sent === false) && !PT.includes("SYN-WAITING"), LG.lessons.map((l) => (l.sent ? "S" : "-")).join(""));
+  for (let i = 4; i <= 26; i++) await les("POST", lessonBody("SYN-LESSON " + String(i).padStart(2, "0") + " V1 check"), true);
+  LG = await les("GET"); PT = await promptText();
+  const inPrompt = LG.lessons.filter((l) => PT.includes(l.text)).map((l) => l.text), marked = LG.lessons.filter((l) => l.sent).map((l) => l.text);
+  check("M23: with 26 approved lessons the ones marked sent are exactly the ones in the AI's prompt (25; the oldest is left out and marked so)", marked.length === 25 && LG.sentMax === 25 && JSON.stringify(inPrompt) === JSON.stringify(marked) && !PT.includes("SYN-LESSON 01 ") && LG.lessons.find((l) => l.text.startsWith("SYN-LESSON 01 ")).sent === false && PT.includes("SYN-LESSON 26 "), marked.length + " marked, " + inPrompt.length + " in the prompt");
 }
 console.log("\n" + LABEL + ": " + (results.length - failedN) + " of " + results.length + " checks passed");
 fs.rmSync(tmp, { recursive: true, force: true });

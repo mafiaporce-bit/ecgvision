@@ -63,3 +63,14 @@ test("H11 only affirmative Normal ECG triggers the guard",async()=>{
     assert.equal(await decision(line,{L:pair}),"met",line);
   assert.equal(await decision(["Normal ECG","No abnormal ST findings"],{L:pair}),"consult");
 });
+test("H12 preserve urgent review without relabeling acute non-ST as STEMI",async()=>{
+  for(const line of ["Acute non-ST elevation myocardial infarction","Acute non-ST-elevation MI","Acute NSTEMI"]){
+    const {st,hand}=await read(line);
+    assert.equal(st.decision,"consult",line);
+    assert.doesNotMatch(st.criterion+hand,/reports STEMI/i);
+    assert.ok(st.reasoning.includes(line));
+  }
+  assert.equal((await read("Acute ST elevation myocardial infarction")).st._mon,"stemi");
+  assert.equal(await decision("Non-ST elevation myocardial infarction"),"not_met");
+  assert.equal(await decision("No acute non-ST elevation MI"),"not_met");
+});

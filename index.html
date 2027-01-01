@@ -2757,7 +2757,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(st.decision==="met"&&silent&&!wide)return {changed:"none",text:rhythm+", "+S(st.criterion).replace(/^\([ivx]+\)\s*/i,"")+(st.basis&&st.basis.extra&&st.basis.extra.length?" (ST elevation in "+st.basis.extra.join(", ")+")":""),
       note:"The reader's own wording was "+q(raw.slice(0,140))+". The final result meets criterion "+S(st.criterion)+", so the line above is written from the result."};
     if(st._mon==="normal")return {text:raw,note:"This is the photo read's wording. The monitor's own analysis printed "+q("Normal ECG")+": see the decision above."};
-    if(st._mon==="stemi")return {text:raw,note:"This is the photo read's wording. The monitor's own analysis printed "+q(S(d._mon&&d._mon.stemi&&d._mon.stemi.text)||"STEMI")+": see the decision above."};
+    if(["stemi","acuteMI","acuteNonST"].includes(st._mon))return {text:raw,note:"This is the photo read's wording. The monitor's own analysis printed "+q(S(d._mon&&d._mon[st._mon]&&d._mon[st._mon].text)||"STEMI")+": see the decision above."};
     return {text:raw,note:""};}
   window.__headline=d=>headline(d||lastReport);
   window.__handover=d=>{try{return handoverText(d||lastReport);}catch(e){return "";}};
@@ -4038,9 +4038,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const notNormal=pick(/\babnormal\w*|\bborderline\b|otherwise normal/i);
     const bifPattern=/\b(?:bifascicular block|(?:rbbb|right bundle[-‐‑– ]branch block)\s*(?:with|and|\+|,|\/)\s*(?:lafb|left anterior fascicular block))\b/i;
     const bif=pick(bifPattern,/incomplete/i);
+    const acuteNonST=pick(/\bacute\s+(?:nstemi|non[-‐‑– ]?st[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i);
     return {all:all.slice(0,400),
       normal:!!(normal&&normal.hard&&!notNormal),
-      stemi:pick(/meets st[- ]elevation mi|st[- ]elevation mi criteria|\bst[-‐‑– ]elevation mi\b|\bstemi\b|\bacute [^,]{0,30}?\b(?:mi|infarct(?:ion)?)\b|\b(?:mi|infarct(?:ion)?),?\s+acute\b|\bst[-‐‑– ]elevation[^|]{0,40}(infarct|injury)/i,/\bsubacute\b/i,/meets st[- ]elevation mi|st[- ]elevation mi criteria|acute mi suspected/i),
+      stemi:pick(/\b(?:meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi(?: criteria)?|stemi|st[-‐‑– ]elevation[^,]{0,40}(?:infarct(?:ion)?|injury))\b/i,/\bsubacute\b/i,/meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi criteria/i),
+      acuteNonST,
+      acuteMI:pick(/\b(?:acute (?!non[-‐‑– ]?st|nstemi)[^,]{0,30}?\b(?:mi|infarct(?:ion)?)|(?:mi|infarct(?:ion)?),?\s+acute)\b/i,/\bsubacute\b/i,/acute mi suspected/i),
       lvh:pick(/left ventricular hypertrophy|\blvh\b/i),
       lbbb:pick(/left bundle[-‐‑– ]branch block|\blbbb\b/i,/incomplete/i),
       rbbb:pick(/right bundle[-‐‑– ]branch block|\brbbb\b/i,/incomplete/i),
@@ -4060,10 +4063,14 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(d._monSet.length)d._monNote="The monitor's own analysis printed "+d._monSet.join(" and ")+", which the photo read did not report as a block. The monitor measures the real signal, so the STEMI check treats it as present.";}
   // After the criteria: the result must not flatly contradict the monitor's own statement.
   function monitorGuard(d){const m=d&&d._mon,st=d&&d.stemi;if(!m||!st||st._mon)return false;const L=d.leads||{},q=t=>"“"+t+"”";
-    if(m.stemi&&m.stemi.hard&&st.decision==="not_met"){st._mon="stemi";st.decision="consult";st.criterion="The monitor's own analysis reports STEMI";
-      st.reasoning="The monitor printed "+q(m.stemi.text)+", but this photo read did not measure ST elevation that meets the criteria. The monitor measures the real signal and a photo read can miss it: look at the paper now. If you see ST elevation, treat it as STEMI and call UMOC.";
-      st.warnings=["The monitor's own analysis and this photo read disagree. Do not rely on a NO: check the paper and call UMOC."].concat(st.warnings||[]);
-      (st.checks=st.checks||[]).push({ok:null,t:"(Monitor) The monitor printed "+q(m.stemi.text)+". The photo read alone is not accepted as a NO: check the paper, call UMOC."});return true;}
+    // Keep the existing urgent disagreement guard. Only a STEMI statement is quoted as STEMI.
+    const alert=[["stemi","STEMI"],["acuteNonST","acute non-ST elevation MI"],["acuteMI","acute MI"]].find(([k])=>m[k]&&m[k].hard);
+    if(alert&&st.decision==="not_met"){const [key,label]=alert,line=m[key].text;st._mon=key;st.decision="consult";st.criterion="The monitor's own analysis reports "+label;
+      st.reasoning="The monitor printed "+q(line)+(key==="stemi"?
+        ", but this photo read did not measure ST elevation that meets the criteria. The monitor measures the real signal and a photo read can miss it: look at the paper now. If you see ST elevation, treat it as STEMI and call UMOC.":
+        ". The photo measurements alone cannot resolve this alert. Check the paper now and call UMOC.");
+      st.warnings=[(key==="stemi"?"The monitor's own analysis and this photo read disagree. ":"")+"Do not rely on a NO: check the paper and call UMOC."].concat(st.warnings||[]);
+      (st.checks=st.checks||[]).push({ok:null,t:"(Monitor) The monitor printed "+q(line)+". The photo read alone is not accepted as a NO: check the paper, call UMOC."});return true;}
     if(m.normal&&st.decision==="met"){const bs=st.basis||{},met=(bs.leads||st.metLeads||[]).concat(bs.extra||[]); // 7.9: the leads of the criterion that was met, also for (iv)
       // 7.11: also when one complete neighbouring pair is confirmed and OTHER leads were read from the photo only (before, the extra photo leads cancelled the confirmed pair)
       const ex=k=>!!(L[k]&&L[k].stj_exact),vp=CONTIG.filter(([a,b])=>met.includes(a)&&met.includes(b)&&ex(a)&&ex(b)),vl=[...new Set(vp.flat())];
@@ -4072,7 +4079,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       st.reasoning="This photo read measured ST changes meeting the criteria"+(met.length?" in "+met.join(", "):"")+", but the monitor itself printed "+q("Normal ECG")+". The monitor measures the real signal, and a photo read can be out by half a millimetre or more: check "+(met.length?"these leads":"the leads")+" on the paper. If you see ST elevation, treat it as STEMI and call UMOC.";
       st.warnings=["The monitor's own analysis and this photo read disagree about ST elevation. Check the paper before activating."].concat(st.warnings||[]);
       (st.checks=st.checks||[]).push({ok:null,t:"(Monitor) The monitor printed "+q("Normal ECG")+". A photo read alone is not accepted as a YES against it: check "+(met.length?met.join(", "):"the leads")+" on the paper."});return true;}
-    if(m.stemi&&!m.stemi.hard&&st.decision==="not_met"){st._mon="stemi_soft";st.warnings=(st.warnings||[]).concat(["The monitor's statement mentions "+q(m.stemi.text)+". This read found no criterion met: look at those leads on the paper."]);}
+    const softMI=m.stemi||m.acuteNonST||m.acuteMI;
+    if(softMI&&!softMI.hard&&st.decision==="not_met"){st._mon="stemi_soft";st.warnings=(st.warnings||[]).concat(["The monitor's statement mentions "+q(softMI.text)+". This read found no criterion met: look at those leads on the paper."]);}
     return false;}
   // ---------- Service protocol: ESC 2023 STEMI activation table, applied in code ----------
   // 7.5: a photo value is cut DOWN to the half box below it (0.75 -> 0.5, 2.3 -> 2, -0.9 -> -0.5), never rounded up:

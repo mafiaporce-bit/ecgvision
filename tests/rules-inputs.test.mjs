@@ -101,3 +101,17 @@ test('H20 • noncritical rhythm disagreement reaches the handover in both order
     assert.notEqual(d._rhythm.level,'critical');
   }
 });
+test('H37 • both printed patient copies are checked against entered values',async()=>{
+  const env={age:40,sex:'Male'};
+  for(const [other,leads,expected] of [[{sex:'F',age:'40'},{V2:1.5,V3:1.5},/Printout shows sex F/],[{sex:'M',age:'39'},{V2:2,V3:2},/Printout shows age 39/]]){
+    const stj=fill(leads),a=app({...env,...verified(stj)}), make=pm=>raw({L:leads,pm:{...pm,stj}});
+    const same=make({age:'40',sex:'M'});
+    for(const p of pair(same,make(other))){
+      const d=await read(a,p,same);
+      warnings(d,k=>({value:String(env[k])}),String,a.v23Of);
+      assert.match(d.stemi.warnings.join(' '),expected);
+      assert.equal(Number(d._pt.age),40);
+      assert.equal(d._pt.sex,'Male');
+    }
+  }
+});

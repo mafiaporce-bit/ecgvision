@@ -3727,6 +3727,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const details=[...new Set(alerts.filter(x=>x.level===level).flatMap(x=>[x.headline,...arr(x.details)]).filter(Boolean))].sort();
       out.alert={level,headline:"Reader alerts disagree. Verify on the monitor.",details};
       (out._disagree||=[]).push("reader alert");}
+    out._printedPatients=[a,b].flatMap(d=>d._printedPatients||[{age:d.printed?.age,sex:d.printed?.sex}]);
     const [lo,hi]=qrsRange(a,b);
     if(lo<120&&hi>=120)out._qrsClash=[lo,hi];
     out._rateClash=rateConflict(a,b);
@@ -6056,11 +6057,16 @@ ${dyn}`;}
       report.appendChild(ob);}
     {const ns=nextSteps(d);if(ns.length){const x=el("div","xleads");x.appendChild(el("h3",null,"Next ECG steps"));x.appendChild(list(ns));report.appendChild(x);}}
     {const pr=d.printed||{},pa=parseInt(pr.age,10),ps=S(pr.sex).trim().toUpperCase(),ea=parseInt($("age").value,10),es=$("sex").value;
-      const mm=[];{const cut=es==="Male"&&pa>0&&ea>=0&&v23Of({age:pa,sex:es})!==v23Of({age:ea,sex:es}); // 7.9: one year matters when it crosses 40
+      const mm=[];
+      const copies=[{pa,ps},...(d._printedPatients||[]).map(p=>({pa:parseInt(p.age,10),ps:S(p.sex).trim().toUpperCase()}))];
+      for(const {pa,ps} of copies){
+        {const cut=es==="Male"&&pa>0&&ea>=0&&v23Of({age:pa,sex:es})!==v23Of({age:ea,sex:es}); // 7.9: one year matters when it crosses 40
         const ageBand=pa>0&&ea>=0&&(pa<16)!==(ea<16);
         if(pa>0&&ea>=0&&(Math.abs(pa-ea)>1||cut||ageBand))mm.push("age "+pa+" (you entered "+ea+")"+(ageBand?", crossing the under-16 rule":cut?": this changes the V2–V3 cut-off":""));}
       if(/^(M|MALE)$/.test(ps)&&es==="Female")mm.push("sex M (you entered Female)");if(/^(F|FEMALE)$/.test(ps)&&es==="Male")mm.push("sex F (you entered Male)");
-      if(mm.length)st.warnings=["Printout shows "+mm.join(" and ")+". The V2–V3 threshold depends on age and sex. Check the patient details and analyze again."].concat(st.warnings||[]);}
+      }
+      if(mm.length){const msg="Printout shows "+[...new Set(mm)].sort().join(" and ")+". The V2–V3 threshold depends on age and sex. Check the patient details and analyze again.";
+        if(!(st.warnings||[]).includes(msg))st.warnings=[msg].concat(st.warnings||[]);}}
     if(d._lowv&&!(st.warnings||[]).includes(d._lowv))st.warnings=[d._lowv].concat(st.warnings||[]);
     {const rot=Number(d._rot||d.rot)||0;if([90,180,270].includes(rot)){
       // 5.0: when the lead check confirmed every lead the right way up, a small grey note is enough.

@@ -41,3 +41,24 @@ await check('V712-26', 'Double-check rejects non-ECG replies in either order', a
     assert.ok(a.decideAgain(out,{age:55,sex:'Male'}).unreadable);
   }
 });
+
+await check('V712-21', 'critical rhythm disagreement survives reader order', async a => {
+  const one = F(), two = F({rc:'complete_block', dx:'complete AV block'});
+  for (const pair of [[one,two],[two,one]]) {
+    const d = await a.settleReads(pair);
+    assert.equal(d._rhythm.level, 'critical');
+    assert.match(flags(d), /complete.*block/i);
+    assert.match(flags(d), /disagree|conflict|check/i);
+    assert.equal(d._rhythm.actions.length, 0);
+    assert.match(a.handoverText(d), /disagree|conflict/i);
+    assert.equal(d.stemi.decision, 'not_met');
+  }
+  assert.equal((await a.settleReads([one,one]))._rhythm.level, 'none');
+  const paced = F({rc:'paced',bbb:'paced',qrs_ms:150,fl:[null,0,0,0,0,0,1,1,0]});
+  for (const pair of [[paced,one],[one,paced]]) {
+    const d = await a.settleReads(pair);
+    assert.match(flags(d), /disagree/i);
+    assert.match(flags(d), /failure to capture/i);
+    assert.equal(d.stemi.decision, 'consult');
+  }
+});

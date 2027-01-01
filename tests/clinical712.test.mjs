@@ -89,3 +89,12 @@ await check('V712-23', 'QTc label accepts the correction method', async a => {
     assert.equal(a.calcPrefill(d).qt, 400);
   }
 });
+
+await check('V712-24', 'printed QTc and QT follow explicit label order', async a => {
+  for (const value of ['QTc/QT 501/400 ms', 'QT/QTc 400/501 ms', '400/501 ms']) {
+    const d = await a.settleReads([qt(value)]);
+    assert.match(flags(d), /Prolonged QTc \(~501 ms/);
+    assert.equal(a.calcPrefill(d).qtcPrinted, 501);
+    assert.equal(a.calcPrefill(d).qt, 400);
+  }
+});

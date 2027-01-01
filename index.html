@@ -2577,11 +2577,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       e.style.left=(c.x0*100)+"%";e.style.top=(c.y0*100)+"%";e.style.width=((c.x1-c.x0)*100)+"%";e.style.height=((c.y1-c.y0)*100)+"%";
       const s=document.createElement("span");s.textContent=(c.neg?"−aVR = ":"")+c.k+(t&&t.val?" · "+t.val:"");e.appendChild(s);h.appendChild(e);});}
   function lvPageOf(k){const cur=Math.max(0,Math.min(LV.fi||0,files.length-1));const lay=LV.lay;if(!lay||lay.pages<2)return cur;const pi=lay.pg.findIndex(g=>g.cols.flat().some(x=>x.replace("-aVR","aVR")===k));return pi>=0?Math.min(pi,files.length-1):cur;}
-  function lvLoad(fi){LV.stripDraw=null;return new Promise(res=>{LV.fi=fi;if(LV.meas&&LV.meas.calMode){LV.meas.calMode=0;LV.meas.calY=null;try{$("lvCalib").setAttribute("aria-pressed","false");toast("Calibration stopped: the photo changed. Tap Calibrate again on this photo.");}catch(e){}}const f=files[fi];if(!f){res();return;}if(LV.url){try{URL.revokeObjectURL(LV.url);}catch(e){}}const u=URL.createObjectURL(f);LV.url=u;const im=$("lvImg");
+  function lvLoad(fi){LV.stripDraw=null;return new Promise(res=>{LV.fi=fi;
+    if(LV.resultTiles)LV.tiles=LV.measured==null||LV.measured===fi?LV.resultTiles:[];
+    if(LV.meas&&LV.meas.calMode){LV.meas.calMode=0;LV.meas.calY=null;try{$("lvCalib").setAttribute("aria-pressed","false");toast("Calibration stopped: the photo changed. Tap Calibrate again on this photo.");}catch(e){}}const f=files[fi];if(!f){res();return;}if(LV.url){try{URL.revokeObjectURL(LV.url);}catch(e){}}const u=URL.createObjectURL(f);LV.url=u;const im=$("lvImg");
     im.onload=()=>{LV.iw=im.naturalWidth;LV.ih=im.naturalHeight;const st=$("lvStage"),W=st.clientWidth||300,H=st.clientHeight||300;LV.fit=Math.min(W/LV.iw,H/LV.ih);im.style.width=(LV.iw*LV.fit)+"px";im.style.height=(LV.ih*LV.fit)+"px";
       const canBox=!LV.rotNote&&LV.lay&&LV.lay.pages;LV.cells=canBox?lvCells(LV.lay,fi,paperArea(im)):[];lvDrawCells();$("lvPhoto").textContent="Photo "+(fi+1)+" of "+files.length;
       const note=$("lvNote");note.hidden=false;
-      if(LV.rotNote)note.textContent="The reader turned this photo to read it, so lead boxes are not shown. Pinch to zoom on the trace.";
+      if(LV.measured!=null&&LV.measured!==fi)note.textContent="Measurements belong to photo "+(LV.measured+1)+". This photo is shown for comparison.";
+      else if(LV.rotNote)note.textContent="The reader turned this photo to read it, so lead boxes are not shown. Pinch to zoom on the trace.";
       else if(!LV.lay)note.textContent="Choose your printout layout on the Analyze page to see lead boxes.";
       else if(!LV.lay.pages)note.textContent="Strip printout: lead boxes need a page layout. Pinch to zoom on the labelled sections.";
       else{note.textContent="Boxes are approximate (from the layout you chose, not from the reader). Check the printed label inside each box.";setTimeout(()=>{if(LV.on&&LV.fi===fi)note.hidden=true;},6000);}
@@ -2601,9 +2604,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     LV.tiles=[...report.querySelectorAll(".leadmap .lead")].map(e=>{const b=e.querySelector("b"),jv=e.querySelector(".jv"),sp=e.querySelector("span");return {k:b?b.textContent:"",cls:[...e.classList].filter(c=>c!=="lead"),val:(jv?jv.textContent:sp?sp.textContent:"").replace(/\s+/g," ").trim()};});
     LV.lay=layGet();LV.on=true;LV.sel=k||null;LV.grid=true;$("lvGrid").setAttribute("aria-pressed","true");const rot=Number(d._rot||d.rot)||0;LV.rotNote=[90,180,270].includes(rot);
     $("lvOv").hidden=false;$("lvPhoto").hidden=files.length<2;window.__track&&window.__track("leadmap",{lead:k||""});
-    LV.fi=0; // 7.11: a new opening never starts on the photo number of the patient before
+    // On serial printouts the result belongs only to the explicitly measured recording.
+    const mi=d.measured_image;LV.resultTiles=LV.tiles;
+    LV.measured=(!LV.lay?.pages||LV.lay.pages===1)&&Number.isInteger(mi)&&mi>0&&mi<=files.length?mi-1:null;
+    LV.fi=LV.measured??0;
     stripsImgs={};if(LV.meas){LV.meas.on=false;LV.meas.calMode=0;LV.meas.drag=null;LV.meas.base=null;LV.meas.jp=null;$("lvMeasure").setAttribute("aria-pressed","false");$("lvCalib").setAttribute("aria-pressed","false");$("lvBase").hidden=true;$("lvJ").hidden=true;}lvView("photo");
-    await lvLoad(k?lvPageOf(k):0);lvChips();if(k)lvGo(k);}
+    await lvLoad(k?lvPageOf(k):LV.fi);lvChips();if(k)lvGo(k);}
   window.__lvOpen=lvOpen;
   function lvClose(){LV.stripDraw=null;LV.on=false;stripsImgs={};$("lvOv").hidden=true;if(LV.url){try{URL.revokeObjectURL(LV.url);}catch(e){}LV.url=null;}$("lvImg").removeAttribute("src");LV.ptrs.clear();}
   $("lvClose").onclick=lvClose;

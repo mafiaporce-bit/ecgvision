@@ -46,3 +46,38 @@ await kase("V712-33","minus signs survive compact J-point parsing",async()=>{
   }
   assert.equal((await a.settleReads([F()])).stemi.decision,"not_met");
 });
+
+const source=fs.readFileSync(new URL("../index.html",import.meta.url),"utf8");
+const section=(start,end)=>{
+  const i=source.indexOf("  "+start),j=source.indexOf("\n  "+end,i+1);
+  assert.ok(i>=0&&j>i);
+  return source.slice(i,j);
+};
+await kase("V712-34","only the measured serial photo gets result labels",async()=>{
+  const ui={},get=k=>ui[k]??={style:{},setAttribute(){},naturalWidth:800,naturalHeight:600};
+  const tile={querySelector:s=>({textContent:s==="b"?"V4":"+2"}),classList:["lead","ste"]};
+  const run=new Function("$","tile",`
+    const files=["A","B"], window={}, report={querySelectorAll:()=>[tile]}, LV={};
+    let lastReport={measured_image:2},stripsImgs={};
+    const layGet=()=>({pages:lastReport.layoutPages??1}),URL={createObjectURL:f=>f,revokeObjectURL(){}};
+    const noop=()=>{},lvDrawCells=noop,lvFitView=noop,lvCalRun=noop,lvChips=noop,lvGo=noop,lvView=noop,lvCells=()=>[],paperArea=noop,setTimeout=noop;
+    ${section("function lvPageOf(","function lvChips(")}
+    ${section("async function lvOpen(","window.__lvOpen=")}
+    return {LV,lvOpen,lvLoad,lastReport};
+  `)(get,tile);
+  const load=async p=>{get("lvImg").onload();await p};
+  await load(run.lvOpen("V4"));
+  assert.equal(get("lvImg").src,"B");
+  assert.equal(run.LV.tiles[0].val,"+2");
+  await load(run.lvLoad(0));
+  assert.equal(run.LV.tiles.length,0);
+  await load(run.lvLoad(1));
+  assert.equal(run.LV.tiles[0].val,"+2");
+  run.lastReport.layoutPages=0;
+  await load(run.lvOpen(null));
+  assert.equal(get("lvImg").src,"B");
+  run.lastReport.measured_image=0;
+  await load(run.lvOpen(null));
+  assert.equal(get("lvImg").src,"A");
+  assert.equal(run.LV.tiles[0].val,"+2");
+});

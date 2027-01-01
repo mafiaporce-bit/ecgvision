@@ -25,3 +25,19 @@ await kase("V712-01", "a single printed copy stays together across disagreement 
   const split = await page({stj: close({V4: 2}, {V5: 2})}).settleReads([F()]);
   assert.equal(split.stemi.decision, "not_met");
 });
+
+await kase("V712-02", "combined pages cannot confirm a selected serial tracing", async () => {
+  const api = page({ nPhotos: 2, stj: close(table(pair(2))) });
+  const pages = F({}, {mi: 0}), latest = F({}, {mi: 2, ser: ["serial"]});
+  for (const reads of [[pages, latest], [latest, pages]]) {
+    const d = await api.settleReads(reads);
+    assert.equal(d.stemi.blocked, true);
+    assert.equal(api.needsThorough(d), false);
+    assert.equal(api.calcPrefill(d).read, false);
+  }
+  assert.equal((await api.settleReads([pages, pages])).stemi.decision, "met");
+  assert.equal((await api.settleReads([latest, latest])).stemi.decision, "not_met");
+  const photo = page({nPhotos: 2});
+  const a = F({ L: pair(2) }, { mi: 0 });
+  assert.equal((await photo.confirm(await photo.settleReads([a]), latest)).stemi.blocked, true);
+});

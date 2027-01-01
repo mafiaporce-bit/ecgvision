@@ -4176,7 +4176,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // 7.12: two different, explicitly selected serial tracings cannot confirm one another.
   function differentRecordings(a,b){
     const x=a.measured_image,y=b.measured_image;
-    return (a._nPhotos||files.length)>1&&Number.isInteger(x)&&x>0&&Number.isInteger(y)&&y>0&&x!==y;
+    return (a._nPhotos||files.length)>1&&Number.isInteger(x)&&x>=0&&Number.isInteger(y)&&y>=0&&x!==y;
   }
   function blockRecordings(d){
     d._serialMismatch=true;d._conf=null;d._rhythm=null;d._pt=ptNow();ensureRid(d);

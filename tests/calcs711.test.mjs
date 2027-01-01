@@ -173,3 +173,11 @@ await kase('V711-27', 'posterior text names one measured lead', async a => {
   assert.doesNotMatch(text, /no ST depression was measured/);
   assert.equal(d.stemi.decision, 'not_met');
 });
+
+await kase('V711-28', 'posterior note uses extra values', async a => {
+  const d = await a.settleReads([F({ qa: [0, 'Severe noise'] }, { xl: { V7: [1, 'u'], V8: [1, 'u'] } })]);
+  assert.equal(d.stemi.decision, 'consult');
+  const text = a.leadMap(d).textContent;
+  assert.match(text, /V7 \+1 mm \(needs ≥0\.5\), V8 \+1 mm \(needs ≥0\.5\)/);
+  assert.doesNotMatch(text, /null mm/);
+});

@@ -1366,7 +1366,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 (function(){
   // ===== Protocol version stamp: edit these three lines when the protocol is reviewed =====
   const PROTOCOL={name:"STEMI PPCI Pathway V1.0 – 03/2025 (UMOC & ADCDA) · ESC 2023 activation criteria",reviewedBy:"Not yet signed off",reviewDate:""};
-  const APP_VERSION="7.13.3";
+  const APP_VERSION="7.13.4";
   const $=id=>document.getElementById(id);
   let refreshHook=null,reEvalHook=null;const lastReportRef=()=>{try{return lastReport;}catch(e){return null;}};
   const root=document.documentElement;
@@ -5591,6 +5591,10 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
+    {v:"7.13.4",d:"1 Jan 2027",t:"ECG evidence and reader agreement",i:[
+      "Compare the same leads and recordings across reads. Keep disputed printed measurements and waveform findings visible for review.",
+      "Use consistent units for ECG intervals and preserve disagreements in the alerts and handover. Clinical review pending."
+    ]},
     {v:"7.13.3",d:"1 Jan 2027",t:"Bifascicular block and onset",i:[
       "A single recording cannot establish when a bifascicular block began. The report and handover keep the UMOC alert without calling this a confirmed OMI pattern."
     ]},

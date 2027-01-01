@@ -3861,7 +3861,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const inf=["II","III","aVF"].filter(k=>ge(k,1));
     if(inf.length>=2||/inferior/i.test(S(st.territory)))out.push("Record right-sided leads V3R–V4R: inferior ST elevation. STE ≥1 mm in BOTH V3R and V4R meets criterion (iii), right-ventricular infarct: avoid nitrates, give fluids per guidelines. In one of them only: discuss with UMOC.");
     const pd=["V1","V2","V3"].filter(k=>le(k,-0.5));
-    if(pd.length>=2||/posterior/i.test(S(st.criterion))||(st.omi||[]).some(x=>/posterior/i.test(x.n)))out.push("Record posterior leads V7–V9: "+(pd.length>=2?"ST depression in "+pd.join(", "):"a posterior pattern was suggested (no ST depression was measured in V1–V3)")+". STE ≥0.5 mm in two neighbouring leads of V7–V9 confirms posterior STEMI. (Criterion ii)");
+    if(pd.length>=2||/posterior/i.test(S(st.criterion))||(st.omi||[]).some(x=>/posterior/i.test(x.n)))out.push("Record posterior leads V7–V9: "+(pd.length>=2?"ST depression in "+pd.join(", "):pd.length===1?"a posterior pattern was suggested (ST depression in "+pd[0]+" only)":"a posterior pattern was suggested (no ST depression was measured in V1–V3)")+". STE ≥0.5 mm in two neighbouring leads of V7–V9 confirms posterior STEMI. (Criterion ii)");
     if(["I","aVL","V5","V6"].filter(k=>ge(k,1)).length>=2&&!inf.length)out.push("Lateral ST elevation: check V7–V9 for circumflex (LCx) involvement. (Criterion iii)");
     if(st.decision==="consult"||(st.omi||[]).length)out.push("Repeat the 12-lead every 10–15 minutes, or at once if symptoms change. Evolving changes can meet criteria later.");
     if((st.missing||[]).filter(k=>k!=="aVR").length)out.push("Photograph the full 12-lead: some leads were not in the photo.");

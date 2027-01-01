@@ -164,3 +164,12 @@ await kase('V711-26', 'edge lead recognises a stronger neighbour', async a => {
   const lone = await a.settleReads([F({ L: { V4: 1 } })]);
   assert.match(a.leadMap(lone).textContent, /lone lead/);
 });
+
+await kase('V711-27', 'posterior text names one measured lead', async a => {
+  const raw = () => F({ L: { V1: -1 }, omi: ['Posterior OMI'] });
+  const d = await a.confirm(await a.settleReads([raw()]), raw());
+  const text = a.nextSteps(d).join(' ');
+  assert.match(text, /ST depression in V1 only/);
+  assert.doesNotMatch(text, /no ST depression was measured/);
+  assert.equal(d.stemi.decision, 'not_met');
+});

@@ -92,9 +92,10 @@ await kase("V711-01", "recovery rejects a replaced photo", async () => {
 await kase("V711-02", "pending side checks never enter the cache", async () => {
   const x=open(), delayed=gate();
   x.env.stjCheck=()=>delayed.promise;
-  x.env.setTimeout=(f,n)=>setTimeout(f,n===6000?5:n).unref();
+  // Keep the shortened table deadline alive even if the scripted reply arrives late.
+  x.env.setTimeout=(f,n)=>n===6000?setTimeout(f,5):setTimeout(f,n).unref();
   const read=x.js('sessReady=true;files.push(fa);runRead("fast")');
-  await new Promise(r=>setTimeout(r,25)); await read; await new Promise(r=>setTimeout(r,10));
+  await read; await new Promise(r=>setTimeout(r,10));
   const d=x.js("lastReport"), key=d._fpKey;
   assert.ok(d._late.includes("stj"));
   assert.ok(!await x.js("cacheGet(lastReport._fpKey)"), "provisional NO was cached");

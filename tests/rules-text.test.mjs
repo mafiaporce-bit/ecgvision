@@ -58,3 +58,8 @@ test("C10 printed bifascicular block prompts review without dating it",async()=>
   assert.equal(await decision("No bifascicular block",{qrs_ms:150}),"not_met");
   assert.equal((await read("Bifascicular block",{bbb:"LBBB",qrs_ms:150})).d.conduction.bbb,"LBBB");
 });
+test("H11 only affirmative Normal ECG triggers the guard",async()=>{
+  for(const line of ["Not a normal ECG","No longer a normal ECG","Abnormal ECG",""])
+    assert.equal(await decision(line,{L:pair}),"met",line);
+  assert.equal(await decision(["Normal ECG","No abnormal ST findings"],{L:pair}),"consult");
+});

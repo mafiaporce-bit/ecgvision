@@ -3501,13 +3501,13 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // sides of a cut-off). Checked here too, so an older server file cannot pass a near-match as agreed.
     const same2=(x,y)=>x!==null&&y!==null&&x!==undefined&&y!==undefined&&Math.round(x*100)===Math.round(y*100);const cands={};
     LEADS.forEach(k=>{const a1=num(ai[k]),a2=num(ai2[k]),clash=a1!==null&&a2!==null&&!same2(a1,a2),a=a1!==null?a1:a2;
-      const useAi=()=>{if(clash){unclear.push(k);cands[k]={m:a1,a:a2,b:null};}else if(a!==null){table[k]=a;src[k]="ai";}};
+      const useAi=()=>{if(clash){unclear.push(k);cands[k]={m:a1,m2:a2,a:null,b:null};}else if(a!==null){table[k]=a;src[k]="ai";}};
       if(v){const ra=num(v.a&&v.a[k]),rb=num(v.b&&v.b[k]);const agreed=typeof v.stj[k]==="number"&&(ra===null||rb===null||same2(ra,rb));
         if(agreed){table[k]=tz2(v.stj[k]);src[k]="verified";if(a!==null&&!same2(a,table[k]))fixed.push(k+" "+a+" → "+table[k]);}
         else if(typeof v.stj[k]==="number"||(v.unclear||[]).includes(k)){
           // 5.3: the two readers disagree. The main read's own copy is the tie-breaker: a number two of the three read the same is used.
           const tie=!clash&&a!==null?[ra,rb].find(x=>same2(x,a)):undefined;
-          if(tie!==undefined){table[k]=tie;src[k]="verified";}else{unclear.push(k);cands[k]={m:a,m2:clash?a2:null,a:ra,b:rb};}}
+          if(tie!==undefined){table[k]=tie;src[k]="verified";}else{unclear.push(k);cands[k]={m:a1,m2:a2,a:ra,b:rb};}}
         else useAi();}
       else useAi();});
     // 6.7: the six limb numbers must add up (Einthoven's law).
@@ -3542,7 +3542,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       o.stj_src="ai";o.stj_exact=false;
       if(cur===null)return; // lead not in the photo: an unconfirmed number is not enough to bring it in
       if(Math.abs(cur-val)<0.75){if(o.stj_trace===undefined)o.stj_trace=halfDown(cur);o.j_mm=val/f;o.stj_val=true;add(o,"printed STJ "+val+" mm (not confirmed; agrees with the trace)");}
-      else{chk.push(k+" (read as "+sg(val)+" mm, trace looks about "+halfDown(cur)+" mm)");o.stj_check=true;o.stj_alt=val;add(o,"printed STJ read as "+val+" mm, trace looks about "+halfDown(cur)+" mm: not confirmed");}});
+      else{chk.push(k+" (read as "+sg(val)+" mm, trace looks about "+halfDown(cur)+" mm)");o.stj_check=true;o.stj_alt=val;
+        // A disputed row and a distant row can belong to the same main copy. Replay that copy without mixing readers.
+        if(unclear.length)o.stj_cands={m:num(ai[k])===val?val:null,m2:num(ai2[k])===val?val:null};
+        add(o,"printed STJ read as "+val+" mm, trace looks about "+halfDown(cur)+" mm: not confirmed");}});
     pr.stj_ai=ai;pr.stj_ai2=ai2;pr.stj=Object.assign({},table);unclear.forEach(k=>{pr.stj[k]="?";});
     d._stjUsed=used;d._stjCheck=chk;d._stjUnclear=unclear;d._stjVerified=Object.keys(table).filter(sure);d._stjUnverified=Object.keys(table).filter(k=>!sure(k));
     // 6.7: how far the photo read was from the monitor's own confirmed numbers on this printout (a built-in accuracy check).

@@ -135,3 +135,11 @@ test("H43 negative reversal statements agree in signal, triage and handover",asy
     assert.match(tri.why.join(" "),/lead reversal/i);
   }
 });
+test("M45 posterior explanation preserves each measured T polarity",async()=>{
+  for(const t of ["u","i"]){
+    const {st}=await read("",{L:{V1:lead(-1,"i"),V2:lead(-1,t)}});
+    assert.equal(st.decision,"consult");
+    for(const text of [st.reasoning,st.checks.find(x=>/^\(ii\)/.test(x.t)).t])
+      assert.match(text,t==="u"?/V1 inverted.*V2 upright/i:/V1, V2 with inverted T/i);
+  }
+});

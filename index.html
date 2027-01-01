@@ -4248,8 +4248,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       up("consult","(ii) Posterior STEMI suspected","ST depression in "+pd.join(", ")+(pd.every(k=>/upright|hyperacute/.test(tOf(k)))?" with upright T":" (T wave: "+pd.map(k=>k+" "+(tOf(k)||"not reported")).join(", ")+")")+". Record V7–V9: STE ≥0.5 mm confirms posterior STEMI.");r.checks.push({ok:null,t:"(ii) Posterior: ST depression "+pd.join(", ")+". V7–V9 needed."});}
     else if(pdAll.length>=2){
       // 7.5: ST depression of 1 mm or more in V1–V3 with inverted T is not the classic posterior picture, but it is not a NO either.
-      up("consult","ST depression in V1–V3","ST depression of 1 mm or more in "+pdAll.join(", ")+" with inverted T waves. This is not the classic posterior pattern (upright T), but it can still be posterior or anterior ischaemia. Record V7–V9 and discuss with UMOC.");
-      r.checks.push({ok:null,t:"(ii) Posterior: ST depression "+pdAll.join(", ")+" with inverted T (not the classic pattern). Record V7–V9 and discuss with UMOC."});}
+      const polarity=pd.length?" (T wave: "+pdAll.map(k=>k+" "+(S(L[k]&&L[k].t)||"not reported")).join(", ")+")":" with inverted T waves";
+      up("consult","ST depression in V1–V3","ST depression of 1 mm or more in "+pdAll.join(", ")+polarity+". This is not the classic posterior pattern (upright T), but it can still be posterior or anterior ischaemia. Record V7–V9 and discuss with UMOC.");
+      r.checks.push({ok:null,t:"(ii) Posterior: ST depression "+pdAll.join(", ")+polarity+" (not the classic pattern). Record V7–V9 and discuss with UMOC."});}
     else r.checks.push({ok:false,t:"(ii) Posterior STEMI: no ST depression of 1 mm or more in two of V1–V3."});
     // (iii) LCx / RV
     const rv=["V3R","V4R"].filter(k=>X(k)!==null&&X(k)>=1);

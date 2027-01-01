@@ -77,3 +77,13 @@ await kase('V711-21', 'unit-labelled QT stays uncorrected', async a => {
   }
   assert.deepEqual(a.qtParse('QT (ms) 400 QTc (ms) 501'), { qt: 400, qtc: 501 });
 });
+
+await kase('V711-22', 'rejected ECG cannot prefill scores', async a => {
+  const raw = F({}, { ok: 0 });
+  raw.pa[5] = '400/438';
+  const p = a.calcPrefill(await a.settleReads([raw]));
+  assert.equal(p.read, false);
+  for (const k of ['qt', 'rate', 'ecg', 'qtcPrinted']) assert.equal(p[k], undefined);
+  assert.equal(p.age, 60);
+  assert.equal(p.sex, 'Male');
+});

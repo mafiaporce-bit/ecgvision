@@ -3061,7 +3061,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     return {qt:pick("qt"),qtc:pick("qtc")};}
   function printedQtc(d){return Math.max(d._printedQtcMax||0,...qtCopies(d).map(x=>x.qtc));}
   function calcPrefill(){const d=lastReport,age=parseInt($("age").value,10),sex=$("sex").value;const p={age:isFinite(age)?age:null,sex,read:false,sg:[false,false,false],exc:null};
-    if(!d||!d.leads||blocked(d))return p; // 7.8: nothing from photos of mixed patients goes into a score
+    if(!d||d.is_ecg===false||!d.leads||blocked(d))return p; // 7.8: nothing from photos of mixed patients goes into a score
     const st=d.stemi||{},J=st.J||(()=>null),L=d.leads||{},c=d.conduction||{},f=d.flags||{};
     if(st.unreadable||st.retake)return p; // 7.9: a reading that failed is "no ECG information", never "normal ECG"
     const nLeads=LEADS.filter(k=>J(k)!==null).length,gf=Number(st.f)>0?Number(st.f):1; // gf: paper boxes -> mm at 10 mm/mV

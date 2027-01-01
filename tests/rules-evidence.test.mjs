@@ -44,3 +44,7 @@ test('C32 Cabrera visibility aliases refer to the already mirrored measurement',
   for(const tag of ['aVR','-aVR','−aVR']){const r=await run(read(L,{vis:LEADS.map(k=>k==='aVR'?tag:k)}));
     eq(r.dec,'met');eq(r.s.J('aVR'),2);}
 });
+test('C33 Decimal comma in posterior measurements preserves the whole value',async()=>{
+  for(const v of ['0,5','0.5',.5]){const r=await run(read({},{},{xl:{V7:[v,'u'],V8:[v,'u']}}));eq(r.dec,'met');eq(r.s.X('V7'),.5);}
+  eq(app().expandCompact(read({V4:lead('1,2.4')})).leads.V4.j_mm,null);
+});

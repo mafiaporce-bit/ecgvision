@@ -20,7 +20,17 @@ async function navigate(h,width){
     const removed='#page-calc,#page-learnecg,[data-go="calc"],[data-go="learnecg"],[data-stamp-short],.foot,#stripCv';
     assert.equal(await page.locator(removed).count(),0);
     assert.doesNotMatch(await page.locator('body').innerText(),/Clinical tool for educational and supportive use|Always correlate with clinical presentation|Follows STEMI PPCI Pathway|Learn ECG|Calculators/i);
-    assert.ok(await page.locator('#page-analyze > .testonly').isVisible());
+    assert.equal(await page.locator('#page-analyze > .testonly, #page-analyze [data-testonly]').count(),0);
+    assert.ok(await page.locator('#page-analyze > .toprow:first-child #ageBtn').isVisible());
+    const note=page.locator('#page-analyze > .development-note');
+    assert.ok(await note.isVisible());
+    assert.equal(await note.innerText(),'Still in development. Don’t rely on this app alone.');
+    assert.ok(await note.evaluate(n=>{
+      const s=getComputedStyle(n);
+      return s.backgroundColor==='rgba(0, 0, 0, 0)' && s.borderTopWidth==='0px' && parseFloat(s.fontSize)<parseFloat(getComputedStyle(document.body).fontSize);
+    }));
+    assert.ok(await note.evaluate(n=>n.scrollWidth<=n.clientWidth && n.offsetHeight<=2*parseFloat(getComputedStyle(n).lineHeight)+1));
+    assert.ok(await page.locator('.qa a[data-call]').isVisible());
     assert.deepEqual(await page.locator('nav.bottom button').evaluateAll(bs=>bs.map(b=>b.dataset.go)),['analyze','criteria','pathway','learning']);
     assert.deepEqual(await page.evaluate(()=>Array.from(document.querySelectorAll('[data-go]'),e=>e.dataset.go).filter(p=>!document.getElementById('page-'+p))),[]);
     await page.evaluate(()=>{window.goPage('calc');window.goPage('learnecg');});

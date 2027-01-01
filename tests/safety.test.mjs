@@ -237,10 +237,22 @@ group("popups", async () => {
 });
 
 group("testing-notice", async () => {
-  // 7.7: keep the safety text visible on Analyze and results, without the former heading.
+  // Analyze starts with the patient controls. The report and handover retain their warnings.
   const o = await h.open({ viewport: { width: 390, height: 844 }, fast: F({}) });
-  check("Analyze shows the patient-decision warning and UMOC number without the old heading", await o.page.evaluate(() => { const n = document.querySelector("#page-analyze > .testonly"); return !!n && n.getBoundingClientRect().height > 40 && !/testing only/i.test(n.textContent) && /Do not use this app's answers for patient decisions/i.test(n.innerText) && /wrong YES or a wrong NO/i.test(n.innerText) && /02 504 8555/.test(n.innerText); }));
-  check("nothing covers the notice text", await o.page.evaluate(() => { const n = document.querySelector("#page-analyze > .testonly"), a = n.querySelector("a").getBoundingClientRect(), e = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2), t = document.querySelector(".toprow").getBoundingClientRect(); return n.contains(e) && t.top >= n.getBoundingClientRect().bottom - 1; }));
+  check("Analyze starts with the patient controls, without the former banner", await o.page.evaluate(() => {
+    const a = document.getElementById("page-analyze");
+    return a.firstElementChild.matches(".toprow") && !a.querySelector(":scope > .testonly,[data-testonly]") &&
+      !a.textContent.includes("Known errors are being fixed") && !!a.querySelector(".toprow #ageBtn");
+  }));
+  check("a short development notice is visible before the ECG controls", await o.page.evaluate(() => {
+    const n = document.querySelector("#page-analyze > .development-note");
+    return !!n && n.innerText === "Still in development. Don’t rely on this app alone." &&
+      n.getBoundingClientRect().height > 0 && n.getBoundingClientRect().bottom <= document.querySelector("#page-analyze .sec-title").getBoundingClientRect().top;
+  }));
+  check("the UMOC quick action is visible and unobstructed", await o.page.evaluate(() => {
+    const a = document.querySelector('.qa a[href="tel:+97125048555"]'), r = a.getBoundingClientRect();
+    return r.height > 0 && /UMOC/.test(a.innerText) && a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }));
   await h.analyze(o.page, "60", "Male"); await h.settle(o.page, 6000);
   check("every result shows the warning without the old heading", await o.page.evaluate(() => {
     const n = document.querySelector("#report > .testonly");

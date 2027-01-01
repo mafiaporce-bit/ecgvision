@@ -161,14 +161,31 @@ await kase("V711-36", "cancelled capture cannot replace the new preview", async 
 await kase("V711-14", "a second reopen retains the job", async () => {
   // A second tab changes the photos. The first tab then starts a new patient and
   // closes before its delayed photo save. The old tab ID alone cannot identify a photo.
+  // Observe the first photo write, including a wrong one. A 360 ms delay can expire mid-save.
+  const deadline=async promise=>{
+    let timer;
+    try { await Promise.race([promise,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error("photo operation timed out")),10000);
+    })]); } finally { clearTimeout(timer); }
+  };
+  const photoWrite=x=>{
+    const done=gate(), put=x.env.idb.set;
+    x.env.idb.set=async(k,v)=>{
+      const result=await put(k,v);
+      if(k==="photos"){x.env.idb.set=put;done.release();}
+      return result;
+    };
+    return done.promise;
+  };
   const a=open(), b=open({...a,age:"",sex:""});
+  const savedA=photoWrite(a);
   a.js('sessReady=true;sessPatient();files.push(fa);photosChanged();sessPhotos()');
-  const flush=()=>new Promise(r=>setTimeout(r,360));
-  await flush();
+  await deadline(savedA);
   await b.js("restoreSession()");
   assert.equal(b.js("files[0].name"),"A.jpg");
+  const savedB=photoWrite(b);
   b.js("sessReady=true;files.splice(0,1);photosChanged();files.push(fb);photosChanged();sessPhotos()");
-  await flush();
+  await deadline(savedB);
   assert.equal(a.mem.get("photos").files[0].name,"B.jpg");
   a.js('clearBtn.onclick();$("age").value="35";$("sex").value="Female";sessClaim();sessPatient()');
   const c=open({...a,age:"",sex:""});
@@ -180,7 +197,7 @@ await kase("V711-14", "a second reopen retains the job", async () => {
   const old=open(), hash=gate(), computing=gate();
   old.env.waitHash=()=>{computing.release();return hash.promise;};
   old.js('sessReady=true;sessPatient();files.push(fa);photosChanged();fpOf=waitHash;sessPhotos()');
-  await flush();await computing.promise;
+  await deadline(computing.promise);
   old.js('files.splice(0,1,fb);photosChanged();sessPhotos()');
   hash.release("A");await wait();
   assert.ok(!old.mem.has("photos"),"late save wrote the replaced file");

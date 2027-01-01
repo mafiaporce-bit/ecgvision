@@ -108,3 +108,25 @@ await kase("V711-02", "pending side checks never enter the cache", async () => {
   assert.equal(x.js("lastReport.stemi.decision"),"met");
   assert.equal(x.js("lastReport._stjVerified.length"),12);
 });
+
+await kase("V711-03", "retry hides stale answers and restores checks", async () => {
+  for(const edit of [false,true]){
+    const x=open({age:edit?"45":"55",raw:answer({L:edit?{V2:2,V3:2}:{II:1,III:1}})});
+    await x.js('sessReady=true;files.push(fa);runRead("fast")');
+    if(edit){
+      x.env.thor=await x.js('settleReads([structuredAnswer()],"thorough",Date.now())');
+      x.js("bgCancel();joinFast(thor,lastReport);thor._key=lastReport._key;lastReport=thor;render(lastReport)");
+      assert.equal(x.js("lastReport._confirmedYes"),true);
+    }else assert.match(x.js("handoverText(lastReport)"),/POSSIBLE STEMI/);
+    const entered=gate(), slow=gate();
+    x.env.submit=async()=>{entered.release();await slow.promise;throw {code:"server"};};
+    const pending=x.js('forceRead=true;sample.json=submit;runRead("fast")');
+    await entered.promise;
+    if(edit)x.js('$("age").value="35";reEvalHook()');
+    assert.ok(x.js("report.hidden && !lastReport"),"old decision still available while replacing");
+    slow.release();await pending;
+    assert.equal(x.$("report").hidden,false);
+    if(edit)assert.notEqual(x.js("lastReport.stemi.decision"),"met");
+    else assert.match(x.js("handoverText(lastReport)"),/POSSIBLE STEMI/);
+  }
+});

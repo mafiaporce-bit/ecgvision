@@ -4610,6 +4610,7 @@ ${dyn}`;}
     if(isNetlify&&navigator.onLine===false){setStatus("No connection. ECG analysis needs internet. Reference pages and the UMOC call still work offline.",{err:true});return;}
     const prevRep=lastReport,cutCheck=!!(prevRep&&((bg&&bg.fast===prevRep)||(lk&&lk.report===prevRep)));
     bgCancel();lookCancel();
+    if(prevRep){report.hidden=true;lastReport=null;} // no handover from an interrupted check
     busy=true;ctl=new AbortController();stopBtn.hidden=false;refresh();
     const t0=Date.now();let phase=mode==="fast"?"Fast read":"Thorough read";
     readClock.t0=0;readClock.up=0;
@@ -4639,7 +4640,7 @@ ${dyn}`;}
       if(ep!==fileEpoch||cfg0!==cfgNow())throw{code:"changed"}; // the photos or the paper settings changed while it was reading
       data._h=hashOf(fp0);
       // A thorough read asked for by hand is compared with the fast read it follows, exactly like the automatic one.
-      {const prev=lastReport;if(mode==="thorough"&&prev&&prev._mode==="fast"&&prev.stemi&&!blocked(prev)&&!blocked(data)&&prev._key===readKey())joinFast(data,prev);}
+      {const prev=prevRep;if(mode==="thorough"&&prev&&prev._mode==="fast"&&prev.stemi&&!blocked(prev)&&!blocked(data)&&prev._key===readKey())joinFast(data,prev);}
       // The result is saved for "same photo again" only under the patient details it was worked out for.
       const tx=applyTiming(data,takeTiming(tim));bgCancel();lookCancel();data._key=readKey();data._fpKey=(runFp&&samePt(pt0,data._pt))?runFp:null;lastReport=data;sessReport(data);if(mode==="fast"&&isNetlify&&needsThorough(data))bgThorough(data);else if(isNetlify&&!data._double&&!blocked(data))lookStart(data);render(data);clearInterval(timer);setStatus((mode==="fast"?"Fast read":"Thorough read")+" ready ("+timeTxt(data)+")."+tx+(bg&&bg.fast===data&&yesFromPhoto(data)?" Possible STEMI: a second read is confirming it.":" Confirm against your own reading before acting."));
       logRead(data);track("result",{decision:data.stemi&&data.stemi.decision,secs:data._secs||0,mode,double:!!data._double});
@@ -4651,9 +4652,11 @@ ${dyn}`;}
       setStatus(((c==="upstream"||c==="server")&&e.message)?e.message:(m[c]||"The analysis was interrupted. Check your connection and analyze again."),{err:c!=="cancelled"});
       if(c==="images_unavailable")imagesOK=false;
     }finally{sessPend(null);monStop();busy=false;ctl=null;stopBtn.hidden=true;changedStop=false;refresh();
-      // 7.10: the new read did not produce a result (failed or stopped) and the old result is still on screen: its second
-      // read / second look, which this read interrupted, is started again. A possible STEMI never becomes a plain YES this way.
-      try{if(cutCheck&&prevRep&&lastReport===prevRep&&!report.hidden&&patientOK()){resumeChecks(prevRep);const y=window.scrollY;render(prevRep);window.scrollTo({top:y});}}catch(e){}
+      // A failed replacement may restore the old reading only for the same photos and settings.
+      if(prevRep&&!lastReport&&ep===fileEpoch&&cfg0===cfgNow()){
+        lastReport=prevRep;
+        if(!patientOK()||!samePt(prevRep._pt,ptNow()))prevRep._held=true;
+        else{if(cutCheck)resumeChecks(prevRep);sessReport(prevRep);const y=window.scrollY;render(prevRep);window.scrollTo({top:y});}}
       // 7.8: age, sex or device were changed while it was busy: the result on screen is worked out again for the details shown now.
       try{if(lastReport&&(!report.hidden||lastReport._held)&&!blocked(lastReport)&&(lastReport._held||!samePt(lastReport._pt,ptNow())))reEvalHook&&reEvalHook();}catch(e){}}
   }

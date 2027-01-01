@@ -4418,7 +4418,15 @@ ${dyn}`;}
     const med=a=>{const v=a.filter(x=>typeof x==="number"&&isFinite(x)).sort((x,y)=>x-y);if(!v.length)return null;const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2;};
     // 7.10: when the beats are listed, the median is worked out from them (a reported median that contradicts its own beats is not used)
     const nn=x=>typeof x==="number"?x:(typeof x==="string"&&x.trim()!==""&&isFinite(Number(x))?Number(x):null);
-    const second=k=>{const r=Lr[k];if(!r||typeof r!=="object")return null;const mb=Array.isArray(r.b)?med(r.b.map(nn)):null,rj=nn(r.j);const j=mb!==null&&rj!==null?Math.max(mb,rj):(mb!==null?mb:rj);return j===null||!isFinite(j)?null:halfDown(j*f);};
+    const lower={},values={};
+    leads.forEach(k=>{const r=Lr[k];if(!r||typeof r!=="object")return;const mb=Array.isArray(r.b)?med(r.b.map(nn)):null,rj=nn(r.j);
+      const j=mb!==null&&rj!==null?Math.max(mb,rj):(mb!==null?mb:rj);if(j!==null&&isFinite(j))values[k]=halfDown(j*f);
+      if(mb!==null&&rj!==null&&mb<0&&mb<rj)lower[k]=halfDown(mb*f);});
+    // A contradictory positive summary must not hide depression in the complete beats. Keep the existing upward check otherwise.
+    if(st.decision==="not_met"&&Object.keys(lower).length){const c=JSON.parse(JSON.stringify(d));
+      Object.keys(lower).forEach(k=>{if(c.leads[k])c.leads[k].j_mm=lower[k]/lookF(d);});
+      if(evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value}).decision!=="not_met")Object.assign(values,lower);}
+    const second=k=>values[k]??null;
     const look=lookRecord(d,leads,k=>J(k),second,"look",k=>{const r=Lr[k]||{};return {n:Number(r.n)||(Array.isArray(r.b)?r.b.length:0),beats:Array.isArray(r.b)?r.b.slice(0,6):[],q:r.q==="u"?"u":"c",w:S(r.w).slice(0,80)};});
     leads.forEach(k=>{const x=look.leads[k],o=d.leads[k];if(!x||!o)return;const mm=(x.b>0?"+":"")+x.b+" mm";
       o.note=((o.note?S(o.note)+"; ":"")+"second look: "+mm+" on "+x.n+" complete beat"+(x.n===1?"":"s")+(x.w?" ("+x.w+")":"")).slice(0,160);});
@@ -4437,10 +4445,10 @@ ${dyn}`;}
     // The second look measured MORE than the first read: re-run the criteria with its values; an upgrade means consult.
     try{const c=JSON.parse(JSON.stringify(d));const f=lookF(d);dis.forEach(k=>{if(c.leads&&c.leads[k])c.leads[k].j_mm=look.leads[k].b/f;});
       const alt=evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value});
-      if(rank[alt.decision]>rank[st.decision]){const up=dis.filter(k=>look.leads[k].b>look.leads[k].a);
-        st.decision="consult";st.criterion="Second look found more ST elevation";
-        st.reasoning="The first read measured "+up.map(k=>k+" "+mm(look.leads[k].a)).join(", ")+", but a second, focused look at complete beats measured "+up.map(k=>k+" "+mm(look.leads[k].b)).join(", ")+", which would "+(alt.decision==="met"?"meet":"come close to")+" the activation criteria. Check these leads on the paper and call UMOC to discuss.";
-        st.warnings=["Two looks at this photo disagree about ST elevation in "+up.join(", ")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);}
+      if(rank[alt.decision]>rank[st.decision]){const down=dis.some(k=>look.leads[k].b<look.leads[k].a);
+        st.decision="consult";st.criterion=down?"Second look found lower ST measurements":"Second look found more ST elevation";
+        st.reasoning="The first read measured "+dis.map(k=>k+" "+mm(look.leads[k].a)).join(", ")+", but a second, focused look at complete beats measured "+dis.map(k=>k+" "+mm(look.leads[k].b)).join(", ")+", which would "+(alt.decision==="met"?"meet":"come close to")+" the activation criteria. Check these leads on the paper and call UMOC to discuss.";
+        st.warnings=["Two looks at this photo disagree about ST measurements in "+dis.join(", ")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);}
       else{const lower=rank[alt.decision]<rank[st.decision];
         st.warnings=(st.warnings||[]).concat(["Second look disagreed on "+dis.map(k=>k+" ("+mm(look.leads[k].a)+" first read, "+mm(look.leads[k].b)+" on complete beats)").join(", ")+". "+(lower?"With the second look's value"+(dis.length>1?"s":"")+" the decision would be "+(DEC_TXT[alt.decision]||alt.decision)+"; the first read's value is kept so that nothing is hidden.":"Neither value changes the decision.")+" Check "+(dis.length>1?"these leads":"this lead")+" on the paper."]);}}
     catch(e){}}

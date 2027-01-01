@@ -80,3 +80,12 @@ await check('V712-22', 'handover identifies conflicting heart rates', async a =>
   const normal = await a.settleReads([F()]);
   assert.match(a.handoverText(normal), /Sinus rhythm 72\/min/);
 });
+
+await check('V712-23', 'QTc label accepts the correction method', async a => {
+  for (const value of ['QT 400 ms QTc (Bazett) 501 ms', 'QT 400 ms QTc 501 ms']) {
+    const d = await a.settleReads([qt(value)]);
+    assert.match(flags(d), /Prolonged QTc \(~501 ms/);
+    assert.equal(a.calcPrefill(d).qtcPrinted, 501);
+    assert.equal(a.calcPrefill(d).qt, 400);
+  }
+});

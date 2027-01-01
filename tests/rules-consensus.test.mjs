@@ -51,3 +51,18 @@ test("C26 a missing seventh depression cannot hide disagreement on aVR or V1",as
     assert.equal(d._confirmedYes,true);
   }
 });
+
+test("C28 same side of the standard threshold can still change a pattern check",async()=>{
+  const a=app({sex:"Female",age:60});
+  for(const t of ["i","b","u"]) {
+    const d=await focused(a,{V2:lead(1,t),V3:lead(0,t)},{V2:beats(.5)});
+    assert.equal(d.stemi.decision,t==="u"?"not_met":"consult");
+    assert.deepEqual(d._look.agree,t==="u"?["V2"]:[]);
+    if(t!=="u") {
+      assert.ok(!d.leads.V2.look_ok);
+      assert.match(d.stemi.reasoning,/Wellens/);
+    }
+  }
+  const mixed=await focused(a,{V4:.5,V5:.5},{V4:beats(1),V5:beats(0)});
+  assert.equal(mixed.stemi.decision,"consult");
+});

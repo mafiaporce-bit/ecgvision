@@ -4758,7 +4758,10 @@ ${dyn}`;}
   // A second look that disagrees never hides anything: the decision can only move towards "consult".
   function lookDecide(d){const look=d._look,st=d.stemi;
     if(look&&look.done&&look.gain&&st&&!st._gainNote){st._gainNote=true;st.warnings=(st.warnings||[]).concat(["The two looks at this photo read a different calibration pulse ("+look.gain.a+" and "+look.gain.b+" mm/mV). Check the gain printed in the corner of the paper."]);}
-    if(!look||!look.done||!look.disagree.length)return;
+    if(!look||!look.done||!st||st.unreadable)return;
+    // A reliable half-box change can cross a pattern boundary without crossing the standard threshold.
+    const changed=look.agree.filter(k=>look.leads[k].a!==look.leads[k].b);
+    if(!look.disagree.length&&!changed.length)return;
     const dis=look.disagree,mm=v=>(v>0?"+":"")+v+" mm";const rank={not_met:0,consult:1,met:2};
     const used=(st.metLeads||[]).filter(k=>dis.includes(k));
     if(st.decision==="met"&&used.length){
@@ -4766,13 +4769,20 @@ ${dyn}`;}
       st.reasoning="The first read found ST elevation meeting criteria in "+used.join(", ")+", but a second, focused look at complete beats only measured "+used.map(k=>k+" "+mm(look.leads[k].b)).join(", ")+". Check these leads on the paper yourself and call UMOC to discuss.";
       st.warnings=["Two looks at this photo disagree about ST elevation in "+used.join(", ")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);return;}
     // The second look measured MORE than the first read: re-run the criteria with its values; an upgrade means consult.
-    try{const c=JSON.parse(JSON.stringify(d));const f=lookF(d);dis.forEach(k=>{if(c.leads&&c.leads[k])c.leads[k].j_mm=look.leads[k].b/f;});
-      const alt=evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value});
-      if(rank[alt.decision]>rank[st.decision]){const down=dis.some(k=>look.leads[k].b<look.leads[k].a);
+    try{const check=keys=>{const c=JSON.parse(JSON.stringify(d)),f=lookF(d);
+        keys.forEach(k=>{if(c.leads&&c.leads[k])c.leads[k].j_mm=look.leads[k].b/f;});
+        return evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value});};
+      const full=check(dis.concat(changed));
+      // Preserve the existing caution if substituting disputed values alone changes the result.
+      const alt=dis.length&&changed.length&&rank[full.decision]<=rank[st.decision]?check(dis):full;
+      if(rank[alt.decision]>rank[st.decision]){
+        if(alt===full){changed.forEach(k=>{look.leads[k].agree=false;dis.push(k);delete d.leads[k].look_ok;d.leads[k].look_check=true;});
+          look.agree=look.agree.filter(k=>!changed.includes(k));}
+        const down=dis.some(k=>look.leads[k].b<look.leads[k].a);
         st.decision="consult";st.criterion=down?"Second look found lower ST measurements":"Second look found more ST elevation";
-        st.reasoning="The first read measured "+dis.map(k=>k+" "+mm(look.leads[k].a)).join(", ")+", but a second, focused look at complete beats measured "+dis.map(k=>k+" "+mm(look.leads[k].b)).join(", ")+", which would "+(alt.decision==="met"?"meet":"come close to")+" the activation criteria. Check these leads on the paper and call UMOC to discuss.";
+        st.reasoning="The first read measured "+dis.map(k=>k+" "+mm(look.leads[k].a)).join(", ")+", but a second, focused look at complete beats measured "+dis.map(k=>k+" "+mm(look.leads[k].b)).join(", ")+". The second measurements would trigger "+S(alt.criterion)+". Check these leads on the paper and call UMOC to discuss.";
         st.warnings=["Two looks at this photo disagree about ST measurements in "+dis.join(", ")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);}
-      else{const lower=rank[alt.decision]<rank[st.decision];
+      else if(dis.length){const lower=rank[alt.decision]<rank[st.decision];
         st.warnings=(st.warnings||[]).concat(["Second look disagreed on "+dis.map(k=>k+" ("+mm(look.leads[k].a)+" first read, "+mm(look.leads[k].b)+" on complete beats)").join(", ")+". "+(lower?"With the second look's value"+(dis.length>1?"s":"")+" the decision would be "+(DEC_TXT[alt.decision]||alt.decision)+"; the first read's value is kept so that nothing is hidden.":"Neither value changes the decision.")+" Check "+(dis.length>1?"these leads":"this lead")+" on the paper."]);}}
     catch(e){}}
   // Two full reads (Double-check, or the fast read followed by the thorough read) act as each other's second look.

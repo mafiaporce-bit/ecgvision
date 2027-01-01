@@ -66,3 +66,18 @@ test("C28 same side of the standard threshold can still change a pattern check",
   const mixed=await focused(a,{V4:.5,V5:.5},{V4:beats(1),V5:beats(0)});
   assert.equal(mixed.stemi.decision,"consult");
 });
+
+test("C31 two standard leads give no reading and preserve the measured elevation",async()=>{
+  const a=app(),missing=Object.fromEntries(LEADS.map(k=>[k,null]));
+  for(const j of [2,0]) {
+    const r=read({...missing,V4:j,V5:j});
+    const d=await result(a,r);
+    assert.equal(d.stemi.decision,"consult");
+    assert.equal(d.stemi.unreadable,true);
+    assert.ok(!d._confirmedYes);
+    assert.match(a.handoverText(d),/NO READING/);
+    if(j) assert.match(d.stemi.reasoning,/V4 \+2.*V5 \+2/);
+  }
+  const d=await result(a,read({...missing,V4:2,V5:2,V6:0}));
+  assert.equal(d.stemi.decision,"met");
+});

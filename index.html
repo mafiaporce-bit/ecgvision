@@ -4366,11 +4366,14 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     r.incomplete=miss.length>=3;
     // 7.5: when not one lead could be read there is nothing to decide on. That is "no reading", never a NO.
     const nRead=LEADS.filter(k=>k!=="aVR"&&J(k)!==null).length;
-    if(nRead<3&&r.decision==="not_met"){r.unreadable=true;r.decision="consult";r.criterion=LEADS.some(k=>J(k)!==null)?"Too few leads could be read from this photo":"No lead could be read from this photo";
+    if(nRead<3&&(r.decision==="not_met"||r.decision==="met"&&pt.age>=16)){
+      const finding=r.decision==="met"?"Possible ST elevation: "+(r.basis.leads||[]).map(fmt).concat((r.basis.extra||[]).map(k=>k+" +"+X(k)+" mm")).join(", ")+". Check the paper and call UMOC now. ":"";
+      if(finding){delete r.basis;delete r.metAll;delete r.metLeads;r.territory="";}
+      r.unreadable=true;r.decision="consult";r.criterion=LEADS.some(k=>J(k)!==null)?"Too few leads could be read from this photo":"No lead could be read from this photo";
       const readAll=LEADS.filter(k=>J(k)!==null),nAll=readAll.length;r.nReadAll=nAll;r.readLeads=readAll; // 7.11: the count on screen is the number of tiles that show a value (aVR included)
       r.checks=[{ok:null,t:(nAll?"Only "+nAll+" lead"+(nAll===1?"":"s")+" could be read ("+readAll.join(", ")+")":"No lead could be read")+", so the criteria could not be checked. Retake the photo."}];
       r.warnings=r.warnings.filter(x=>!/NOT in this photo|Leads not in this photo/.test(x));r.warnings.unshift((nAll?"Only "+nAll+" of 12 leads ("+readAll.join(", ")+")":"None of the 12 leads")+" could be read from this photo. Retake it: whole printout, flat, good light, no glare.");
-      r.reasoning="The reader did not return a usable measurement for "+(nAll?"enough leads":"any lead")+", so the criteria could not be checked. This is NOT a NO. Retake the photo (whole printout, flat, good light, no glare) and analyze again. If the paper itself shows ST elevation, call UMOC now.";}
+      r.reasoning=finding+"The reader did not return a usable measurement for "+(nAll?"enough leads":"any lead")+", so the criteria could not be checked. This is NOT a NO. Retake the photo (whole printout, flat, good light, no glare) and analyze again. If the paper itself shows ST elevation, call UMOC now.";}
     else if(wildAll.length&&r.decision==="not_met"){r.decision="consult";r.criterion="A value from the reader is not believable";
       r.reasoning="The reader gave a value of more than 20 mm for "+wildAll.join(", ")+", which no ECG shows. "+(wildAll.length===1?"That lead was":"Those leads were")+" left out, so this is not a safe NO. Check "+(wildAll.length===1?"it":"them")+" on the paper, analyze again, and call UMOC if the paper shows ST elevation.";}
     // 7.8: under 16 the adult cut-offs are not valid, so the app gives neither YES nor NO by them.

@@ -4119,7 +4119,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       return /\b(?:(?:old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\s+|no (?:significant |interval )*changes? in\s+)$/i.test(c.slice(0,m.index))||
         /^\s*[(,]?\s*(?:is\s+)?(?:unchanged|old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\b/i.test(c.slice(m.index+m[0].length));
     })&&!clauses.some(c=>bifPattern.test(c)&&/\b(?:new|not previously)\b/i.test(c)));
-    const acuteNonST=pick(/\bacute\s+(?:nstemi|non[-‐‑– ]?st[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i);
+    const acuteNonST=pick(/\bacute\s+(?:(?:inferior|anterior|lateral|posterior|septal|inferolateral|anterolateral)\s+)?(?:nstemi|non[-‐‑– ]?st(?:[-‐‑– ]segment)?[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i);
     return {all:all.slice(0,400),
       normal:!!(normal&&normal.hard&&!notNormal),
       stemi:pick(/\b(?:meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi(?: criteria)?|stemi|st[-‐‑– ]elevation[^,]{0,40}(?:infarct(?:ion)?|injury))\b/i,/\bsubacute\b/i,/meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi criteria/i),

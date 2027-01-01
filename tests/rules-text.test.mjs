@@ -165,3 +165,15 @@ test("C07 keep negatives scoped to one printed finding",async()=>{
   }
   assert.equal(await decision("STEMI, ruled out. LVH",{L:pair}),"consult");
 });
+
+test("H12 non-ST segment and territory variants retain the correct alert",async()=>{
+  for(const line of ["Acute non-ST segment elevation myocardial infarction","Acute non-ST-segment elevation MI","Acute inferior NSTEMI"]){
+    const {st}=await read(line);
+    assert.equal(st.decision,"consult",line);
+    assert.equal(st._mon,"acuteNonST",line);
+    assert.ok(st.reasoning.includes(line));
+    assert.equal(await decision("No "+line),"not_met");
+    assert.equal(await decision(line+", ruled out"),"not_met");
+  }
+  assert.equal((await read(["No acute inferior NSTEMI","STEMI"])).st._mon,"stemi");
+});

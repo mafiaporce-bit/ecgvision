@@ -156,3 +156,56 @@ await kase("V711-36", "cancelled capture cannot replace the new preview", async 
   x.js('gcAccept();$("camUse").onclick()');
   assert.equal(x.js("files[0].name"),"B.jpg");
 });
+
+await kase("V711-14", "a second reopen retains the job", async () => {
+  // A second tab changes the photos. The first tab then starts a new patient and
+  // closes before its delayed photo save. The old tab ID alone cannot identify a photo.
+  const a=open(), b=open({...a,age:"",sex:""});
+  a.js('sessReady=true;sessPatient();files.push(fa);photosChanged();sessPhotos()');
+  const flush=()=>new Promise(r=>setTimeout(r,360));
+  await flush();
+  await b.js("restoreSession()");
+  assert.equal(b.js("files[0].name"),"A.jpg");
+  b.js("sessReady=true;files.splice(0,1);photosChanged();files.push(fb);photosChanged();sessPhotos()");
+  await flush();
+  assert.equal(a.mem.get("photos").files[0].name,"B.jpg");
+  a.js('clearBtn.onclick();$("age").value="35";$("sex").value="Female";sessClaim();sessPatient()');
+  const c=open({...a,age:"",sex:""});
+  await c.js("restoreSession()");
+  assert.equal(c.$("age").value,"35");
+  assert.equal(c.js("files.length"),0,"stale photo came back under a new patient");
+
+  // An old hash callback must not label its file with the new set's owner.
+  const old=open(), hash=gate(), computing=gate();
+  old.env.waitHash=()=>{computing.release();return hash.promise;};
+  old.js('sessReady=true;sessPatient();files.push(fa);photosChanged();fpOf=waitHash;sessPhotos()');
+  await flush();await computing.promise;
+  old.js('files.splice(0,1,fb);photosChanged();sessPhotos()');
+  hash.release("A");await wait();
+  assert.ok(!old.mem.has("photos"),"late save wrote the replaced file");
+
+  // Clear age while polling, close before the job returns, then reopen again.
+  const p=await pending(), entered=gate(), held=gate();
+  p.env.pollJob=()=>{entered.release();return held.promise;};
+  p.js([block("window.__claim"),block("gate"),block("syncPick"),block('$("ageDone").onclick'),
+    'const MALE="M",FEMALE="F",draft="";sheetClose=()=>{};'].join("\n"));
+  const inFlight=p.js("restoreSession()");
+  await entered.promise;
+  p.js('$("ageDone").onclick()');
+  const reopened=open({...p,age:"",sex:"",raw:answer({L:{V2:2,V3:2}})});
+  await reopened.js("restoreSession()");
+  assert.equal(reopened.$("age").value,"","cleared age returned during repeated pickup");
+  assert.ok(reopened.js("!lastReport && report.hidden"));
+  held.release(answer());await inFlight;
+
+  const x=await pending(), delayed=gate(), polling=gate();
+  x.env.pollJob=()=>{polling.release();return delayed.promise;};
+  const first=x.js("restoreSession()");
+  await polling.promise;
+  const y=open(x);
+  await y.js("restoreSession()");
+  assert.equal(y.js("files.length"),1);
+  assert.equal(y.js("lastReport?.stemi.decision"),"not_met");
+  delayed.release(answer());await first;
+  assert.equal(y.js("sessGet().owner===TAB"),true);
+});

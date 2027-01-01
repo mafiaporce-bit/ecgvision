@@ -3244,6 +3244,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       if(!busy)setStatus(files.length?"The paper settings changed, so the last result was removed. Tap Analyze ECG to read again with the new settings.":"Paper settings saved.");}
     refresh();};
   function photosChanged(){fileEpoch++;sessClaim();
+    if(sessReady||sessGet().owner===TAB)sessEdit(o=>{o.photoOwner=TAB+"-"+fileEpoch;});
     if(busy&&ctl){changedStop=true;try{ctl.abort();}catch(e){}}
     bgCancel();lookCancel();
     if(lastReport||!report.hidden){lastReport=null;report.hidden=true;report.textContent="";sessEdit(o=>{o.report=null;});
@@ -4772,16 +4773,16 @@ ${dyn}`;}
   function sessEdit(fn){const o=sessGet();if(o.owner&&o.owner!==TAB&&sessLive(o))return false;o.owner=TAB;fn(o);sessPut(o);return true;}
   // The medic is working in THIS tab (age, sex, device, photos, Analyze): it takes the saved session over.
   function sessClaim(){if(!sessReady)return;let o=sessGet();if(o.owner===TAB)return;if(o.owner&&sessLive(o))o={};
-    const p=ptNow();o.owner=TAB;o.age=p.age;o.sex=p.sex;o.pacer=p.pacer;o.at=Date.now();
+    const p=ptNow();o.owner=TAB;o.photoOwner=TAB+"-"+fileEpoch;o.age=p.age;o.sex=p.sex;o.pacer=p.pacer;o.at=Date.now();
     if(lastReport&&!busy){try{o.report={data:JSON.parse(JSON.stringify(lastReport)),at:Date.now()};}catch(e){}}
     sessPut(o);sessPhotos();}
-  function sessPatient(){if(!sessReady)return;sessEdit(o=>{o.age=$("age").value;o.sex=$("sex").value;o.pacer=cx.pacer||"";o.at=Date.now();});}
+  function sessPatient(){if(!sessReady&&!(busy&&sessGet().owner===TAB))return;sessEdit(o=>{o.age=$("age").value;o.sex=$("sex").value;o.pacer=cx.pacer||"";o.at=Date.now();});}
   function sessPend(pd){sessEdit(o=>{o.pend=pd;if(pd)o.report=null;});}
   function sessJob(id,run){sessEdit(o=>{if(o.pend&&o.pend.run===run)o.pend.ids=(o.pend.ids||[]).concat([id]);});}
   function sessReport(d){sessEdit(o=>{try{o.report={data:JSON.parse(JSON.stringify(d)),at:Date.now()};}catch(e){o.report=null;}});cachePut(d);}
   // The photos are saved together with their owner and their fingerprints, so a saved result can be matched to them.
-  function sessPhotos(){if(!sessReady)return;clearTimeout(photoSave);photoSave=setTimeout(async()=>{const n=++photoSeq,list=files.slice(0,maxCount);let h=[];try{h=await Promise.all(list.map(fpOf));}catch(e){}
-    if(n!==photoSeq||sessGet().owner!==TAB)return;idb.set("photos",{owner:TAB,files:list,h});sessPatient();},300);}
+  function sessPhotos(){if(!sessReady)return;clearTimeout(photoSave);photoSave=setTimeout(async()=>{const n=++photoSeq,ep=fileEpoch,owner=sessGet().photoOwner||TAB,list=files.slice(0,maxCount);let h=[];try{h=await Promise.all(list.map(fpOf));}catch(e){}
+    const o=sessGet();if(n!==photoSeq||ep!==fileEpoch||o.owner!==TAB||(o.photoOwner||TAB)!==owner)return;idb.set("photos",{owner,files:list,h});sessPatient();},300);}
   window.__claim=()=>{try{sessClaim();}catch(e){}};
   function sessClear(){const o=sessGet();if(o.owner&&o.owner!==TAB&&sessLive(o))return;try{localStorage.removeItem(SESS);}catch(e){}idb.del("photos");}
   // Collect a read that was started before the app was closed.
@@ -4795,7 +4796,7 @@ ${dyn}`;}
       if(Date.now()-t0>420000)throw{code:"timeout"};}}
   async function restoreSession(){
     const o=sessGet();if(!o.at||Date.now()-o.at>SESS_MAX){try{localStorage.removeItem(SESS);}catch(e){}idb.del("photos");return;}
-    const prevOwner=o.owner||null;o.owner=TAB;sessPut(o); // this page continues the saved session
+    const prevOwner=o.photoOwner||o.owner||null;o.photoOwner=prevOwner||TAB;o.owner=TAB;sessPut(o); // keep the photo owner stable across repeated pickups
     if(o.age&&!$("age").value){$("age").value=o.age;}if(o.sex&&!$("sex").value){$("sex").value=o.sex;}syncPick();
     if(o.pacer&&!cx.pacer){cx.pacer=o.pacer;try{cxApply();}catch(e){}}
     const ep=fileEpoch,cfg=cfgNow(),unchanged=()=>ep===fileEpoch&&cfg===cfgNow();

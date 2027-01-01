@@ -64,7 +64,12 @@ export async function go() {
 // a route in front of the stand-in server: fn(route, body, n) returns true when it handled the request itself
 export const front = async (page, fn) => { let n = 0; await page.route((u) => u.pathname === "/api/read", async (route) => { const req = route.request(); let body = {}; try { body = JSON.parse(req.postData() || "{}"); } catch {} const isPrompt = req.method() === "POST" && typeof body.prompt === "string"; if (isPrompt) n++; const done = await fn(route, body, isPrompt ? n : 0, req); if (!done) await route.fallback(); }); };
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-export const setGain = async (page, g) => { await page.click("#layBtn"); await page.waitForSelector("#laySheet:not([hidden])"); await page.click(`#layGain button:text-is("${g} mm/mV")`); await page.click("#layDone"); await page.waitForTimeout(500); };
+export const setGain = async (page, g) => { await page.click("#layBtn"); await page.waitForSelector("#laySheet:not([hidden])");
+  if (await page.locator("#laySettings").count() && !await page.locator("#layGain").isVisible()) {
+    await page.click("#laySettings summary");
+    if (!await page.locator("#layGain").isVisible()) await page.click("#layManual");
+  }
+  await page.click(`#layGain button:text-is("${g} mm/mV")`); await page.click("#layDone"); await page.waitForTimeout(500); };
 export const openP = async (sc, age, sex, files) => { const o = await h.open(Object.assign(sc, { viewport: { width: 390, height: 844 } })); if (age) await patient(o.page, age, sex || "Male"); if (files !== null) { await add(o.page, files || PHOTO); await o.page.waitForTimeout(500); } return o; };
 
 export const clearAge = async (page) => { await page.click("#ageBtn"); await page.waitForSelector("#ageSheet:not([hidden])"); await page.click('#keypad button:text-is("Clear")'); await page.click("#ageDone"); await page.waitForTimeout(400); };

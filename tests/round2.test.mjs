@@ -55,7 +55,12 @@ const EROL = () => [null, 0, 0, 0, 0, 1, 0, 0, 0], SPIKE = () => [null, 0, 0, 0,
 // a route in front of the stand-in server: fn(route, body, n) returns true when it answered the request itself (n counts read starts)
 const front = async (page, fn) => { let n = 0; await page.route("**/api/read", async (route) => { const req = route.request(); let body = {}; try { body = JSON.parse(req.postData() || "{}"); } catch {} const isPrompt = req.method() === "POST" && typeof body.prompt === "string"; if (isPrompt) n++; const handled = await fn(route, body, isPrompt ? n : 0, req); if (!handled) await route.fallback(); }); };
 const clearAge = async (page) => { await page.click("#ageBtn"); await page.waitForSelector("#ageSheet:not([hidden])"); await page.click('#keypad button:text-is("Clear")'); await page.click("#ageDone"); await page.waitForTimeout(400); };
-const setGain = async (page, g) => { await page.click("#layBtn"); await page.waitForSelector("#laySheet:not([hidden])"); await page.click(`#layGain button:text-is("${g} mm/mV")`); await page.click("#layDone"); await page.waitForTimeout(500); };
+const setGain = async (page, g) => { await page.click("#layBtn"); await page.waitForSelector("#laySheet:not([hidden])");
+  if (await page.locator("#laySettings").count() && !await page.locator("#layGain").isVisible()) {
+    await page.click("#laySettings summary");
+    if (!await page.locator("#layGain").isVisible()) await page.click("#layManual");
+  }
+  await page.click(`#layGain button:text-is("${g} mm/mV")`); await page.click("#layDone"); await page.waitForTimeout(500); };
 const reopen = async (page) => { await page.reload({ waitUntil: "load" }); await page.waitForFunction(() => typeof window.__last === "function"); await page.waitForTimeout(1200); };
 const waitShown = async (page, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const done2 = await page.evaluate(() => { const d = window.__last && window.__last(); return !!(d && d.stemi) && document.getElementById("stopBtn").hidden && !document.getElementById("report").hidden; }); if (done2) break; await page.waitForTimeout(400); } await page.waitForTimeout(2500); };
 const hd = (r) => (r.hand.match(/Decision: [^·]*/) || [""])[0];

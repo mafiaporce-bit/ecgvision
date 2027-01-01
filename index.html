@@ -3710,6 +3710,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       (st.checks=st.checks||[]).push({ok:null,t:"(Printed STJ) Not confirmed in "+ks.join(", ")+", and the answer depends on them: the result is 'consult' until the table is read on the paper."});return true;}catch(e){return false;}}
   // Double-check: merge two independent reads; disagreements lower confidence and are shown.
   function reconcileRhythm(out,a,b){
+    // Preserve alerts as observations to verify, without presenting a dissenting reader's instructions as agreed.
+    const alerts=[a.alert||{},b.alert||{}],level=alerts.some(x=>x.level==="critical")?"critical":alerts.some(x=>x.level==="caution")?"caution":"none";
+    if(level!=="none"&&alerts.some(x=>x.level!==level||x.headline!==alerts[0].headline)){
+      const details=[...new Set(alerts.filter(x=>x.level===level).flatMap(x=>[x.headline,...arr(x.details)]).filter(Boolean))].sort();
+      out.alert={level,headline:"Reader alerts disagree. Verify on the monitor.",details};
+      (out._disagree||=[]).push("reader alert");}
     const [lo,hi]=qrsRange(a,b);
     if(lo<120&&hi>=120)out._qrsClash=[lo,hi];
     out._rateClash=rateConflict(a,b);

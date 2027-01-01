@@ -81,3 +81,15 @@ test('H18 • confirming ST findings cannot dismiss a critical rhythm or capture
     assert.deepEqual(d._rhythm.actions,[]);
   }
 });
+test('H19 • retain disputed critical alert text in both orders and through confirmation',async()=>{
+  const a=app(),msg='Runs of wide-complex tachycardia. Check monitor.';
+  for(const leads of [{},L]){
+    const one=raw({L:leads}),two={...one,al:['critical',msg]};
+    for(const p of pair(one,two)){
+      const d=await read(a,p,one);
+      assert.equal(d.alert.level,'critical');
+      assert.match(JSON.stringify(d.alert),/wide-complex/);
+      assert.match(d.alert.headline,/disagree|unconfirmed|verify/i);
+    }
+  }
+});

@@ -4003,10 +4003,14 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // Left bundle branch block, paced rhythm, RBBB and LV hypertrophy stated plainly by the monitor are treated as
   // present even when the photo read missed them (the protocol's standard criteria need them to be absent).
   function monFlags(d){const lines=interpLines((d.printed||{}).interpretation).map(x=>x.replace(/[•]+/g," ").replace(/\s+/g," ").trim()).filter(Boolean);if(!lines.length)return null;
-    // 7.8: each line is cut into clauses (at ***, full stops, semicolons). A "no / not / without" only switches off the finding
-    // in its OWN clause: "*** MEETS ST ELEVATION MI CRITERIA *** NO PREVIOUS ECG AVAILABLE" is still a STEMI banner,
-    // "Normal ECG" is still normal next to "No abnormal ST findings", and "No evidence of LVH" is not LVH.
-    const clauses=[];lines.forEach(l=>l.split(/\*+|[.;](?:\s|$)/).forEach(c=>{c=c.replace(/\s+/g," ").trim();if(c)clauses.push(c);}));
+    // Join only recognized line wraps. An unrelated line keeps its own negation scope.
+    const wrapped=[],wrap=/\b(?:left\|ventricular hypertrophy|left ventricular\|hypertrophy|(?:right|left) bundle\|branch block|bundle branch\|block|st\|elevation mi|st[- ]elevation\|(?:mi|myocardial infarction)|bifascicular\|block|paced\|ventricular rhythm|ventricular\|paced rhythm)\b/i;
+    for(const line of lines){
+      const i=wrapped.length-1;
+      if(i>=0&&wrap.test(wrapped[i]+"|"+line))wrapped[i]+=" "+line;
+      else wrapped.push(line);
+    }
+    const clauses=wrapped.flatMap(l=>l.split(/\*+|[.;](?:\s|$)/)).map(c=>c.trim()).filter(Boolean);
     const all=lines.map(x=>x.replace(/\*+/g," ").replace(/\s+/g," ").trim()).join(" | ");
     const soft=/\b(possibl[ey]|probabl[ey]|borderline|consider|cannot rule out|can ?not be ruled out|minimal|may be|suspect(ed)?|non-?specific|age undetermined)\b/i;
     // A comparison can negate a change without negating the finding. A modifier of a

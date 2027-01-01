@@ -34,3 +34,11 @@ test("C07 distinguish unchanged from resolved findings",async()=>{
     assert.equal(await decision(line,{L:pair,qrs_ms:140}),"met",line);
   assert.equal(await decision("STEMI criteria no longer met"),"not_met");
 });
+test("C08 retain wrapped phrases and separate unrelated lines",async()=>{
+  for(const line of [["Left ventricular","hypertrophy"],"Left ventricular hypertrophy",["No prior ECG","Left ventricular","hypertrophy"]])
+    assert.equal(await decision(line,{L:pair}),"consult",String(line));
+  for(const line of [["ST ELEVATION","MI CRITERIA MET"],"ST ELEVATION MI CRITERIA MET"])
+    assert.equal(await decision(line),"consult",String(line));
+  assert.equal(await decision(["No left ventricular","hypertrophy"],{L:pair}),"met");
+  assert.equal(await decision(["ST ELEVATION","MI CRITERIA NOT MET"]),"not_met");
+});

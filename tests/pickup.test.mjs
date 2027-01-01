@@ -346,3 +346,67 @@ await kase("V712-13","restored result requires matching paper settings",async()=
   await y.js('sessReady=true;runRead("fast")');
   assert.equal(y.js("lastReport.stemi.decision"),"met");
 });
+
+await kase("V712-14", "a cache hit retains the original log entry",async()=>{
+  const x=open(), sent=[],nodes=[];
+  x.env.record=async(method,body)=>{sent.push(body);return {id:"log"+sent.length};};
+  x.env.document.createElement=()=>{const n={appendChild(){},append(){},insertBefore(){},setAttribute(){},querySelectorAll:()=>[]}; nodes.push(n);return n;};
+  x.js(block("logRead")+";api=record;");
+  await x.js('sessReady=true;files.push(fa);runRead("fast")');
+  await new Promise(r=>setTimeout(r,15));
+  assert.equal(x.js("lastReport._logId"),"log1");
+  const id=x.js("lastReport._rid");
+  await x.js('clearBtn.onclick();$("age").value="55";$("sex").value="Male";files.push(fa);photosChanged();runRead("fast")');
+  assert.equal(x.js("lastReport._rid"),id);
+  x.js("reviewCard(lastReport)");
+  await nodes.find(n=>n.textContent==="Not STEMI").onclick();
+  assert.deepEqual(sent.map(s=>s.verdict),["log","reference"]);
+  assert.equal(sent.at(-1).id,"log1");
+  // A late successful log must update the stored copy even after the timer has fired.
+  const y=open(), delayed=gate();
+  y.env.record=()=>delayed.promise;
+  y.env.idb.linkLog=(rid,at,id)=>{ // run the page's update with a local stand-in for one read/write transaction
+    const code=block("idb"),start=code.indexOf("const linkLog="),end=code.indexOf("return {linkLog",start);
+    const tx=async(mode,edit)=>{
+      assert.equal(mode,"readwrite");
+      const q={result:structuredClone(y.mem.get("readcache"))};
+      edit({get:()=>q,put:(v,k)=>y.mem.set(k,v)});
+      q.onsuccess();
+    };
+    return new Function("tx","RC",code.slice(start,end)+";return linkLog;")(tx,"readcache")(rid,at,id);
+  };
+  y.js(block("logRead")+";api=record;");
+  await y.js('sessReady=true;files.push(fa);runRead("fast")');
+  await new Promise(r=>setTimeout(r,15));
+  const old=y.mem.get("readcache")[0];
+  assert.ok(!old.data._logId);
+  y.js('lastReport._fpKey=null'); // an age edit detaches the original result from its cache key
+  const original=y.js('lastReport._logP');
+  await y.js('clearBtn.onclick();$("age").value="55";$("sex").value="Male";files.push(fa);photosChanged();runRead("fast")');
+  assert.equal(y.js("lastReport._rid"),old.data._rid);
+  delayed.release({id:"late"});
+  await original;
+  await y.js('lastReport._logP');
+  assert.equal(y.mem.get("readcache")[0].at,old.at);
+  assert.equal(y.mem.get("readcache")[0].data._logId,"late");
+  assert.equal(y.js("sessGet().report.data._logId"),"late");
+  assert.equal(y.js("lastReport._logId"),"late");
+  // A cache lookup can already be in flight when the log response arrives.
+  const z=open(), reply=gate(), link=gate();
+  z.env.record=()=>reply.promise;
+  z.env.idb.linkLog=()=>link.promise;
+  z.js(block("logRead")+";api=record;");
+  await z.js('sessReady=true;files.push(fa);runRead("fast")');
+  await new Promise(r=>setTimeout(r,15));
+  z.env.entry=structuredClone(z.mem.get("readcache")[0]);
+  assert.ok(!z.env.entry.data._logId);
+  const done=z.js('lastReport._logP');
+  reply.release({id:"linking"});
+  await wait();
+  z.js("showCached(entry,entry.k)");
+  assert.equal(z.js("lastReport._logId"),"linking");
+  assert.equal(z.js("sessGet().report.data._logId"),"linking");
+  link.release();
+  await done;
+  assert.equal(z.js("logRead.pending.size"),0);
+});

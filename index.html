@@ -4342,10 +4342,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     try{const k=JSON.parse(d._fpKey);if(d._pt&&!samePt(d._pt,{age:k.age,sex:k.sex,pacer:k.pacer}))return;}catch(e){return;}
     let snap;try{snap=JSON.parse(JSON.stringify(d));}catch(e){return;}
     setTimeout(async()=>{if((bg&&bg.fast===d)||(lk&&lk.report===d)||(d._look&&d._look.pending))return; // only finished readings
-      try{let a=await idb.get(RC);a=(Array.isArray(a)?a:[]).filter(x=>x&&x.k!==d._fpKey&&Date.now()-x.at<RC_AGE);a.unshift({k:d._fpKey,at:d._cacheAt||Date.now(),data:snap});await idb.set(RC,a.slice(0,RC_MAX));}catch(e){}},0);}
+      try{let a=await idb.get(RC);if(d._logId)snap._logId=d._logId;a=(Array.isArray(a)?a:[]).filter(x=>x&&x.k!==d._fpKey&&Date.now()-x.at<RC_AGE);a.unshift({k:d._fpKey,at:d._cacheAt||Date.now(),data:snap});await idb.set(RC,a.slice(0,RC_MAX));}catch(e){}},0);}
   async function cacheDrop(k){if(!k)return;try{const a=await idb.get(RC);if(Array.isArray(a))await idb.set(RC,a.filter(x=>x&&x.k!==k));}catch(e){}}
   function showCached(e,k){const d=e.data;d._cacheAt=e.at; // 7.11: the 12 hours count from the READ, not from the last time it was shown
     try{if(d.stemi){const st=d.stemi;d.stemi=Object.assign(evaluate(d,{age:parseInt($("age").value,10),sex:$("sex").value}),st);}}catch(x){}
+    const original=logRead.pending?.get(d._rid+"-"+d._at);
+    if(original&&!d._logId){if(original._logId)d._logId=original._logId;else d._logP=original._logP.then(()=>{d._logId=original._logId;});}
     d._key=readKey();d._fpKey=k;d._h=hashOf(k);d._pt=ptNow();lastReport=d;sessReport(d);render(d);
     const n=el("div","notice reuse");n.appendChild(el("b",null,"Same photo"+(files.length>1?"s":"")+" as read #"+(d._rid||"")+(d._at?" ("+fmtAt(d._at)+")":"")+": the same result is shown (no new read, no credits). "));
     const b=el("button","linkbtn","Read again anyway →");b.type="button";b.onclick=()=>{forceRead=true;n.remove();runRead("fast");};n.appendChild(b);report.insertBefore(n,report.firstChild);
@@ -4468,9 +4470,13 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     return c;}
   // 7.8: printed interpretation lines, whether the reader sent a list or one block of text.
   function interpLines(x){const out=[];(Array.isArray(x)?x:(typeof x==="string"?[x]:[])).forEach(t=>{S(t).split(/\r?\n|\s*\|\s*/).forEach(l=>{l=l.trim();if(l)out.push(l);});});return out;}
-  function logRead(data){if(!isNetlify)return;const st=data.stemi||{};data._logP=api("POST",{verdict:"log",entry:{rid:data._rid||"",kind:st.unreadable?"no_reading":st.retake?"retake":"",decision:st.decision,criterion:(data._mode==="thorough"?"[thorough] ":"")+S(st.criterion),conf:data._conf?data._conf.score:0,omi:(st.omi||[]).map(x=>(x.confirmed?"":"?")+x.n),double:!!data._double,secs:data._secs||0,missing:(st.missing||[]).length,model:data._srv?data._srv.model:"",effort:data._srv?data._srv.effort:"",pv:data._photoVs?[data._photoVs.n,data._photoVs.mean,data._photoVs.max]:null,mon:S(st._mon)}}).then(j=>{data._logId=j.id;
+  function logRead(data){if(!isNetlify)return;const st=data.stemi||{},tag=data._rid+"-"+data._at;
+    const pending=logRead.pending||=new Map();pending.set(tag,data);
+    data._logP=api("POST",{verdict:"log",entry:{rid:data._rid||"",kind:st.unreadable?"no_reading":st.retake?"retake":"",decision:st.decision,criterion:(data._mode==="thorough"?"[thorough] ":"")+S(st.criterion),conf:data._conf?data._conf.score:0,omi:(st.omi||[]).map(x=>(x.confirmed?"":"?")+x.n),double:!!data._double,secs:data._secs||0,missing:(st.missing||[]).length,model:data._srv?data._srv.model:"",effort:data._srv?data._srv.effort:"",pv:data._photoVs?[data._photoVs.n,data._photoVs.mean,data._photoVs.max]:null,mon:S(st._mon)}}).then(j=>{data._logId=j.id;
       // 7.9: the log id is also written into the saved result, so the review buttons still work after the app is reopened.
-      sessEdit(o=>{if(o.report&&o.report.data&&o.report.data._rid===data._rid)o.report.data._logId=j.id;});});data._logP=data._logP.catch(()=>{});}
+      sessEdit(o=>{if(o.report&&o.report.data&&o.report.data._rid===data._rid&&o.report.data._at===data._at)o.report.data._logId=j.id;});
+      if(data._at&&j.id&&typeof idb!=="undefined"&&idb.linkLog)return idb.linkLog(data._rid,data._at,j.id);});
+    data._logP=data._logP.catch(()=>{}).finally(()=>{if(pending.get(tag)===data)pending.delete(tag);});}
   // 7.9: when a second look, a second read or an edit changes the decision, the SAME log entry is updated, so the
   // validation tally counts the final answer once (the first answer is kept in it as "first").
   function logUpdate(d,src){if(!isNetlify||!d)return;const p=src&&src._logP?src._logP:d._logP;if(src&&src._logId)d._logId=src._logId;if(src&&src._logP)d._logP=src._logP;
@@ -4622,6 +4628,7 @@ ${dyn}`;}
       data._key=fast._key;data._fpKey=fast._fpKey;data._h=fast._h;
       lookCancel();if(!blocked(data))joinFast(data,fast);else data._from={decision:fast.stemi&&fast.stemi.decision,secs:fast._secs};
       clearInterval(me.timer);bg=null;
+      if(fast._logId)data._logId=fast._logId;
       const y=window.scrollY;lastReport=data;sessReport(data);render(data);window.scrollTo({top:y});
       setStatus("Thorough read finished ("+timeTxt(data)+")."+tx+" "+(data._from.decision===data.stemi.decision?"Decision unchanged.":"Decision CHANGED: see the top of the report."));
       logUpdate(data,fast);
@@ -4827,7 +4834,11 @@ ${dyn}`;}
   // progress and the last result are kept on this phone, so coming back picks up where it left off.
   const idb=(()=>{let p=null;const open=()=>p||(p=new Promise((res,rej)=>{try{const r=indexedDB.open("eqg",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}}));
     const tx=(mode,fn)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction("kv",mode);const q=fn(t.objectStore("kv"));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);}));
-    return {get:k=>tx("readonly",st=>st.get(k)).catch(()=>null),set:(k,v)=>tx("readwrite",st=>st.put(v,k)).catch(()=>{}),del:k=>tx("readwrite",st=>st.delete(k)).catch(()=>{})};})();
+    // Attach the server id without replacing newer snapshots or changing their expiry.
+    const linkLog=(rid,at,id)=>tx("readwrite",st=>{const q=st.get(RC);q.onsuccess=()=>{
+      const a=q.result,row=Array.isArray(a)&&a.find(x=>x.data?._rid===rid&&x.data._at===at);
+      if(row){row.data._logId=id;st.put(a,RC);}};}).catch(()=>{});
+    return {linkLog,get:k=>tx("readonly",st=>st.get(k)).catch(()=>null),set:(k,v)=>tx("readwrite",st=>st.put(v,k)).catch(()=>{}),del:k=>tx("readwrite",st=>st.delete(k)).catch(()=>{})};})();
   const SESS="eqg-sess",SESS_MAX=3*3600000;
   function sessGet(){try{const o=JSON.parse(localStorage.getItem(SESS)||"null");return o&&typeof o==="object"?o:{};}catch(e){return {};}}
   function sessPut(o){try{localStorage.setItem(SESS,JSON.stringify(o));}catch(e){try{delete o.report;localStorage.setItem(SESS,JSON.stringify(o));}catch(e2){}}}

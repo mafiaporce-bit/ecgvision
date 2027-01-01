@@ -69,3 +69,19 @@ await kase("V712-05", "the shared pair itself must meet the margin", async () =>
     }
   }
 });
+
+await kase("V712-06", "independent pattern votes use the confirmed table", async () => {
+  const api = page({ stj: close({V1: 0.5, V2: 0}) });
+  const a = F({ L: {III: 1, V6: -1}, omi: ["Aslanger"] });
+  for (const reads of [[a], [a,a]]) {
+    const fast = await api.settleReads(reads);
+    const final = api.needsThorough(fast) ? await api.confirm(fast, a) : fast;
+    assert.equal(final.stemi.decision, "consult");
+    assert.ok(final.stemi.omi.some(x => x.confirmed && x.n === "Aslanger pattern"));
+  }
+  const flat = page({ stj: close({V1: 0, V2: 0}) });
+  const b = F({ L: {III: 1, V1: 0.5, V6: -1}, omi: ["Aslanger"] });
+  const rejected = await flat.settleReads([b, b]);
+  assert.equal(rejected.stemi.decision, "not_met");
+  assert.ok(!rejected._soloCands.includes("Aslanger pattern"));
+});

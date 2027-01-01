@@ -4749,14 +4749,13 @@ ${dyn}`;}
   }
   // Turn the AI's raw answer(s) into the report (also used when picking up a read after the app was closed).
   // Did this one read, on its own, find modified Sgarbossa (numbers + named)? Used to require 2 reads.
-  function readCands(d){try{const c=JSON.parse(JSON.stringify(d));prep(c);applyPaper(c);applyMonitorSTJ(c);applyMonitorStatement(c);applyDevice(c);return evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value}).cands||[];}catch(e){return [];}}
+  function readCands(d){try{const c=JSON.parse(JSON.stringify(d));prep(c);applyPaper(c);applyMonitorSTJ(c);applyMonitorAxis(c);applyMonitorStatement(c);applyDevice(c);return evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value}).cands||[];}catch(e){return [];}}
   function sgbCand(d){return readCands(d).some(n=>/Sgarbossa/.test(n));}
-  async function settleReads(raws,mode,t0){let data;const nPh=files.length;
+  async function settleReads(raws,mode,t0){let data,readers;const nPh=files.length;
     if(raws.length>1){const a=applyVisible(expandCompact(raws[0])),b=applyVisible(expandCompact(raws[1]));prep(a);prep(b);applyPaper(a);applyPaper(b); // 7.10: a reader that did not see the pulse uses the crew's gain, not 10
       if(a.same_patient!==false&&b.same_patient!==false&&differentRecordings(a,b))
         return blockRecordings({_nPhotos:nPh,_mode:mode,_double:true,_secs:Math.round((Date.now()-t0)/1000)});
-      const ca=readCands(a),cb=readCands(b);data=mergeReads(a,b);data._votesOther=ca.filter(n=>cb.includes(n));
-      data._soloCands=[...new Set(ca.concat(cb))]; // 7.11: patterns found by at least one reader ON ITS OWN (the blended values are not a reader)
+      readers=[a,b];data=mergeReads(a,b);
       if(Array.isArray(a.visible_leads)&&Array.isArray(b.visible_leads))data.visible_leads=[...new Set([...(a._vis||[]),...(b._vis||[])])];else data.visible_leads=null;
       // 7.8: if either reader says the photos are from different patients, that stands.
       {const bad=[a,b].find(x=>x.same_patient===false);if(bad){data.same_patient=false;data.same_patient_reason=S(bad.same_patient_reason);}}
@@ -4765,6 +4764,9 @@ ${dyn}`;}
     data._inv=await invFor(data);data._stjv=await stjFor(data);
     // 7.10: the lead check may have answered while the printed-table check was waited for: it is used, not lost
     if(!data._inv&&isNetlify){try{const inv2=await withinMs(leadInventory(files.slice(0,maxCount),0),60);if(Array.isArray(inv2)&&inv2.length){data._inv=inv2;data._invFail="";data._late=(data._late||[]).filter(x=>x!=="inv");}}catch(e){}}
+    // Count only independent findings, with the same visible leads and confirmed printed numbers as the decision.
+    if(readers){const [ca,cb]=readers.map(r=>readCands(applyVisible(Object.assign(r,{_inv:data._inv,_stjv:data._stjv,_nPhotos:nPh}))));
+      data._votesOther=ca.filter(n=>cb.includes(n));data._soloCands=[...new Set(ca.concat(cb))];}
     const out=finishRead(data,mode,t0);
     if(raws.length>1&&!blocked(out)){try{const pt={age:parseInt($("age").value,10),sex:$("sex").value};
       // Each of the two reads judged on its own. Both are kept in the report, so the same comparison can be made again after an edit.

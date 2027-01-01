@@ -330,3 +330,19 @@ await kase("V712-12","provisional photo YES stays out of the cache after New pat
   assert.match(x.js("handoverText(lastReport)"),/POSSIBLE STEMI/);
   assert.equal(x.log.filter(t=>t==="thorough").length,2);
 });
+
+await kase("V712-13","restored result requires matching paper settings",async()=>{
+  const raw={...answer({L:{V4:1,V5:1}}),cal:null};
+  const x=open({raw,dbl:true}),b=open({...x,dbl:true});
+  x.storage.set("eqg-paper",JSON.stringify({speed:25,gain:20}));
+  await x.js('sessReady=true;files.push(fa);photosChanged();sessPhotos();runRead("fast")');
+  await new Promise(r=>setTimeout(r,340));
+  assert.equal(x.js("lastReport.stemi.decision"),"not_met");
+  b.js('sessReady=true;store.set("eqg-paper",JSON.stringify({speed:25,gain:10}));window.__settingsChanged()');
+  const y=open({...x,age:"",sex:"",raw,dbl:true});
+  await y.js("restoreSession()");
+  assert.equal(y.js("paperGet().gain"),10);
+  assert.ok(y.js("!lastReport && report.hidden"),"stale gain result was recovered");
+  await y.js('sessReady=true;runRead("fast")');
+  assert.equal(y.js("lastReport.stemi.decision"),"met");
+});

@@ -4836,6 +4836,14 @@ ${dyn}`;}
       renderThumbs();}
     refresh();
     const pd=o.pend,code=store.get("eqg-code");
+    // Shared settings can change in another tab while this session is closed.
+    const saved=pd||o.report?.data,originalKey=pd?pd.key:saved?._key;
+    if(saved){let changed=false;
+      try{const k=typeof originalKey==="string"?JSON.parse(originalKey):originalKey,p=paperGet();
+        changed=(k?.lay!=null&&k.lay!==(store.get("eqg-layout")||""))||(k?.paper!=null&&k.paper!==(store.get("eqg-paper")||""))||
+          !!(saved._paper&&(saved._paper.gain!==p.gain||saved._paper.speed!==p.speed));
+      }catch(e){changed=true;}
+      if(changed){sessEdit(x=>{x.report=null;x.pend=null;});setStatus("Paper or layout settings changed. Check the photos and analyze again.");return;}}
     if(pd&&pd.ids&&pd.ids.length&&code&&Date.now()-pd.startedAt<15*60000&&isNetlify){
       // 7.10: the reading is picked up only with the photos it was started for (same fingerprints). No photos, or other photos: no result.
       const original=files.slice();

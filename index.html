@@ -2954,7 +2954,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     else if(dec==="consult"||omi.length){lv="amber";label="🟡 HIGH-RISK — borderline / possible OMI";action="Call UMOC 02 504 8555 to discuss. Repeat the 12-lead every 10–15 minutes, or at once if symptoms change.";}
     else if(sig==="RE-ACQUIRE"||st.incomplete||rev){lv="amber";label="🟡 HIGH-RISK — tracing not good enough to rule out";action="Record a new, complete 12-lead and analyze again. Until then do not treat this as a NO.";}
     else if(d._dblLost){lv="amber";label="🟡 INCOMPLETE — Double-check did not finish";action="Only one of the two reads came back after the app was closed. Tap Analyze ECG to run the Double-check again before ruling out STEMI.";}
-    else if((st.missing||[]).filter(k=>k!=="aVR").length){const ms=(st.missing||[]).filter(k=>k!=="aVR"); // 7.9: any missing lead: never green
+    else if((st.missing||[]).length){const ms=st.missing; // 7.9: any missing lead: never green
       lv="amber";label="🟡 INCOMPLETE — "+ms.length+" lead"+(ms.length===1?"":"s")+" not in the photo";action="Nothing found in the leads shown, but "+ms.join(", ")+(ms.length===1?" is":" are")+" missing. Add a photo that shows "+(ms.length===1?"it":"them")+" and analyze again before ruling out STEMI.";}
     else{lv="green";label="🟢 No protocol criterion or OMI pattern found";action="Manage per working diagnosis and the Clinical Guidelines. A normal reading does not rule out ACS: repeat the 12-lead if symptoms continue or change.";}
     if(sig==="RE-ACQUIRE")why.push("Tracing quality: the reader could not measure it safely"+(summ?" ("+summ+")":"")+".");

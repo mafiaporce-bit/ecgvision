@@ -96,3 +96,14 @@ await kase("V711-35", "rotated inventory retains restored leads", async () => {
   assert.equal((await a.confirm(d,raw)).stemi.decision,"met");
 });
 
+
+await kase("V711-25", "missing aVR is amber", async () => {
+  const {app, F} = await import("./probe711.mjs");
+  const a = app(), d = await a.settleReads([F({L:{aVR:null}})]);
+  assert.equal(d.stemi.decision,"not_met");
+  assert.deepEqual(d.stemi.missing,["aVR"]);
+  assert.match(a.omniTriage(d).label,/INCOMPLETE/);
+  assert.match(a.omniTriage(d).action,/aVR/);
+  assert.doesNotMatch(a.omniTriage(await a.settleReads([F()])).label,/INCOMPLETE/);
+});
+

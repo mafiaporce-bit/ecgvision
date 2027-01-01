@@ -53,3 +53,10 @@ test('H14 Two negative readings cannot average into confirmed posterior OMI',asy
   for(const x of [a,b])eq((await run(x)).dec,'not_met');
   for(const pair of [[a,b],[b,a]]){const r=await run(...pair);eq(r.dec,'consult');eq(r.tri.lv,'amber');assert.ok(!r.s.omi.some(x=>x.confirmed));}
 });
+test('H15 Do not borrow S waves or QS morphology from the first reader',async()=>{
+  const a=read({V2:[0,'u','i','n',0,0,'+',8]}),b=read({V2:[2,'u','c','n',1,0,'+',8]});
+  const v3=lead(0,'i','-'),c=read({V2:lead(1,'i','-',8,'s'),V3:v3}),d=read({V2:[.5,'i','s','Q',0,0,'-',8],V3:v3});
+  for(const [A,B,C] of [[a,b,b],[c,d,c]])for(const pair of [[A,B],[B,A]]){
+    const r=await run(...pair,C);eq(r.dec,'consult');assert.ok(!r.fast.stemi.omi.some(x=>x.confirmed));assert.notEqual(r.tri.lv,'red');
+  }
+});

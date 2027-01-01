@@ -3739,6 +3739,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         else{o.j_mm=(xj*fa+yj*fb)/2/fa;if(Math.abs(xj*fa-yj*fb)>0.5)m._disagree.push(k+" J "+xj+" vs "+yj);}}
       else if(xj===null&&yj!==null){o.j_mm=yj*fb/fa;o.present=y.present;
         if(x.present===false||!x.qrs){o.qrs=y.qrs;o.qrs_mm=Number(y.qrs_mm)>0?Number(y.qrs_mm)*fb/fa:0;}}
+      if(xj!==null&&yj!==null&&["s_wave","j_wave","q","st_shape"].some(p=>x[p]!==y[p])){
+        (m._otherShape=m._otherShape||{})[k]={s_wave:y.s_wave,j_wave:y.j_wave,q:y.q,st_shape:y.st_shape};}
       const qx=S(x.qrs).toLowerCase(),qy=S(y.qrs).toLowerCase();
       if(xj!==null&&yj!==null&&qx!==qy&&[qx,qy].every(q=>q==="positive"||q==="negative")){
         m._disagree.push(k+" QRS "+qx+" vs "+qy);o.qrs="";o.qrs_disputed=true;}
@@ -4328,8 +4330,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       R.forEach(x=>{
         const blocker=x.noBlock?null:(lbbb?"LBBB / paced rhythm":lvh?"LVH (strain can mimic this)":x.block);
         // A pattern created only by averaging the traces has no independent witness.
-        if(!blocker&&!x.sgb&&x.hit&&d._independentHits&&!d._independentHits.includes(x.n)){
-          any=true;const why="Neither original read shows this whole pattern. Check the paper and discuss with UMOC.";
+        const shapeRule=/^(Terminal QRS|Wellens|De Winter)/.test(x.n),otherShape=shapeRule&&d._shapeHits?.includes(x.n);
+        const shapeConflict=shapeRule&&d._shapeHits&&!!x.hit!==otherShape;
+        if(!blocker&&!x.sgb&&(shapeConflict||(x.hit&&d._independentHits&&!d._independentHits.includes(x.n)))){
+          any=true;const why=shapeConflict?"The waveform descriptions disagree. Check the paper and discuss with UMOC.":"Neither original read shows this whole pattern. Check the paper and discuss with UMOC.";
           r.omi.push({n:x.n,why,confirmed:false});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+". "+why});
           up("consult","Reads disagree on "+x.n,why);return;}
         // In a wide QRS the J-point is hard to place, so modified Sgarbossa from the measurements alone stays "possible"
@@ -5067,6 +5071,11 @@ ${dyn}`;}
     if(readers){const facts=readers.map(r=>readCands(applyVisible(Object.assign(r,{_inv:data._inv,_stjv:data._stjv,_nPhotos:nPh})),true));
       const [ca,cb]=facts.map(x=>x.cands||[]);
       data._independentHits=[...new Set(facts.flatMap(x=>x.patternHits||[]))];
+      if(data._otherShape){
+        const alt=JSON.parse(JSON.stringify(data));
+        for(const [k,shape] of Object.entries(alt._otherShape))Object.assign(alt.leads[k],shape);
+        data._shapeHits=readCands(applyVisible(alt),true).patternHits||[];
+        delete data._otherShape;}
       data._votesOther=ca.filter(n=>cb.includes(n));data._soloCands=[...new Set(ca.concat(cb))];}
     const out=finishRead(data,mode,t0);
     if(raws.length>1&&!blocked(out)){try{const pt={age:parseInt($("age").value,10),sex:$("sex").value};

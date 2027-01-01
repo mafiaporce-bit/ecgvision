@@ -191,3 +191,12 @@ await kase('V711-29', 'partial dispute retains both values', async a => {
   assert.match(text, /1 to check on the paper/);
   assert.deepEqual(d._look.disagree, ['V4']);
 });
+
+await kase('V711-30', 'Smith display respects the comparison', async () => {
+  const ui = calculator('calcSmith');
+  const fill = values => values.forEach((v, k) => ui.inputs[k].on(v));
+  fill([410, 10, 8, 0.5]);
+  assert.match(ui.title, /Formula 18\.197 · < 18\.2/);
+  fill([399, 15, 7, 1.5]);
+  assert.match(ui.title, /Formula 18\.20 · ≥ 18\.2/);
+});

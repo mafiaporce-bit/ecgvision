@@ -1,0 +1,90 @@
+// Offline session tests. Use the actual page functions with synthetic files and a
+// local substitute for storage, camera events, job replies and display updates.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import { File } from "node:buffer";
+import { webcrypto as crypto } from "node:crypto";
+import { report as answer, LEADS } from "./harness.mjs";
+
+const lines = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8")
+  .split("<script>")[1].split("</script>")[0].split("\n");
+function block(name) {
+  const start = lines.findIndex(s => ["  function "+name+"(", "  async function "+name+"(",
+    "  const "+name+"=", "  let "+name+"=", "  "+name+"="].some(prefix => s.startsWith(prefix)));
+  assert.ok(start >= 0, "Missing page declaration " + name);
+  let code = "";
+  for (const line of lines.slice(start)) {
+    code += line + "\n";
+    if (!/[};]/.test(line)) continue;
+    try { new vm.Script(code); } catch { continue; }
+    return code;
+  }
+  throw Error("Incomplete declaration " + name);
+}
+const mocks = new Set(("buildPrompt render refresh setStatus monStart monUpdate monStop syncPick track logRead logUpdate " +
+  "bgThorough lookStart lookCancel bgCancel renderThumbs pollJob leadInventory stjCheck toast zoomFor dropUpload codeForPhotos " +
+  "askName prewarm gate upUI uploadPct").split(" "));
+const functions = lines.map(s => s.match(/^  (?:async )?function (\w+)\(/)?.[1]).filter(n => n && !mocks.has(n));
+const names = ("APP_VERSION refreshHook store mmTxt OMNI Q_BAD RC_TXT RID_CH PRICE rateNum drop files fileEpoch FID ptNow " +
+  "samePt cfgNow hashOf blocked LEADS EIN TC CG MIMIC_RE CONTIG TERR soloInfo readMode forceRead FP timeTxt LEAD_RE normLead " +
+  "lateDone DEC_TXT lookF S arr el SESS TAB sessLive withinMs photoSave orienting readClock reEvalHook window.__settingsChanged " +
+  "window.__fpCarry clearBtn.onclick").split(" ");
+const script = new vm.Script([...new Set(functions),...names].map(block).join("\n"));
+const wait = () => new Promise(resolve => setImmediate(resolve));
+function gate() {
+  let release;
+  const promise = new Promise(done => { release = done; });
+  return { release, promise };
+}
+const file = tag => new File([tag], tag+".jpg", {type:"image/jpeg"});
+function open({mem = new Map(), storage = new Map(), raw = answer(), age = "55", sex = "Male", dbl = false} = {}) {
+  const ui = {}, log = [], noop = () => {};
+  const $ = k => ui[k] ??= {hidden:true, value:"", checked:false, classList:{toggle:noop}, appendChild:noop,
+    append:noop, insertBefore:noop, scrollIntoView:noop, querySelectorAll:()=>[], remove:noop};
+  const env = vm.createContext({
+    localStorage:{getItem:k=>storage.get(k), setItem:(k,v)=>storage.set(k,v), removeItem:k=>storage.delete(k)},
+    idb:{get:async k=>mem.get(k), set:async(k,v)=>mem.set(k,v), del:async k=>mem.delete(k)},
+    window:{scrollTo:noop, __restored:noop, crypto}, crypto, File, Blob, AbortController, navigator:{onLine:true},
+    document:{getElementById:$, createElement:()=>$("element"), querySelectorAll:()=>[]},
+    setTimeout:(f,n)=>setTimeout(f,n).unref(), clearTimeout, clearInterval, setInterval:noop, $, cx:{}, isNetlify:true,
+    buildPrompt:()=>"scripted", log, raw, fa:file("A"), fb:file("B"), refresh:noop, setStatus:s=>log.push(s),
+    monStart:noop, monUpdate:noop, monStop:noop, syncPick:noop, track:noop, logRead:noop, logUpdate:noop,
+    bgThorough:fast=>{ env.bg={fast}; log.push("thorough"); }, lookStart:noop, lookCancel:noop, bgCancel:()=>{env.bg=null;},
+    renderThumbs:noop, pollJob:async()=>structuredClone(raw), leadInventory:async()=>LEADS, stjCheck:async()=>({none:true,found:false}),
+    toast:noop, zoomFor:async()=>({imgs:[]}), dropUpload:noop, askName:noop, upUI:noop, uploadPct:()=>null, gate:noop,
+    prewarm:noop, bg:null, lk:null, zoomCache:null, stjCache:null, invCache:null,
+    render:d=>{$("report").hidden=false; log.push("render "+d.stemi.decision);}
+  });
+  const js = s => vm.runInContext(s,env);
+  script.runInContext(env);
+  storage.set("eqg-code","team");
+  $("age").value=age; $("sex").value=sex; $("dblChk").checked=dbl;
+  js('sample={async json(){log.push("read");return structuredAnswer();}}; imagesOK=true;');
+  env.structuredAnswer=()=>structuredClone(env.raw);
+  return { $,js,mem,storage,env,log };
+}
+async function pending(opts) {
+  const x=open(opts), h=[await x.js("fpOf(fa)")];
+  x.mem.set("photos",{owner:"initial",files:[x.env.fa],h});
+  x.storage.set("eqg-sess",JSON.stringify({age:"55",sex:"Male",owner:"initial",at:Date.now(),
+    pend:{ids:["jobAAA"],run:"A",startedAt:Date.now(),mode:"fast",dbl:false,h}}));
+  return x;
+}
+async function kase(id,title,test) {
+  if (process.argv[2] && process.argv[2]!==id) return;
+  await test();
+  console.log("PASS", id, title);
+}
+
+await kase("V711-01", "recovery rejects a replaced photo", async () => {
+  const x=await pending(), stj=gate(), entered=gate();
+  x.env.stjCheck=()=>{entered.release();return stj.promise;};
+  const reading=x.js("restoreSession()");
+  await entered.promise;
+  x.js("files.splice(0,1);photosChanged();files.push(fb);photosChanged()");
+  stj.release({none:true,found:false});
+  await reading;
+  assert.equal(x.js("files[0].name"),"B.jpg");
+  assert.ok(x.js("!lastReport && report.hidden && !sessGet().report"),"A was published on B");
+});

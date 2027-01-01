@@ -4718,7 +4718,8 @@ ${dyn}`;}
     const prevOwner=o.owner||null;o.owner=TAB;sessPut(o); // this page continues the saved session
     if(o.age&&!$("age").value){$("age").value=o.age;}if(o.sex&&!$("sex").value){$("sex").value=o.sex;}syncPick();
     if(o.pacer&&!cx.pacer){cx.pacer=o.pacer;try{cxApply();}catch(e){}}
-    const ph=await idb.get("photos");
+    const ep=fileEpoch,cfg=cfgNow(),unchanged=()=>ep===fileEpoch&&cfg===cfgNow();
+    const ph=await idb.get("photos");if(!unchanged())return;
     // 7.8: photos saved by this version carry their owner and fingerprints; they are restored only when they belong to this session.
     const rec=Array.isArray(ph)?{files:ph,h:null,old:true}:(ph&&Array.isArray(ph.files)?ph:null);const phOK=!!rec&&(rec.old||!prevOwner||rec.owner===prevOwner);
     if(phOK&&rec.files.length&&!files.length){rec.files.slice(0,maxCount).forEach((f,i)=>{if(f&&f.size){const nf=f instanceof File?f:new File([f],"ecg-photo.jpg",{type:f.type||"image/jpeg"});files.push(nf);if(rec.h&&rec.h[i])FP.set(nf,Promise.resolve(rec.h[i]));window.__restored(nf);}});
@@ -4727,16 +4728,20 @@ ${dyn}`;}
     const pd=o.pend,code=store.get("eqg-code");
     if(pd&&pd.ids&&pd.ids.length&&code&&Date.now()-pd.startedAt<15*60000&&isNetlify){
       // 7.10: the reading is picked up only with the photos it was started for (same fingerprints). No photos, or other photos: no result.
-      {let hs=[];try{hs=await Promise.all(files.map(fpOf));}catch(e){}
+      const original=files.slice();
+      {let hs=[];try{hs=await Promise.all(original.map(fpOf));}catch(e){}
+        if(!unchanged()||!sameFiles(original,files))return;
         const okPh=files.length>0&&(!Array.isArray(pd.h)||(pd.h.length===hs.length&&pd.h.every((x,i)=>!!x&&x===hs[i])));
         if(!okPh){sessPend(null);setStatus(files.length?"The app was closed during a reading, but the photos here are not the ones it was started for. Tap Analyze ECG to read these photos.":"The app was closed during a reading and its photos are no longer on this phone. Add the ECG photos again and tap Analyze ECG.",{err:true});return;}}
       if(!patientOK()){sessPend(null);setStatus("The app was closed during a reading. Enter age and sex, then tap Analyze ECG.",{err:true});return;}
       busy=true;ctl=new AbortController();stopBtn.hidden=false;refresh();const t0=pd.startedAt;
+      const pickup=ctl,check=()=>{if(ctl!==pickup||pickup.signal.aborted||!unchanged()||!sameFiles(original,files))throw{code:"cancelled"};if(!patientOK())throw{code:"nopatient"};};
       const tick=()=>{const secs=Math.round((Date.now()-t0)/1000);setStatus("Picking up your reading… "+secs+" s",{pulse:true});monUpdate("Picking up your reading…",secs,"the app was closed; the server kept reading");};
       monStart();tick();const timer=setInterval(tick,1000);
       try{const raws=await Promise.all(pd.ids.slice(0,pd.dbl?2:1).map(id=>pollJob(id,code,ctl.signal)));
-        if(!patientOK())throw{code:"nopatient"}; // 7.10: age or sex was removed while the reading was picked up
-        const data=await settleReads(raws,pd.mode||"fast",t0);if(!patientOK())throw{code:"nopatient"};try{data._h=await Promise.all(files.map(fpOf));}catch(e){}data._key=readKey();
+        check();
+        const data=await settleReads(raws,pd.mode||"fast",t0);check();
+        try{data._h=await Promise.all(original.map(fpOf));}catch(e){}check();data._key=readKey();
         // 7.10: Double-check was on, but only one of its two reads had started (or was saved) when the app closed. It is shown as
         // what it is, a single read, and the next tap on Analyze runs the Double-check again.
         if(pd.dbl&&raws.length<2){data._dblLost=true;data._key=null;}
@@ -4751,6 +4756,7 @@ ${dyn}`;}
     // 7.8: a saved result comes back only with the photos it was read from (same fingerprints, same number of photos).
     let rpOK=!!(rp&&rp.data&&Date.now()-rp.at<SESS_MAX&&files.length);
     if(rpOK){let hs=[];try{hs=await Promise.all(files.map(fpOf));}catch(e){}const dh=rp.data._h;rpOK=Array.isArray(dh)&&dh.length===hs.length&&dh.every((x,i)=>!!x&&x===hs[i]);}
+    if(!unchanged())return;
     if(rp&&!rpOK)sessEdit(x=>{x.report=null;});
     if(rpOK){const d=rp.data;lastReport=d;d._key=readKey();
       // 7.9: the whole saved decision comes back (checks, cut-off notes, patterns), not only its headline; the fresh

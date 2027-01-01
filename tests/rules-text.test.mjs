@@ -150,3 +150,18 @@ test("H11 same-line unrelated negatives do not suppress a normal statement",asyn
   for(const line of ["Otherwise normal ECG","Borderline ECG, Normal ECG","Normal ECG, abnormal rhythm","Not a normal ECG, no abnormal ST findings"])
     assert.equal(await decision(line,{L:pair}),"met",line);
 });
+
+test("C07 keep negatives scoped to one printed finding",async()=>{
+  for(const line of ["STEMI, ruled out","Acute MI, excluded","STEMI criteria, no longer met","Acute inferior MI, now ruled out"])
+    assert.equal(await decision(line),"not_met",line);
+  const a=app();
+  const flags=line=>a.monFlags({printed:{interpretation:[line]}});
+  for(const [finding,key] of [["STEMI","stemi"],["Acute inferior MI","acuteMI"],["Acute NSTEMI","acuteNonST"],
+    ["LVH","lvh"],["LBBB","lbbb"],["RBBB","rbbb"],["Bifascicular block","bif"],["Paced ventricular rhythm","paced"]]){
+    for(const line of [finding+", no Q waves","No Q waves, "+finding,finding+" with possible strain",finding+", no previous ECG available"])
+      assert.ok(flags(line)[key]?.hard,line);
+    for(const line of ["No "+finding,finding+", ruled out",finding+" no longer present","Possible "+finding])
+      assert.ok(!flags(line)[key]?.hard,line);
+  }
+  assert.equal(await decision("STEMI, ruled out. LVH",{L:pair}),"consult");
+});

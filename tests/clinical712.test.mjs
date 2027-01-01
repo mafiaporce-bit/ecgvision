@@ -62,3 +62,21 @@ await check('V712-21', 'critical rhythm disagreement survives reader order', asy
     assert.equal(d.stemi.decision, 'consult');
   }
 });
+
+await check('V712-22', 'handover identifies conflicting heart rates', async a => {
+  const af = F({rc:'afib',rate:80,pm:{hr:'160'},qrs_ms:140},
+    {pa:['80','irregular','absent','','140','','normal']});
+  const d = await a.settleReads([af]);
+  assert.equal(d._rhythm.level, 'critical');
+  assert.match(d._rhythm.title, /160\/min/);
+  assert.match(a.handoverText(d), /80.*160|160.*80/);
+  assert.match(a.handoverText(d), /disagree|conflict|verify|check rate/i);
+  assert.equal(a.calcPrefill(d).rate, null);
+  for (const rate of [null,160]) {
+    const lbbb = F({rc:'afib',bbb:'LBBB',qrs_ms:150,pm:{hr:'160'}},
+      {rate,pa:['','irregular','absent','','150','','normal']});
+    assert.equal((await a.settleReads([lbbb]))._conf.score, 55);
+  }
+  const normal = await a.settleReads([F()]);
+  assert.match(a.handoverText(normal), /Sinus rhythm 72\/min/);
+});

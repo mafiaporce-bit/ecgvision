@@ -3008,10 +3008,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     return {text:raw,note:""};}
   window.__headline=d=>headline(d||lastReport);
   window.__handover=d=>{try{return handoverText(d||lastReport);}catch(e){return "";}};
-  function glanceData(d){const rc=S(d.rhythm_class).toLowerCase(),rate=Number(d.rate_bpm)||null;
+  function glanceData(d){const rc=S(d.rhythm_class).toLowerCase();
     const c=d.conduction||{},q=Number(c.qrs_ms)||null,bbb=S(c.bbb),bb=bbb&&!/^none$/i.test(bbb)?bbb:"";
     const f=d.flags||{},o=[];if(c.lvh)o.push("LVH voltage");if(f.delta_wave)o.push("delta wave (pre-excitation)");if(f.brugada)o.push("Brugada pattern");if(f.hyperk)o.push("hyperkalaemia signs");if(f.pericarditis)o.push("pericarditis pattern");if(f.early_repol)o.push("early repolarisation");if(f.pacer_spikes)o.push("pacing spikes");if(f.capture_failure)o.push("failure to capture");if(f.diffuse_std_avr)o.push("diffuse ST depression with STE in aVR");const qtc=Math.max(Number(f.qtc_ms)||0,printedQtc(d));if(qtc>=500)o.push("QTc "+qtc+" ms (long)");if(d._lowv)o.push("low voltage");
-    return {rhythm:d._rhythmClash?"Readers disagree":RC_TXT[rc]||S(d.rhythm_class)||"—",rate:rate?rate+"/min":"",cond:bb||(q?(q>=120?"Wide QRS":"Narrow QRS"):"—"),qrs:q?"QRS "+q+" ms":"",other:o.map(x=>x.replace(/^./,y=>y.toUpperCase()))};}
+    return {rhythm:d._rhythmClash?"Readers disagree":RC_TXT[rc]||S(d.rhythm_class)||"—",rate:displayRate(d),cond:bb||(q?(q>=120?"Wide QRS":"Narrow QRS"):"—"),qrs:q?"QRS "+q+" ms":"",other:o.map(x=>x.replace(/^./,y=>y.toUpperCase()))};}
   const RID_CH="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   function ensureRid(d){if(!d._rid){const a=new Uint8Array(4);try{crypto.getRandomValues(a);}catch(e){for(let i=0;i<4;i++)a[i]=Math.floor(Math.random()*256);}let s="";a.forEach(b=>{s+=RID_CH[b%RID_CH.length];});d._rid=s;}if(!d._at)d._at=Date.now();}
   function fmtAt(t){const x=new Date(t);return x.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+x.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});}
@@ -3021,9 +3021,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const dec=isPending(d)?"POSSIBLE STEMI, a second read is still confirming it (not yet a YES)":st.decision==="met"?"STEMI PPCI criteria MET (YES, activate)"+(d._verifyFailed||d._changedYes?" · NOT double-checked":""):st.unreadable?"NO READING (no decision; retake the photo)":st.retake?"RETAKE ECG (tracing not measurable; no decision)":st.decision==="consult"?"not fully met, consult UMOC":nMiss?"NOT met in the "+(12-nMiss)+" leads shown · "+(st.incomplete?"INCOMPLETE, ":"")+nMiss+" lead"+(nMiss===1?"":"s")+" missing ("+(st.missing||[]).join(", ")+")":"NOT met (NO)";
     const js=LEADS.map(k=>{const j=J(k);return k+" "+(j===null?"n/a":(j>0?"+":"")+j);}).join(", ");
     const xs=typeof st.X==="function"?["V3R","V4R","V7","V8","V9"].map(k=>[k,st.X(k)]).filter(([k,v])=>v!==null).map(([k,v])=>k+" "+(v>0?"+":"")+v).join(", "):""; // 7.11
-    const c=d.conduction||{},rate=Number(d.rate_bpm)||null,rc=d._rhythmClash?"Readers disagree ("+d._rhythmClash+")":RC_TXT[S(d.rhythm_class).toLowerCase()]||S(d.rhythm_class)||"";const nv=(d._stjVerified||[]).length;
+    const c=d.conduction||{},rate=displayRate(d),rc=d._rhythmClash?"Readers disagree ("+d._rhythmClash+")":RC_TXT[S(d.rhythm_class).toLowerCase()]||S(d.rhythm_class)||"";const nv=(d._stjVerified||[]).length;
     const stj=nv?"printed STJ verified "+nv+"/12":(d.printed&&d.printed.stj&&Object.keys(d.printed.stj).length?"printed STJ copied, not verified":"photo measurement");
-    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+((d._pt?d._pt.age:$("age").value)||"?")+" "+((d._pt?d._pt.sex:$("sex").value)||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate+"/min":"")+(c.qrs_ms?", QRS "+c.qrs_ms+" ms":"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+(xs?" · Extra leads: "+xs:"")+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
+    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+((d._pt?d._pt.age:$("age").value)||"?")+" "+((d._pt?d._pt.sex:$("sex").value)||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate:"")+(c.qrs_ms?", QRS "+c.qrs_ms+" ms":"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+(xs?" · Extra leads: "+xs:"")+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
   // 6.5: list prices in US$ per million tokens (input, output), November 2026. Only for the "about $ for this read" hint.
   const PRICE={"claude-fable-5-2":[8,40],"claude-opus-5-5":[4,20],"claude-sonnet-5-5":[2,10],"claude-sonnet-5":[2,10]};
   function srvText(d){const a=[d._srv,d._srv2].filter(x=>x&&x.model);if(!a.length)return "";const tok=n=>n>=1000?(Math.round(n/100)/10)+"k":String(n);
@@ -3052,6 +3052,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function paRate(d){return rateNum(d&&d.parameters&&d.parameters.rate&&d.parameters.rate.value);}
   function rateConflict(...reads){const rates=reads.flatMap(d=>[Number(d.rate_bpm),printedRate(d),paRate(d),...(d._rateClash||[])]).filter(x=>x>0);
     const lo=Math.min(...rates),hi=Math.max(...rates);return hi-lo>10?[lo,hi]:null;}
+  function alertRate(d){const conflict=rateConflict(d);return conflict?conflict[1]:Number(d.rate_bpm)||printedRate(d)||paRate(d)||null;}
+  function displayRate(d){const conflict=rateConflict(d),rate=alertRate(d);
+    return conflict?"Rates disagree ("+conflict.join(" and ")+"/min). Check rate.":rate?rate+"/min":"";}
   // "400/501", "QT/QTc 400/501 ms", "QT 400 QTc 501", "QTc: 0.501 s", "501" -> {qt, qtc}. A lone "QT 520 ms" is a QT, not a QTc.
   function qtParse(x){const t=S(x);const ms=v=>{v=parseFloat(v);if(v>0&&v<2)v=Math.round(v*1000);return v>=200&&v<=800?Math.round(v):0;};let m;
     if((m=/(\d*\.?\d+)\s*(?:ms|s)?\s*\/\s*(\d*\.?\d+)/i.exec(t)))return {qt:ms(m[1]),qtc:ms(m[2])};
@@ -3695,7 +3698,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     else if(typeof d._overlap==="number"&&d._overlap<6){cap=(stj&&nv&&!nu)?(nv>=6?85:80):75;why.push("The two reads could not be compared lead by lead: highest possible is "+cap+"%, as for a single read");} // 7.11
     // LBBB / paced: the J-point is hard to place in a wide QRS from a photo, and harder still when fast
     // (short baseline between beats). Lower ceiling (4.0).
-    {const bb0=S((d.conduction||{}).bbb),wide=(st&&typeof st.wide==="boolean")?st.wide:/LBBB|paced/i.test(bb0),rate=Number(d.rate_bpm)||0; // 7.11: st.wide, not only the block text
+    {const bb0=S((d.conduction||{}).bbb),wide=(st&&typeof st.wide==="boolean")?st.wide:/LBBB|paced/i.test(bb0),rate=alertRate(d)||0; // 7.11: st.wide, not only the block text
       if(wide){const c2=rate>100?55:65;if(c2<cap){cap=c2;why.push((/LBBB/i.test(bb0)?"LBBB":"Paced rhythm")+(rate>100?" with a fast rate ("+rate+"/min)":"")+": ST is hard to measure from a photo in a wide QRS; highest possible is "+cap+"%");}}}
     sc=Math.max(5,Math.min(cap,sc));if(monClash)sc=Math.max(5,sc-25);if(hlClash)sc=Math.max(5,sc-10); // taken off AFTER the ceiling, so it always shows
     // 5.0: second look at the leads near or over their threshold (complete beats only). A disagreement is taken off
@@ -3827,7 +3830,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const num3=x=>{const m=/(\d{2,3})/.exec(S(x));return m?+m[1]:0;};
     const rc=S(d.rhythm_class).toLowerCase(),f=d.flags||{},c=d.conduction||{},pr0=d.printed||{};
     // when the reader's count and the monitor's printed rate differ by more than 10, the HIGHER one decides "fast" (a fast rhythm is never called controlled)
-    const conflict=rateConflict(d),rate=conflict?conflict[1]:Number(d.rate_bpm)||printedRate(d)||paRate(d)||null;
+    const rate=alertRate(d);
     const qtc=Math.max(Number(f.qtc_ms)||0,printedQtc(d));
     const r={level:"none",title:"",actions:[],notes:[],flags:[]};
     const set=(lv,t,a)=>{r.level=lv;r.title=t;r.actions=a;};

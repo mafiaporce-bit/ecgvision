@@ -43,5 +43,28 @@
   "cpst": "passed, 132 of 132 tests on GitHub (16 computers), run 53043416834",
   "commit": "541af23",
   "note": "score stays 0 while High bugs are open; Part 2 not started"
+ },
+ {
+  "date": "2027-01-01",
+  "run": "2027-01-01-0935",
+  "version": "7.10 -> 7.11",
+  "mode": "HB",
+  "depth": "ChatGPT round 2, Part 2 (44 High, 22 Medium / Low), fresh re-check, no fresh hunt",
+  "before": 0,
+  "after": 6,
+  "critical": 0,
+  "high": 44,
+  "medium": 21,
+  "low": 1,
+  "fixed": 66,
+  "left": 0,
+  "left_critical": 0,
+  "left_high": 0,
+  "left_medium": 0,
+  "left_low": 0,
+  "minutes": 420,
+  "cpst": "passed, 274 of 274 tests on GitHub (16 computers), run 53103067978",
+  "commit": "ba94ba9",
+  "note": "re-check found 24 holes, all fixed; score 6 = the known leftovers of the 31 Dec run (17 Medium, 26 Low), not a fresh hunt; owner decisions open"
  }
 ]

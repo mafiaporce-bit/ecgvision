@@ -938,6 +938,13 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   #prList:has(>:nth-child(3):last-child) .pr-tools button{width:100%;min-height:40px}
 }
 #prJump{width:100%;padding:6px;min-height:38px;color:var(--accent);font-weight:650;background:transparent;border:0;cursor:pointer}
+#prOriginals{display:flex;align-items:center;gap:6px;margin-block:8px;overflow:hidden;border-radius:12px;background:var(--field)}
+#prOriginals img{min-width:0;flex:1;width:100%;height:clamp(80px,18dvh,152px);object-fit:contain}
+#prWaiting{display:flex;align-items:center;gap:10px;padding:8px 2px;color:var(--accent);font-weight:650}
+#prWaiting::before{content:"";flex:none;width:17px;height:17px;border:2.5px solid var(--line);border-top-color:currentColor;border-radius:50%;animation:prspin 1s linear infinite}
+#prElapsed{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+@keyframes prspin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#prWaiting::before{animation:none}}
 .pr-photo{display:flex;flex-direction:column;gap:5px;border:1px solid var(--line);border-radius:16px;padding:8px;min-width:0}
 .pr-photo:only-child .pr-view img{height:clamp(95px,23vh,188px)}
 .pr-photo b{font-size:.84rem}
@@ -1210,6 +1217,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   <h2 id="prTitle">Review photos</h2>
   <div class="laybody" id="prScroll">
     <p id="prIntro" role="status"></p>
+    <div id="prOriginals" hidden></div>
+    <div id="prWaiting" hidden><span id="prPhase"></span><span id="prElapsed"></span></div>
     <div id="prProblem" role="alert" hidden></div>
     <div id="prList"></div>
     <div id="prGroups" hidden></div>
@@ -1219,6 +1228,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   <button id="prJump" type="button" hidden>Check recording and paper ↓</button>
   <div class="actions">
     <button class="btn ghost" id="prCancel" data-close>Cancel</button>
+    <button class="btn" id="prRetry" type="button" hidden>Try again</button>
     <button class="btn" id="prUse" disabled>Confirm &amp; analyze</button>
   </div>
   <input type="file" id="prRetake" accept="image/*" hidden>
@@ -1355,7 +1365,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 (function(){
   // ===== Protocol version stamp: edit these three lines when the protocol is reviewed =====
   const PROTOCOL={name:"STEMI PPCI Pathway V1.0 – 03/2025 (UMOC & ADCDA) · ESC 2023 activation criteria",reviewedBy:"Not yet signed off",reviewDate:""};
-  const APP_VERSION="7.13";
+  const APP_VERSION="7.13.1";
   const $=id=>document.getElementById(id);
   let refreshHook=null,reEvalHook=null;const lastReportRef=()=>{try{return lastReport;}catch(e){return null;}};
   const root=document.documentElement;
@@ -3076,7 +3086,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       $("prSummary").hidden=!show||!a;
       $("prSummary").textContent=a?approved.label:"";
       analyzeBtn.querySelector(".ab-main").textContent=need()?"Review photos":"Analyze ECG";
-      $("imgHint").textContent=need()?"Up to 5 photos of one patient. Review runs two online photo checks before analysis.":"Up to 5 photos of one patient. Add pages or separate ECGs.";
+      $("imgHint").textContent=need()?"Review runs two online photo checks. Verify the printout before analysis.":"Up to 5 photos of one patient. Add pages or separate ECGs.";
     }
     const scroll=$("prScroll");
     function jump(){
@@ -3085,8 +3095,19 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     }
     scroll.onscroll=jump;
     $("prJump").onclick=()=>{const dest=$("prGroups").hidden?$("prPaper"):$("prGroups");scroll.scrollTop+=dest.getBoundingClientRect().top-scroll.getBoundingClientRect().top;};
+    function stopWaiting(s){
+      clearTimeout(s.deadline);clearInterval(s.clock);
+      $("prWaiting").hidden=true;
+      $("prScroll").removeAttribute("aria-busy");
+    }
+    function releaseOriginals(s){
+      for(const u of s.previews){URL.revokeObjectURL(u);s.urls.delete(u);}
+      s.previews.length=0;
+      $("prOriginals").replaceChildren();$("prOriginals").hidden=true;
+    }
     function dispose(){
-      if(stage){stage.abort.abort();for(const u of stage.urls)URL.revokeObjectURL(u);}
+      if(stage){stopWaiting(stage);stage.abort.abort();releaseOriginals(stage);for(const u of stage.urls)URL.revokeObjectURL(u);}
+      $("prRetry").hidden=true;$("prRetry").onclick=null;
       stage=replaceSlot=null;$("prJump").hidden=true;$("prRetake").value="";
       for(const id of ["prList","prPaper","prGroups","prProblem","prIntro","prCheckText"])$(id).replaceChildren();
     }
@@ -3221,7 +3242,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       if(busy||!patientOK()||!files.length)return;
       const old=matches()?approved:null;
       const s={files:files.slice(),sources:replacements||old?.originals||files.slice(),epoch:fileEpoch,pt:ptNow(),
-        cfg:window.__cfg(),urls:new Set(),abort:new AbortController(),pending:true};
+        cfg:window.__cfg(),urls:new Set(),previews:[],abort:new AbortController(),pending:true};
       const code=store.get("eqg-code")||await askCode("Review photos");
       if(!code||busy||s.epoch!==fileEpoch||!samePt(s.pt,ptNow())||!sameFiles(files,s.files)||s.cfg!==window.__cfg())return;
       if(!old)required=true;
@@ -3229,51 +3250,79 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       stage=s;sheetOpen("prSheet");sheetOnClose=dispose;
       $("prScroll").scrollTop=0;$("prCheck").checked=false;$("prUse").disabled=true;
       for(const id of ["prGroups","prPaper","prConfirm"])$(id).hidden=true;
-      $("prIntro").textContent="Checking direction, paper settings and recording times…";problem("");sync();
-      let timeout;
+      $("prUse").hidden=true;$("prRetry").hidden=true;
+      $("prScroll").setAttribute("aria-busy","true");
+      $("prIntro").textContent="Check the original while we prepare the review. Analysis starts only after you confirm.";
+      $("prPhase").textContent="Opening photos…";$("prElapsed").textContent="0 s";
+      $("prOriginals").hidden=$("prWaiting").hidden=false;problem("");sync();
+      const start=Date.now();
+      s.clock=setInterval(()=>{
+        if(stage!==s)return;
+        const sec=Math.floor((Date.now()-start)/1000);
+        $("prElapsed").textContent=sec+" s";
+        if(sec>=8)$("prIntro").textContent="Still checking. You can cancel without losing your selected photos.";
+      },1000);
+      // Cover image decoding, network and image correction. A fetch-only timeout
+      // cannot end other pending promises. No late result may advance a new review.
+      const stopped=new Promise((_,reject)=>s.abort.signal.addEventListener("abort",()=>reject(Error("stopped")),{once:true}));
+      s.deadline=setTimeout(()=>{s.expired=true;s.abort.abort();},25000);
+      const waitFor=task=>Promise.race([task,stopped]);
       try{
+        const originals=await waitFor(Promise.all(s.sources.map((file,i)=>new Promise((resolve,reject)=>{
+          const img=new Image(),url=URL.createObjectURL(file);
+          s.urls.add(url);s.previews.push(url);img.alt="Original photo "+(i+1);
+          img.onload=()=>resolve(img);img.onerror=()=>reject(Error("decode"));
+          $("prOriginals").append(img);img.src=url;
+        }))));
+        if(!live(s))return;
         let data=!replacements&&old?.metadata;
         if(!data){
-          const images=[];
-          for(const f of s.sources){
-            const img=await loadImg(f);if(!live(s))return;
-            images.push(turnedJpeg(img,0,1440));
-          }
-          timeout=setTimeout(()=>s.abort.abort(),45000);
-          const res=await fetch("/api/read",{method:"POST",headers:{"x-access-code":code,"content-type":"application/json"},
-            body:JSON.stringify({photoReview:true,images}),signal:s.abort.signal,cache:"no-store"});
+          const images=originals.map(img=>turnedJpeg(img,0,1440));
+          $("prPhase").textContent=s.sources.length===1?"Checking direction and paper…":"Checking photos and recording times…";
+          const res=await waitFor(fetch("/api/read",{method:"POST",headers:{"x-access-code":code,"content-type":"application/json"},
+            body:JSON.stringify({photoReview:true,images}),signal:s.abort.signal,cache:"no-store"}));
           if(!live(s))return;
           if(res.status===401){if(store.get("eqg-code")===code)store.set("eqg-code","");throw Error("code");}
-          if(!res.ok)throw Error();
-          data=await res.json();
+          if(!res.ok)throw Error(res.status===413?"size":"service");
+          data=await waitFor(res.json());
         }
         if(!live(s))return;
-        if(!Array.isArray(data?.photos)||data.photos.length!==s.sources.length)throw Error();
+        if(!Array.isArray(data?.photos)||data.photos.length!==s.sources.length)throw Error("service");
         s.metadata=data;s.conflict=data.patient==="conflict";s.rows=[];
-        if(!s.conflict&&![1,2].includes(data.checked))throw Error();
+        if(!s.conflict&&![1,2].includes(data.checked))throw Error("service");
+        const blockedPhoto=s.conflict||data.photos.some(m=>["blur","glare","unreadable"].includes(m.quality));
         for(const [i,source] of s.sources.entries()){
-          const meta=data.photos[i],img=await loadImg(source);
-          if(!live(s))return;
-          const result=await window.__ecgRectify(img,meta.rotation??0,meta.corners);
+          const meta=data.photos[i],img=originals[i];
+          $("prPhase").textContent="Preparing preview "+(i+1)+" of "+s.sources.length+"…";
+          const result=blockedPhoto?{}:await waitFor(window.__ecgRectify(img,meta.rotation??0,meta.corners));
           if(!live(s))return;
           const proposal=result.blob?new File([result.blob],"ecg-page-"+(i+1)+".jpg",{type:"image/jpeg"}):null;
           s.rows.push({i,meta,source,proposal,candidate:proposal||source,caption:result.kind==="rotated"?"Turned "+meta.rotation+"°":"Straightened"+(meta.rotation?" · "+meta.rotation+"°":""),warning:result.caution});
         }
-        s.rows.forEach(r=>card(s,r));
+        releaseOriginals(s);s.rows.forEach(r=>card(s,r));
         s.map=s.rows.map(r=>r.meta.group);
         if(s.rows.length===1)s.map=[1];
         s.mode=s.map.every(k=>Number.isInteger(k)&&k>0)?"auto":null;
-        s.pending=false;
-        $("prIntro").textContent=(s.rows.length>1&&data.patient!=="same"?"Patient match unverified. Check each printout. ":"")+"Tap a photo to zoom. Compare the labels and grid with the original.";
+        s.pending=false;$("prUse").hidden=false;
+        $("prIntro").textContent=(s.rows.length>1&&data.patient!=="same"?"Patient match unverified. Check each printout. ":"")+"Tap a photo to zoom. Check the paper settings, then tick the box below.";
         groupView(s);
       }catch(e){
         if(live(s)){
+          s.error=true;s.pending=false;s.abort.abort();
+          $("prUse").hidden=true;$("prUse").disabled=true;
+          for(const id of ["prGroups","prPaper","prConfirm"])$(id).hidden=true;
+          $("prList").replaceChildren();scroll.scrollTop=0;
           $("prIntro").textContent="Review incomplete. No analysis started.";
-          problem(e?.message==="code"?"Cancel and enter your access code again.":"Check your signal and photos, then try again.");
-          $("prList").replaceChildren(button("Try again",()=>{sheetClose();open(s.sources);},"pr-link"));
+          const messages={code:"Enter your access code again.",decode:"The photo could not be opened. Cancel and choose a different image.",
+            size:"The photos are too large to send. Cancel and choose smaller copies.",
+            service:"The online checks did not return a usable result. Please try again."};
+          problem(s.expired?"Photo review timed out. Your photos are still here. Try again.":messages[e?.message]||"Couldn’t complete the review. Check your connection and try again.");
+          $("prRetry").textContent=e?.message==="code"?"Enter code":"Try again";
+          $("prRetry").hidden=["size","decode"].includes(e?.message);
+          $("prRetry").onclick=()=>{if(!live(s))return;sheetClose();open(s.sources);};
         }
       }finally{
-        clearTimeout(timeout);
+        if(stage===s)stopWaiting(s);
         if(stage===s&&!live(s)){sheetClose();setStatus("Patient or settings changed. Review the photos again.");}
       }
     }
@@ -5272,6 +5321,9 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
+    {v:"7.13.1",d:"1 Jan 2027",t:"Photo review progress",i:[
+      "See your original photos and elapsed time during review. If a check stalls, retry with the same photos."
+    ]},
     {v:"7.13",d:"1 Jan 2027",t:"Monitor setup and photo review",i:[
       "Choose LIFEPAK 15, corpuls or Other monitor. Paper settings can be checked for each ECG.",
       "Review suggested photo corrections and compare recordings before analyzing one ECG. Retake a single page when needed."

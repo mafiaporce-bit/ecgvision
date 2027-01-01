@@ -3710,6 +3710,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       (st.checks=st.checks||[]).push({ok:null,t:"(Printed STJ) Not confirmed in "+ks.join(", ")+", and the answer depends on them: the result is 'consult' until the table is read on the paper."});return true;}catch(e){return false;}}
   // Double-check: merge two independent reads; disagreements lower confidence and are shown.
   function reconcileRhythm(out,a,b){
+    const names=[...new Set([a,b].flatMap(d=>d._rhythmClash?d._rhythmClash.split(" / "):[RC_TXT[d.rhythm_class]||S(d.rhythm_class)]).filter(Boolean))].sort();
+    if(names.length>1){
+      out._rhythmClash=names.join(" / ");
+      out._criticalRhythmClash=[a,b].some(d=>(d._rhythm||rhythmAssess(d)).level==="critical");}
     // Preserve alerts as observations to verify, without presenting a dissenting reader's instructions as agreed.
     const alerts=[a.alert||{},b.alert||{}],level=alerts.some(x=>x.level==="critical")?"critical":alerts.some(x=>x.level==="caution")?"caution":"none";
     if(level!=="none"&&alerts.some(x=>x.level!==level||x.headline!==alerts[0].headline)){
@@ -3741,8 +3745,6 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const xt=S(x.t).toLowerCase(),yt=S(y.t).toLowerCase();
       if(xt&&yt&&xt!==yt&&!((xt==="flat"||yt==="flat")&&(xt==="upright"||yt==="upright"))){m._disagree.push(k+" T "+xt+" vs "+yt);o.t="unclear";o.note=((o.note?S(o.note)+"; ":"")+"reads disagree on T").slice(0,160);}});
     {const ra=S(a.rhythm_class),rb=S(b.rhythm_class);if(ra&&rb&&ra!==rb){m._disagree.push("rhythm "+ra+" vs "+rb);if(ra==="undetermined")m.rhythm_class=rb;}
-      if(ra&&rb&&ra!==rb&&![ra,rb].includes("undetermined")&&[a,b].some(d=>rhythmAssess(d).level==="critical"))
-        m._rhythmClash=[ra,rb].map(x=>RC_TXT[x]||x).sort().join(" / ");
       const fa=a.flags||{},fb=b.flags||{};m.flags=Object.assign({},fb,fa);["delta_wave","brugada","hyperk","pericarditis","early_repol","pacer_spikes","capture_failure","diffuse_std_avr"].forEach(k=>{if(!!fa[k]!==!!fb[k])m._disagree.push("flag "+k);m.flags[k]=!!(fa[k]||fb[k]);});
       if(ra!==rb&&(ra==="paced"||rb==="paced"))m.rhythm_class="paced"; // 7.10: a paced rhythm seen by one reader is kept
       reconcileRhythm(m,a,b);
@@ -4001,8 +4003,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(f.hyperk)r.flags.push({lv:"critical",t:"Hyperkalaemia pattern (peaked T, wide QRS, flat P): treat"+CG+" (calcium, salbutamol, bicarbonate). Ask about kidney disease / dialysis."});
     if(pt&&pt.age>=0&&pt.age<16)r.flags.push({lv:"caution",t:"Age under 16: this protocol's ST thresholds are for adults. Paediatric ECGs differ; call UMOC."});
     if(d._rhythmClash){
-      set("critical","Rhythm readings disagree",[]);
-      r.flags.unshift({lv:"critical",t:"Readers disagree ("+d._rhythmClash+"). Check the rhythm on the monitor now."});}
+      const level=d._criticalRhythmClash===false&&r.level!=="critical"?"caution":"critical";
+      set(level,"Rhythm readings disagree",[]);
+      r.flags.unshift({lv:level,t:"Readers disagree ("+d._rhythmClash+"). Check the rhythm on the monitor now."});}
     if(d._priorCritical){
       set("critical","Earlier rhythm alert needs verification",[]);
       r.flags.unshift({lv:"critical",t:d._priorCritical});}
@@ -4487,7 +4490,6 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     data._printedQtcMax=Math.max(printedQtc(fast),printedQtc(data));
     const flag=Math.max(Number((fast.flags||{}).qtc_ms)||0,Number((data.flags||{}).qtc_ms)||0);
     if(flag)data.flags=Object.assign({},data.flags,{qtc_ms:flag});
-    if(fast._rhythmClash)data._rhythmClash=fast._rhythmClash;
     reconcileRhythm(data,fast,data);
     const prior=fast._rhythm;
     if(prior?.level==="critical"&&(data._rhythm?.level!=="critical"||["capture_failure","hyperk"].some(k=>fast.flags?.[k]&&!data.flags?.[k]))){

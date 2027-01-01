@@ -93,3 +93,11 @@ test('H19 • retain disputed critical alert text in both orders and through con
     }
   }
 });
+test('H20 • noncritical rhythm disagreement reaches the handover in both orders',async()=>{
+  const a=app();
+  for(const p of pair(raw(),raw({rc:'afib',dx:'Atrial fibrillation'}))){
+    const d=await read(a,p);
+    assert.match(a.handoverText(d),/Rhythm: Readers disagree.*atrial fibrillation.*sinus rhythm/i);
+    assert.notEqual(d._rhythm.level,'critical');
+  }
+});

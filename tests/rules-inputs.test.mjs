@@ -42,3 +42,13 @@ test('C01 • preserve the alert side of each rate boundary in both orders',asyn
   const far=await read(a,[raw({rc:'sinus_brady',rate:30}),raw({rc:'sinus_brady',rate:55})]);
   assert.match(far._rhythm.title,/55\/min/);
 });
+test('C02 • QRS seconds, milliseconds and decimals agree',async()=>{
+  const a=app({pacer:'Pacemaker'});
+  for(const qrs of ['0.15 s','0.150 s','150 ms','0,15 s','QRS .15 s']){
+    const r=raw({L,q:null,pm:{qrs}});
+    const d=await read(a,[r,r]);
+    assert.equal(d.conduction.qrs_ms,150,qrs);
+    assert.equal(d.stemi.decision,'consult',qrs);
+  }
+  assert.equal((await read(a,[raw({q:null,qr:'0.09 s'})])).conduction.qrs_ms,90);
+});

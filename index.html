@@ -2796,6 +2796,13 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 
   // 7.11: the heart rate the MONITOR printed ("HR 120 bpm"), and the rate in the reader's own parameter line (its second statement of the rate)
   const rateNum=x=>{const m=/(\d{2,3})/.exec(S(x));const v=m?+m[1]:0;return v>=20&&v<=300?v:0;};
+  const decimalSeconds=x=>S(x).replace(/\b0,(?=\d)/g,"0.");
+  function qrsMs(x){
+    const m=/(?:^|[^\d.])(\d*\.?\d+)\s*(ms|s)?\b/i.exec(decimalSeconds(x));
+    if(!m)return 0;
+    const n=Number(m[1]),unit=S(m[2]).toLowerCase();
+    const ms=(unit==="s"||(!unit&&n<1))?Math.round(n*1000):n;
+    return ms>=40&&ms<=300?ms:0;}
   function printedRate(d){return rateNum(d&&d.printed&&d.printed.hr);}
   function paRate(d){return rateNum(d&&d.parameters&&d.parameters.rate&&d.parameters.rate.value);}
   function rateConflict(...reads){
@@ -4556,10 +4563,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   }
   // 7.8: the same steps for the main read and for each single read of a Double-check, before the criteria run.
   function prep(c){if(!c)return c;
-    // 7.10: an empty QRS field is filled from the QRS width the reader copied from the printout or listed in its parameters
-    // (the wider one if they differ), so a wide paced rhythm is not judged by the narrow-QRS rules.
-    try{const cd=c.conduction=c.conduction||{};if(!(Number(cd.qrs_ms)>0)){const ms=x=>{const m=/(\d{2,3})/.exec(S(x));const v=m?+m[1]:0;return v>=40&&v<=300?v:0;};
-      const a=ms(c.printed&&c.printed.qrs),b=ms(c.parameters&&c.parameters.qrs&&c.parameters.qrs.value),v=Math.max(a,b);if(v){cd.qrs_ms=v;cd.qrs_from="printed";}}}catch(e){}
+    const cd=c.conduction=c.conduction||{};
+    if(!qrsMs(cd.qrs_ms)){
+      cd.qrs_ms=Math.max(qrsMs(c.printed?.qrs),qrsMs(c.parameters?.qrs?.value));
+      if(cd.qrs_ms)cd.qrs_from="printed";}
     if(c.printed&&typeof c.printed==="object")c.printed.interpretation=interpLines(c.printed.interpretation);
     // With several photos, the printed STJ table must come from the SAME recording that was measured. The reader says which
     // photo it measured ("measured_image": 0 = pages of one recording, N = photo N). A table on another photo, or a

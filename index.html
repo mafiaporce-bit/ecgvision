@@ -4116,7 +4116,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const bifUnchanged=!!(bif&&bif.hard&&clauses.some(c=>{
       const m=bifPattern.exec(c);
       if(!m||neg(c,m)||/\b(?:new|not previously|no (?:previous|prior|old)|incomplete)\b/i.test(c)||soft.test(before(c,m)))return false;
-      return /\b(?:(?:old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\s+|no (?:significant |interval )*changes? in\s+)$/i.test(c.slice(0,m.index))||
+      const prefix=c.slice(0,m.index);
+      return (/\bbifascicular\b/i.test(m[0])&&/\b(?:old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\s+$/i.test(prefix))||
+        /\bno (?:significant |interval )*changes? in\s+$/i.test(prefix)||
         /^\s*[(,]?\s*(?:is\s+)?(?:unchanged|old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\b/i.test(c.slice(m.index+m[0].length));
     })&&!clauses.some(c=>bifPattern.test(c)&&/\b(?:new|not previously)\b/i.test(c)));
     const acuteNonST=pick(/\bacute\s+(?:(?:inferior|anterior|lateral|posterior|septal|inferolateral|anterolateral)\s+)?(?:nstemi|non[-‐‑– ]?st(?:[-‐‑– ]segment)?[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i);

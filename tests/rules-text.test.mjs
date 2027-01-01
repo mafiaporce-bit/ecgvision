@@ -177,3 +177,10 @@ test("H12 non-ST segment and territory variants retain the correct alert",async(
   }
   assert.equal((await read(["No acute inferior NSTEMI","STEMI"])).st._mon,"stemi");
 });
+
+test("H21 a prior RBBB does not establish both components were present",async()=>{
+  for(const line of ["Old RBBB with left anterior fascicular block","Known RBBB + LAFB",["Bifascicular block unchanged","New bifascicular block"]])
+    assert.ok((await read(line,bif)).st.omi.some(x=>x.onsetUnknown),String(line));
+  for(const line of ["Known bifascicular block","No significant change in RBBB with LAFB","RBBB with LAFB unchanged"])
+    assert.ok((await read(line,bif)).st.bifUnchanged,line);
+});

@@ -85,3 +85,23 @@ await kase("V712-06", "independent pattern votes use the confirmed table", async
   assert.equal(rejected.stemi.decision, "not_met");
   assert.ok(!rejected._soloCands.includes("Aslanger pattern"));
 });
+
+await kase("V712-07", "unknown width pacing survives another narrow measurement", async () => {
+  const api = page({ stj: close(table(pair(2))) });
+  const a = F({L: pair(2)}, {qrs_ms: null}), b = F({L: pair(2)});
+  a.fl[6] = 1; a.pa[4] = "";
+  for (const reads of [[a], [a,b], [b,a]]) {
+    const d = await api.settleReads(reads);
+    assert.equal(d.stemi.decision, "consult");
+    assert.equal(d.stemi.wide, true);
+  }
+  const rbbb = structuredClone(a);
+  rbbb.pm.interp = ["Right bundle branch block"];
+  for (const reads of [[rbbb],[rbbb,rbbb]]) {
+    const d = await api.settleReads(reads);
+    assert.equal(d.stemi.wide, false);
+    assert.equal(d.stemi.decision, "met");
+  }
+  a.pa[4] = "90";
+  assert.equal((await api.settleReads([a,b])).stemi.decision, "met");
+});

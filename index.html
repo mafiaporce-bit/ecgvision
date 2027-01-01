@@ -3645,6 +3645,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       if((BR(ba)===2&&/LAFB/i.test(bb))||(BR(bb)===2&&/LAFB/i.test(ba)))bm="bifascicular";
       if(ba.toLowerCase()!==bb.toLowerCase())m._disagree.push("block "+ba+" vs "+bb);
       const qa=Number(ca.qrs_ms)||0,qb=Number(cb.qrs_ms)||0;if(qa&&qb&&((qa>=120)!==(qb>=120)))m._disagree.push("QRS "+qa+" vs "+qb+" ms");
+      // A narrow width from the other reader cannot resolve pacing with an unknown width.
+      m._paceUnknown=[a,b].some(r=>!(Number(r.conduction?.qrs_ms)>0)&&(S(r.rhythm_class).toLowerCase()==="paced"||
+        (r.flags?.pacer_spikes&&!/RBBB|bifascicular/i.test(S(r.conduction?.bbb)))));
       m.conduction=Object.assign({},ca,{lvh:!!(ca.lvh||cb.lvh),bbb:bm,qrs_ms:Math.max(qa,qb)||ca.qrs_ms||0});}
     return m;
   }
@@ -3964,7 +3967,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const c=d.conduction||{};const bbb=String(c.bbb||"none");
     // 7.5: a ventricular paced rhythm is treated like LBBB even when the "bbb" field does not say so
     // (rhythm read as paced, or pacing spikes with a wide QRS): the standard mm thresholds do not apply.
-    const qw=Number(c.qrs_ms)||0,pacedV=(S(d.rhythm_class).toLowerCase()==="paced"&&!(qw>0&&qw<120))||(!!(d.flags&&d.flags.pacer_spikes)&&!(qw>0&&qw<120)&&!/RBBB|bifascicular/i.test(bbb)); // 7.10: spikes with an unknown QRS width count as wide, like a "paced" rhythm
+    const qw=Number(c.qrs_ms)||0,notNarrow=!(qw>0&&qw<120)||!!d._paceUnknown,pacedV=notNarrow&&(S(d.rhythm_class).toLowerCase()==="paced"||(!!(d.flags&&d.flags.pacer_spikes)&&!/RBBB|bifascicular/i.test(bbb))); // 7.10: spikes with an unknown QRS width count as wide, like a "paced" rhythm
     const lbbb=/LBBB|paced/i.test(bbb)||pacedV;const rbbb=/RBBB|bifascicular/i.test(bbb);const lvh=c.lvh===true;r.wide=lbbb;r.lvh=lvh;
     const fmt=k=>k+" "+(J(k)>0?"+":"")+J(k)+" mm (needs ≥"+thr(k)+")";
     // 7.8: "basis" = the leads a YES rests on (standard leads and extra leads), so later checks know what must be trusted.

@@ -4606,7 +4606,7 @@ ${dyn}`;}
       const look=d._look;
       setStatus(look.disagree.length?"Second look finished: it disagrees on "+look.disagree.join(", ")+". Check "+(look.disagree.length>1?"those leads":"that lead")+" on the paper.":"Second look finished: "+(look.agree.length?look.agree.join(", ")+" confirmed on complete beats."+(look.unclear.length?" Not clear enough to confirm: "+look.unclear.join(", ")+".":""):look.unclear.length?look.unclear.join(", ")+" could not be measured clearly, so nothing is confirmed.":"no lead could be re-measured."));
     }catch(e){
-      if(lk!==me)return;clearInterval(me.timer);lk=null;if(e&&e.code==="cancelled"){if(d._look&&d._look.pending){d._look.pending=false;d._look.failed=true;d._conf=computeConfidence(d);}return;}
+      if(lk!==me)return;clearInterval(me.timer);lk=null;if(lastReport!==d)return;
       d._look={pending:false,done:false,failed:true,src:"look",names:leads,leads:{},agree:[],disagree:[],unclear:[],missing:[]};d._conf=computeConfidence(d);sessReport(d);
       if(lastReport===d){const y=window.scrollY;render(d);window.scrollTo({top:y});}
     }
@@ -4638,7 +4638,6 @@ ${dyn}`;}
       logUpdate(data,fast);
     }catch(e){
       if(bg!==me)return;clearInterval(me.timer);bg=null;
-      if(e&&e.code==="cancelled")return;
       // 7.8: the "try again" card is drawn by render() (it used to vanish when the result was drawn again after a failed YES check).
       if(lastReport!==fast)return;fast._bgFailed=true;const yes=yesFromPhoto(fast);if(yes)unverified(fast);else sessReport(fast);
       const y=window.scrollY;render(fast);window.scrollTo({top:y});

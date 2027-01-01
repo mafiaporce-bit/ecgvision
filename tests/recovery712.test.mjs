@@ -13,6 +13,7 @@ async function check(id, name, fn, kinds=["look","thorough"]) {
   if (keep && keep !== id) return;
   for(const kind of kinds){
     const sc=options(kind);
+    if(id==="V712-41")sc.storage={"eqg-code":""};
     const {page,log,ctx}=await h.open(sc);
     try {
       await fn({page,log,sc,kind});
@@ -86,4 +87,20 @@ try {
     const hand=await page.evaluate(()=>window.__handover());
     assert.match(hand,/Decision: PENDING[^·]*.*missing [^·]*V6/i);
   },["look"]);
+  await check("V712-41","dismissing the code prompt ends the restored check",async ({page,sc,kind})=>{
+    sc.hold={[kind]:true};
+    // The harness restores an empty code on the next page load.
+    await page.evaluate(()=>localStorage.setItem("eqg-code","team"));
+    await h.analyze(page);
+    await page.waitForSelector("#bgCard");
+    await page.reload({waitUntil:"load"});
+    await page.locator("#codeSheet [data-close]").click();
+    await page.waitForSelector("#codeSheet",{state:"hidden"});
+    const state=await page.evaluate(()=>{
+      const d=window.__last();
+      return [!!(d._look?.failed||d._bgFailed),!!document.querySelector("#lkSecs,#bgSecs"),
+        document.querySelector("#report .stemi .a").innerText,window.__handover().includes("Decision: PENDING")];
+    });
+    assert.deepEqual(state,[true,false,"NO",false]);
+  });
 } finally { await h.close(); }

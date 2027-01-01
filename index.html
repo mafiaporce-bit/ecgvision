@@ -4136,6 +4136,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function halfDown(x){const a=Math.floor(Math.abs(x)*2+1e-6)/2;return a===0?0:(x<0?-a:a);}
   const CONTIG=[["II","III"],["III","aVF"],["II","aVF"],["I","aVL"],["I","V5"],["I","V6"],["aVL","V5"],["aVL","V6"],["V5","V6"],["V1","V2"],["V2","V3"],["V3","V4"],["V4","V5"]];
   const TERR={II:"inferior",III:"inferior",aVF:"inferior",I:"lateral",aVL:"lateral",V5:"lateral",V6:"lateral",V1:"septal",V2:"septal",V3:"anterior",V4:"anterior"};
+  const clearQrs=mm=>Number(mm)>=3;
   function evaluate(d,pt){
     const r={decision:"not_met",criterion:"",territory:"",reasoning:"",checks:[],missing:[],warnings:[]};
     const cal=Number(d.calibration&&d.calibration.mm_per_mv);
@@ -4312,7 +4313,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       // Modified Sgarbossa (LBBB / paced only)
       // Sanity check (4.0): concordance needs a clear QRS direction (main deflection ≥3 small boxes) AND the ST
       // going the same way in the AI's OWN numbers; a label that its numbers don't support is thrown out.
-      if(lbbb){const clear=k=>qm(k)>=3;const jv=k=>{const v=J(k);return (v>0?"+":"")+v;};
+      if(lbbb){const clear=k=>clearQrs(qm(k));const jv=k=>{const v=J(k);return (v>0?"+":"")+v;};
         let c1=LEADS.filter(k=>qp(k)==="positive"&&clear(k)&&has(k,x=>x>=1));let c2=["V1","V2","V3"].filter(k=>qp(k)==="negative"&&clear(k)&&has(k,x=>x<=-1));
         // 7.9: ST and S depth in the SAME unit (mm at 10 mm/mV). Before, only the ST was converted, so the ratio changed with the paper gain.
         const sN=k=>Math.round(qm(k)*f*10)/10;
@@ -5407,12 +5408,12 @@ ${dyn}`;}
       if(j===null){cls+=" unclear";line="not in photo";}
       else{line=(j>0?"+":j<0?"−":"")+Math.abs(j)+" mm";
         if(lb){
-          const conc=(qp==="positive"&&j>=1)||(qp==="negative"&&j<=-1&&["V1","V2","V3"].includes(k));
-          const exc=qp==="negative"&&j>=1&&qm>0&&j/(qm*(Number(r.f)>0?Number(r.f):1))>=0.25;
+          const conc=clearQrs(qm)&&((qp==="positive"&&j>=1)||(qp==="negative"&&j<=-1&&["V1","V2","V3"].includes(k)));
+          const exc=qp==="negative"&&j>=1&&clearQrs(qm)&&j/(qm*(Number(r.f)>0?Number(r.f):1))>=0.25;
           const disc=(qp==="positive"&&j<0)||(qp==="negative"&&j>0);
           if(conc){cls+=j>0?" ste":" std";badge="concordant";}
           else if(exc){cls+=" ste";badge="ST/S ≥25%";}
-          else if(disc&&Math.abs(j)>=0.5){cls+=" disc";badge="expected";bcls="need dexp";}
+          else if(clearQrs(qm)&&disc&&Math.abs(j)>=0.5){cls+=" disc";badge="expected";bcls="need dexp";}
         }else{
           // 7.5: with LVH the standard cut-offs are not valid, so a lead over the cut-off is amber "check", not red "meets".
           if(j>=thr(k))cls+=((r.edge||[]).includes(k)||lvhNA)?" edge":" ste";else if(j<=-0.5)cls+=" std";else if(j>=0.5)cls+=" sub";

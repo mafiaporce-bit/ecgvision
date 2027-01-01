@@ -72,3 +72,8 @@ test('H17 Conflicting T axes cannot rewrite polarity even with verified STJ',asy
   const mk=ax=>read({...t,aVR:lead(1,'i'),aVL:lead(1,'i')},{pm:{stj:t,axes:'60/20/'+ax},omi:['Northern OMI']});
   for(const x of [90,-90]){const r=await run(mk(x),mk(-x),mk(x),table(t));eq(r.tri.lv,'amber');assert.match(r.d._disagree.join(' '),/axis/i);}
 });
+test('H23 The map and evaluation use the same minimum QRS depth',async()=>{
+  for(const q of [2,3]){
+    const a=read({V2:lead(2,'u','-',q,'s')},{bbb:'LBBB',omi:['Modified Sgarbossa'],qrs_ms:150});
+    const r=await run(a);eq(/1 lead Sgarbossa-positive/.test(r.api.leadMap(r.d).textContent),q===3);eq(r.s.omi.some(x=>x.confirmed),q===3);}
+});

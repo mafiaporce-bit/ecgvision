@@ -106,3 +106,12 @@ test("C30 ventricular pacing applies in either word order",async()=>{
   for(const line of ["No paced ventricular rhythm","Atrial paced rhythm","Atrial paced rhythm with premature ventricular complexes"])
     assert.equal(await decision(line,{L:pair}),"met",line);
 });
+test("H41 headline names final verified leads after a territory change",async()=>{
+  const dx="Sinus rhythm with inferior ST elevation in II, III, aVF",L={II:2,III:2,aVF:2};
+  const {hl,st}=await read("",{L,dx},pair);
+  assert.equal(st.decision,"met");
+  assert.match(hl.text,/V4.*V5/);
+  assert.doesNotMatch(hl.text,/inferior|aVF/);
+  assert.ok(hl.note.includes(dx));
+  assert.equal((await read("",{L,dx})).hl.text,dx);
+});

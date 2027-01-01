@@ -2764,9 +2764,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(st.decision==="not_met"&&claim&&!wide)return {changed:"ste",
       text:rhythm+", "+(sub.length?"ST elevation below this patient's threshold ("+sub.map(mm).join(", ")+" mm)":"no ST elevation meeting the criteria"),
       note:"The reader's own wording was "+q(raw.slice(0,140))+". The final numbers"+src+" do not show ST elevation that meets the criteria, so the line above is written from the numbers."};
-    const silent=saysNone||!claim; // 7.11: "Normal sinus rhythm", "Negative for STEMI", "STEMI ruled out", "Unremarkable ECG" under a YES
-    if(st.decision==="met"&&silent&&ste.length&&!wide)return {changed:"none",
-      text:rhythm+", ST elevation "+ste.map(mm).join(", ")+" mm",
+    // A reader can say "ST elevation" but name leads superseded by the verified table.
+    const changedLeads=(d._stjVerified||[]).some(k=>{const o=d.leads&&d.leads[k];
+      return o&&typeof o.j_photo==="number"&&J(k)!==null&&(o.j_photo>=thr(k))!==(J(k)>=thr(k));});
+    const silent=saysNone||!claim||changedLeads; // 7.11: "Normal sinus rhythm", "Negative for STEMI", "STEMI ruled out", "Unremarkable ECG" under a YES
+    if(st.decision==="met"&&silent&&ste.length&&!wide&&(!changedLeads||/^\(i\)/.test(S(st.criterion))))return {changed:"none",
+      text:rhythm+", ST elevation "+(st.metLeads&&st.metLeads.length?st.metLeads:ste).map(mm).join(", ")+" mm",
       note:"The reader's own wording was "+q(raw.slice(0,140))+". The final numbers"+src+" meet the criteria, so the line above is written from the numbers."};
     // 7.9: a YES by another criterion (extra leads, left main) under a headline that says "normal": the line is written from the result.
     if(st.decision==="met"&&silent&&!wide)return {changed:"none",text:rhythm+", "+S(st.criterion).replace(/^\([ivx]+\)\s*/i,"")+(st.basis&&st.basis.extra&&st.basis.extra.length?" (ST elevation in "+st.basis.extra.join(", ")+")":""),

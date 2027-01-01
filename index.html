@@ -2904,12 +2904,26 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     // main): that criterion stands. The weak pair is marked, it does not cancel the other finding.
     {const XV=typeof st.X==="function"?st.X:(()=>null),xcut=k=>/^V[789]$/.test(k)?0.5:1;
       const firm=k=>{const o=L[k]||{},j=J(k);return j!==null&&(o.stj_exact||(j>=0?j>=thr(k)+need:-j>=1+need));};
-      const survives=a=>{const b=(a&&a.basis)||{},ls=b.leads||[],ex=b.extra||[];return ex.length>0&&!/^\(iv\)/.test(S(a.crit))&&ls.every(firm)&&ex.every(k=>{const v=XV(k);return v!==null&&v>=xcut(k)+need;});};
-      const alt=sig!=="RE-ACQUIRE"?(st.metAll||[]).find(x=>x&&!/^\(i\)/.test(S(x.crit))&&survives(x)):null;
+      // 7.12: the two right-sided leads and either contiguous posterior pair stand independently.
+      const surviving=a=>{const b=a.basis||{},ls=b.leads||[],ex=b.extra||[];
+        if(!ex.length||!ls.every(firm))return null;
+        const clear=k=>ex.includes(k)&&XV(k)!==null&&XV(k)>=xcut(k)+need;
+        const post=clear("V8")&&(clear("V7")||clear("V9"))?["V7","V8","V9"].filter(clear):[];
+        const rv=clear("V3R")&&clear("V4R")?["V3R","V4R"]:[];
+        if(!post.length&&!rv.length)return null;
+        if(post.length+rv.length===ex.length)return a;
+        const crit=ls.length||post.length&&rv.length?a.crit:post.length?"(iii) LCx occlusion":"(iii) Right ventricular MI";
+        const why=(ls.length?"ST depression in "+ls.join(", ")+" with ":"")+
+          [post.length?"STE ≥0.5 mm in "+post.join(", "):"",rv.length?"STE ≥1 mm in "+rv.join(", "):""].filter(Boolean).join(" and ")+".";
+        return {crit,why,basis:{leads:ls,extra:post.concat(rv)}};};
+      const valid=sig!=="RE-ACQUIRE"?(st.metAll||[]).map(surviving).filter(Boolean):[],alt=valid[0];
       if(alt){(st.checks||[]).forEach(x=>{if(x&&x.ok===true&&/^\(i\) Standard STEMI MET/.test(S(x.t))){x.ok=null;x.t=S(x.t).replace("(i) Standard STEMI MET:","(i) Standard STEMI at the cut-off, not counted on a doubtful tracing:");}});
         st.warnings=["The standard leads "+met.join(", ")+" are only at their cut-off on a doubtful tracing and were not counted. The YES rests on "+S(alt.crit)+"."].concat(st.warnings||[]);
         st.edge=[...new Set([...(st.edge||[]),...met.filter(k=>!solid(k))])];
-        st.criterion=alt.crit;st.reasoning=alt.why;st.basis=alt.basis;return true;}}
+        const kept=k=>valid.some(v=>v.basis.extra.includes(k));
+        (st.checks||[]).forEach(x=>{if(x.ok===true&&(/^\(ii\) Posterior|^\(iii\) LCx/.test(x.t)&&!kept("V8")||/^\(iii\) RV/.test(x.t)&&!kept("V3R"))){
+          x.ok=null;x.t=x.t.replace(" MET."," at the cut-off, not counted on a doubtful tracing.");}});
+        st.criterion=alt.crit;st.reasoning=alt.why;st.basis=alt.basis;st.territory="";return true;}}
     const weak=met.filter(k=>!solid(k));
     const photoL=met.filter(k=>!(L[k]||{}).stj_exact),phL=photoL.length?photoL:met,tag=k=>(L[k]||{}).stj_exact?", confirmed printed number":", photo";
     st.cutoff={leads:met.slice(),weak,photo:phL.slice(),why:why.slice(),criterion:S(st.criterion),sig,need};

@@ -157,3 +157,29 @@ await kase("V711-10", "normal statement needs criterion-specific proof", async (
     assert.ok(d.stemi.warnings.some(x => /Normal ECG/.test(x)));
   }
 });
+
+await kase("V711-13", "independent extra pairs keep their own margins", async () => {
+  const api = app();
+  async function read(rv, post, v9) {
+    const xl = { V3R: [rv, "u"], V4R: [rv, "u"] };
+    if (post) { xl.V7 = [post, "u"]; xl.V8 = [post, "u"]; }
+    if (v9) xl.V9 = [v9, "u"];
+    const raw = F({ L: pair(1) }, { xl }); raw.fl[5] = 1;
+    const first = await api.settleReads([raw]);
+    return (await api.confirm(first, raw)).stemi;
+  }
+  for (const post of [0.5, 0]) {
+    const s = await read(2, post);
+    assert.equal(s.decision, "met");
+    assert.match(s.criterion, /right ventricular/i);
+    assert.deepEqual(s.basis.extra, ["V3R", "V4R"]);
+    assert.doesNotMatch(s.reasoning, /V7|V8/);
+    assert.ok(!s.checks.some(c => c.ok === true && /LCx/.test(c.t)));
+  }
+  const posterior = await read(1, 1.5, 0.5);
+  assert.equal(posterior.decision, "met");
+  assert.deepEqual(posterior.basis.extra, ["V7", "V8"]);
+  assert.doesNotMatch(posterior.reasoning, /V9|V3R|V4R/);
+  assert.equal((await read(1, 0.5)).decision, "consult");
+  assert.equal((await read(2, 1.5)).basis.extra.length, 4);
+});

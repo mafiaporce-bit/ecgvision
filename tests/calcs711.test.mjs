@@ -137,3 +137,16 @@ await kase('V711-24', 'invalid depth clears numeric criterion', async () => {
   c.pick(1);
   assert.match(ui.title, /POSITIVE/);
 });
+
+await kase('V711-37', 'zero beats cannot confirm a lead', async a => {
+  for (const [n, b] of [[0, []], [2, [0.5]], [0, [0.5, 0.5]], [2, [0.5, 0.5]]]) {
+    const d = await a.settleReads([F({ L: { V4: 0.5, V5: 0.5 } })]);
+    const reply = { n, b, j: 0.5, q: 'c', w: 'test' };
+    const look = a.applyLook(d, a.lookLeads(d), { cal: 10, L: { V4: reply, V5: reply } });
+    const enough = n === 2 && b.length === 2;
+    assert.deepEqual(look.agree, enough ? ['V4', 'V5'] : []);
+    assert.deepEqual(look.unclear, enough ? [] : ['V4', 'V5']);
+    assert.equal(!!d.leads.V4.look_ok, enough);
+    assert.equal(a.leadMap(d).textContent.includes('Confirmed on complete beats'), enough);
+  }
+});

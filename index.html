@@ -4481,9 +4481,9 @@ ${dyn}`;}
       const agree=((a>=thr(k))===(b>=thr(k)))&&Math.abs(a-b)<=0.5;const x=extra?extra(k):{};
       // 7.9: "confirmed" needs a clear second measurement on at least 2 complete beats. An unclear or single-beat value that
       // matches is listed as unclear, without a tick.
-      const weak=x.q==="u"||(typeof x.n==="number"&&x.n>0&&x.n<2);
+      const weak=x.q==="u"||(src==="look"&&!(x.n>=2));
       look.leads[k]=Object.assign({a,b,agree,weak},x);if(!agree)look.disagree.push(k);else if(!weak)look.agree.push(k);if(weak||x.q==="u")look.unclear.push(k);
-      if(agree){o.look_ok=true;delete o.look_check;}else{o.look_check=true;delete o.look_ok;}});
+      if(agree&&!weak){o.look_ok=true;delete o.look_check;}else{o.look_check=true;delete o.look_ok;}});
     const byLead=(x,y)=>LEADS.indexOf(x)-LEADS.indexOf(y);["agree","disagree","unclear","missing","names"].forEach(k=>look[k].sort(byLead));
     d._look=look;return look;}
   // The second look's own answer (API) compared with the first read.
@@ -4503,7 +4503,9 @@ ${dyn}`;}
       Object.keys(lower).forEach(k=>{if(c.leads[k])c.leads[k].j_mm=lower[k]/lookF(d);});
       if(evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value}).decision!=="not_met")Object.assign(values,lower);}
     const second=k=>values[k]??null;
-    const look=lookRecord(d,leads,k=>J(k),second,"look",k=>{const r=Lr[k]||{};return {n:Number(r.n)||(Array.isArray(r.b)?r.b.length:0),beats:Array.isArray(r.b)?r.b.slice(0,6):[],q:r.q==="u"?"u":"c",w:S(r.w).slice(0,80)};});
+    const look=lookRecord(d,leads,k=>J(k),second,"look",k=>{const r=Lr[k]||{};
+      const count=Array.isArray(r.b)?r.b.map(nn).filter(Number.isFinite).length:null,n=nn(r.n)??count??0;
+      return {n:count===null?n:Math.min(n,count),beats:Array.isArray(r.b)?r.b.slice(0,6):[],q:r.q==="u"?"u":"c",w:S(r.w).slice(0,80)};});
     leads.forEach(k=>{const x=look.leads[k],o=d.leads[k];if(!x||!o)return;const mm=(x.b>0?"+":"")+x.b+" mm";
       o.note=((o.note?S(o.note)+"; ":"")+"second look: "+mm+" on "+x.n+" complete beat"+(x.n===1?"":"s")+(x.w?" ("+x.w+")":"")).slice(0,160);});
     if(ok1&&ok2&&Math.abs(c1-c2)>0.6)look.gain={a:c1,b:c2};

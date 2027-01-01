@@ -3017,7 +3017,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function fmtAt(t){const x=new Date(t);return x.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+x.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});}
   // 7.5: one place that says "a photo YES is still being confirmed by the second read".
   function isPending(d){try{return !!(d&&d.stemi&&d.stemi.decision==="met"&&d._mode==="fast"&&bg&&bg.fast===d&&yesFromPhoto(d));}catch(e){return false;}}
-  function handoverText(d){if(d._serialMismatch)return d.stemi.reasoning;ensureRid(d);const st=d.stemi||{},J=st.J||(()=>null);const nMiss=(st.missing||[]).length;
+  function handoverText(d){if(d._serialMismatch||(d.is_ecg===false&&d.stemi&&d.stemi.unreadable))return d.stemi.reasoning;ensureRid(d);const st=d.stemi||{},J=st.J||(()=>null);const nMiss=(st.missing||[]).length;
     const dec=isPending(d)?"POSSIBLE STEMI, a second read is still confirming it (not yet a YES)":st.decision==="met"?"STEMI PPCI criteria MET (YES, activate)"+(d._verifyFailed||d._changedYes?" · NOT double-checked":""):st.unreadable?"NO READING (no decision; retake the photo)":st.retake?"RETAKE ECG (tracing not measurable; no decision)":st.decision==="consult"?"not fully met, consult UMOC":nMiss?"NOT met in the "+(12-nMiss)+" leads shown · "+(st.incomplete?"INCOMPLETE, ":"")+nMiss+" lead"+(nMiss===1?"":"s")+" missing ("+(st.missing||[]).join(", ")+")":"NOT met (NO)";
     const js=LEADS.map(k=>{const j=J(k);return k+" "+(j===null?"n/a":(j>0?"+":"")+j);}).join(", ");
     const xs=typeof st.X==="function"?["V3R","V4R","V7","V8","V9"].map(k=>[k,st.X(k)]).filter(([k,v])=>v!==null).map(([k,v])=>k+" "+(v>0?"+":"")+v).join(", "):""; // 7.11
@@ -4188,7 +4188,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       reasoning:"No reading was made. Select only the photos of the intended recording and analyze again.",checks:[],warnings:[],missing:[]};
     return d;
   }
-  function decideAgain(c,pt){if(c._serialMismatch)return c.stemi;applyDevice(c);c.stemi=evaluate(c,pt);stjAltDecide(c);applyCutoffRule(c);monitorGuard(c);return c.stemi;}
+  function decideAgain(c,pt){if(c._serialMismatch||(c.is_ecg===false&&c.stemi&&c.stemi.blocked))return c.stemi;applyDevice(c);c.stemi=evaluate(c,pt);stjAltDecide(c);applyCutoffRule(c);monitorGuard(c);return c.stemi;}
   // A slim copy of a read, kept inside the final report.
   function slim(d){let c;try{c=JSON.parse(JSON.stringify(d));}catch(e){return null;}
     // 7.11: the two readers of a Double-check stay inside the copy (as "_dbl"), so they can be judged again after an age / sex edit
@@ -4761,6 +4761,11 @@ ${dyn}`;}
     if(raws.length>1){const a=applyVisible(expandCompact(raws[0])),b=applyVisible(expandCompact(raws[1]));prep(a);prep(b);applyPaper(a);applyPaper(b); // 7.10: a reader that did not see the pulse uses the crew's gain, not 10
       if(a.same_patient!==false&&b.same_patient!==false&&differentRecordings(a,b))
         return blockRecordings({_nPhotos:nPh,_mode:mode,_double:true,_secs:Math.round((Date.now()-t0)/1000)});
+      if(mode==="fast"&&(a.is_ecg===false||b.is_ecg===false)&&!(nPh>1&&(a.same_patient===false||b.same_patient===false))){
+        const d={_nPhotos:nPh,_mode:mode,_double:true,_secs:Math.round((Date.now()-t0)/1000),_pt:ptNow(),is_ecg:false,
+          stemi:{blocked:true,unreadable:true,decision:"consult",criterion:"Not readable as an ECG",
+            reasoning:"No reading was made. At least one Double-check reader could not identify the ECG. Retake the photo.",checks:[],warnings:[],missing:[]}};
+        ensureRid(d);return d;}
       readers=[a,b];data=mergeReads(a,b);
       if(Array.isArray(a.visible_leads)&&Array.isArray(b.visible_leads))data.visible_leads=[...new Set([...(a._vis||[]),...(b._vis||[])])];else data.visible_leads=null;
       // 7.8: if either reader says the photos are from different patients, that stands.
@@ -5632,7 +5637,7 @@ ${dyn}`;}
     try{if(window.__page&&window.__page()==="calc"&&window.__calcShow){window.__calcShow();toast("The reading was updated: the calculators were filled in again. Check your own answers.");}}catch(e){}
     report.textContent="";report.appendChild(testOnly());
     if(!d||typeof d!=="object"){setStatus("The report came back incomplete. Analyze again.",{err:true});return;}
-    if(d._serialMismatch){report.appendChild(card(d.stemi.criterion,el("p",null,d.stemi.reasoning)));report.hidden=false;return;}
+    if(d._serialMismatch||(d.is_ecg===false&&d.stemi&&d.stemi.blocked&&d.stemi.unreadable)){report.appendChild(card(d.stemi.criterion,el("p",null,d.stemi.reasoning)));report.hidden=false;return;}
     if(blocked(d)){const b=el("div","pt-block");b.appendChild(el("h3",null,"Photos appear to be from different patients"));b.appendChild(el("p",null,S(d.same_patient_reason)||"Identifiers on the photos don't match."));b.appendChild(el("p",null,"No reading was made. Tap New patient and add photos from one patient only."));report.appendChild(b);report.hidden=false;d.stemi={decision:"consult",criterion:"Not analysed: mixed patients",checks:[],warnings:[],missing:[],blocked:true};return;}
     if(d.is_ecg===false){report.appendChild(card("Not readable as an ECG",el("p",null,S(d.quality?.summary)||"Retake the photo with the full tracing in frame.")));report.hidden=false;return;}
 

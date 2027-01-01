@@ -1,0 +1,43 @@
+// Offline, synthetic calculator, rhythm, and result tests. No server calls.
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+import {app, F, lead} from './probe711.mjs';
+
+const root = process.argv[2] || fileURLToPath(new URL('../', import.meta.url));
+const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+async function check(id, title, run) {
+  try {
+    await run(app());
+    console.log('PASS', id, title);
+  } catch (error) {
+    console.error('FAIL', id, title, error);
+    process.exitCode = 1;
+  }
+}
+const qt = (qtc, flag = null, L = {}) => F({L, rate:94, pm:{qtc}, fl:[flag]},
+  {pa:['94','regular','present','150','90','','normal']});
+const flags = d => d._rhythm.flags.map(x => x.t).join(' ');
+
+await check('V712-26', 'Double-check rejects non-ECG replies in either order', async a => {
+  const one = F(), two = F({}, {ok:0});
+  for (const pair of [[one,two],[two,one]]) {
+    const d = await a.settleReads(pair);
+    assert.ok(d.stemi.unreadable);
+    assert.ok(!a.calcPrefill(d).read);
+    assert.ok(!a.needsThorough(d));
+    assert.doesNotMatch(a.handoverText(d), /NOT met \(NO\)|MET \(YES/);
+  }
+  const mixed = await app({nPhotos:2}).settleReads([one,F({}, {ok:0,same:0})]);
+  assert.equal(mixed.same_patient, false);
+  assert.ok(mixed.stemi.blocked);
+  assert.equal((await a.settleReads([one,one])).stemi.decision, 'not_met');
+  const high = F({L:{V4:2,V5:2}});
+  const rejectedHigh = F({L:{V4:2,V5:2}}, {ok:0});
+  for (const pair of [[high,rejectedHigh],[rejectedHigh,high]]) {
+    const out = await a.settleReads(pair);
+    assert.equal(a.needsThorough(out), false);
+    assert.ok(a.decideAgain(out,{age:55,sex:'Male'}).unreadable);
+  }
+});

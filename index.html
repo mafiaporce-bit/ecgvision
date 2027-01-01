@@ -3305,7 +3305,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     decideAgain(d,pt);
     const alts=(d._alts||[]).map(a=>{try{decideAgain(a,pt);
       // 7.11: a first read that is itself a Double-check: its two readers are judged again with the new patient details
-      if(Array.isArray(a._dbl)&&a._dbl.length===2){a._dbl.forEach(x=>{try{decideAgain(x,pt);}catch(e){}});a._solo=a._dbl.map(soloInfo);dblRule(a,a._dbl[0],a._dbl[1]);}
+      if(Array.isArray(a._dbl)&&a._dbl.length===2){a._dbl.forEach(x=>{try{decideAgain(x,pt);}catch(e){}});joinDouble(a,a._dbl[0],a._dbl[1]);}
       return a;}catch(e){return null;}}).filter(Boolean);
     if(d._altKind==="fast"&&alts.length===1)tailFast(d,alts[0]);
     else if(d._altKind==="double"&&alts.length===2)joinDouble(d,alts[0],alts[1]);

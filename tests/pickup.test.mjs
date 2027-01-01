@@ -288,3 +288,17 @@ await kase("V711-18", "patient details required at dispatch", async () => {
   y.js('$("age").value="55";reEvalHook()');
   assert.ok(y.log.includes("thorough"),"check did not resume when age returned");
 });
+
+await kase("V712-04", "an edit keeps the safer nested Double-check result", async () => {
+  const x = open({age: "35", dbl: true});
+  x.env.raws = [answer({L: {V2: 2.5, V3: 2.5, V5: -1}, omi: ["Precordial swirl"]}), answer({L: {V5: -1}})];
+  x.env.th = answer();
+  x.js('files.push(fa);sessReady=true');
+  x.env.fast = await x.js('settleReads(raws,"fast",Date.now())');
+  assert.ok(x.js("needsThorough(fast)"));
+  x.js('lastReport=finishRead(expandCompact(th),"thorough",Date.now());joinFast(lastReport,fast);report.hidden=false');
+  assert.equal(x.js("lastReport.stemi.decision"), "consult");
+  x.$("age").value = "36";
+  x.js("reEvalHook()");
+  assert.equal(x.js("lastReport.stemi.decision"), "consult");
+});

@@ -49,7 +49,7 @@ try{
     await shot("manual");assert.ok(await $("#prUse").isDisabled());
     const size=()=>$(".pr-photo img").evaluate(i=>[i.naturalWidth,i.naturalHeight]);
     await p.waitForFunction(()=>document.querySelector(".pr-photo img").naturalHeight>0);
-    const before=await size();await click('button:text-is("Use original")');
+    const before=await size();await click('button:text-is("Show original")');
     await p.waitForFunction(w=>{const i=document.querySelector(".pr-photo img");return i.naturalWidth>0&&i.naturalWidth!==w;},before[0]);
     assert.deepEqual(await size(),[before[1],before[0]]);
     await click(".pr-turn");await $(".pr-photo small").filter({hasText:"Turned by hand"}).waitFor();
@@ -57,12 +57,32 @@ try{
     await $("#prCheck").check();assert.ok(await $("#prUse").isEnabled());await click("#prCancel");
     assert.equal(await p.evaluate(()=>window.__ecgMonitor().detected),false);
   });
-  await check("Retake one photo, keep both others, isolate the new recording",[{...photo,kind:"limb",layout:"s61"},{...photo,kind:"chest",quality:"blur",layout:"s61"},{...photo,group:3}],
+  await check("Blur and uncertain settings allow confirmation only after manual paper review",[{...photo,quality:"blur",kind:"unknown",rotation:null,layout:null,speed:null,gain:null,group:null}],async({p,$,click,reviews,shot})=>{
+    const dims=await p.evaluate(async data=>{
+      const img=new Image();img.src="data:image/jpeg;base64,"+data;await img.decode();
+      return [img.naturalWidth,img.naturalHeight];
+    },reviews[0][0]);
+    assert.deepEqual(dims,[1440,Math.round(1440*997/2576)]);
+    assert.ok(await $(".pr-blur").isVisible());assert.ok(await $("#prProblem").isHidden());
+    for(const [id,v] of [["layout","s34"],["speed","25"],["gain","10"]]){
+      assert.ok(await $("#prUse").isDisabled());await $("#pr-"+id).selectOption(v);
+    }
+    await $("#prCheck").check();assert.ok(await $("#prUse").isEnabled());
+    await shot("blur-paper");await click("#prCancel");
+  });
+  await check("Blur stays advisory after manual turns and page grouping",[{...photo,kind:"limb",layout:"s61",group:null},{...photo,kind:"chest",layout:"s61",quality:"blur",group:null}],async({p,$,click})=>{
+    assert.equal(await $(".pr-blur").count(),1);assert.ok(await $("#prUse").isDisabled());
+    await click('button:text-is("Same ECG")');await $("#prCheck").check();assert.ok(await $("#prUse").isEnabled());
+    await $(".pr-turn").nth(1).click();await $(".pr-photo small").filter({hasText:"Turned by hand"}).waitFor();
+    assert.ok(await $("#prUse").isDisabled());assert.ok(await $(".pr-blur").isVisible());
+    await $("#prCheck").check();assert.ok(await $("#prUse").isEnabled());await click("#prCancel");
+  });
+  await check("Optional retake after blur keeps the other photos and isolates the new recording",[{...photo,kind:"limb",layout:"s61"},{...photo,kind:"chest",quality:"blur",layout:"s61"},{...photo,group:3}],
     async({p,$,click,set,reviews,shot})=>{
-      assert.ok(await $("#prUse").isDisabled());await shot("retake");
+      assert.ok(await $("#prUse").isDisabled());assert.ok(await $(".pr-blur").isVisible());await shot("retake");
       set([{...photo,kind:"limb",layout:"s61",time:"23:59",date:"2026-12-31"},{...photo,kind:"chest",layout:"s61",time:"23:59",date:"2026-12-31"},{...photo,group:3,time:"00:10",date:"2027-01-01"}]);
       const event=p.waitForEvent("filechooser");await $(".pr-retake").nth(1).click();await (await event).setFiles(file(4));
-      await $("#prLatest").waitFor();assert.equal(await $("#prLatest").inputValue(),"1");
+      await $("#prLatest").waitFor();assert.equal(await $("#prLatest").inputValue(),"1");assert.equal(await $(".pr-blur").count(),0);
       assert.equal(reviews.length,2);assert.equal(reviews[0][0],reviews[1][0]);assert.equal(reviews[0][2],reviews[1][2]);
       await shot("mixed");await click("#prCancel");
     });

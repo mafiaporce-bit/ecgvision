@@ -68,7 +68,16 @@ async function scenario(name, photos, run, { patient = "same", hold = false } = 
     await page.setInputFiles("#fileInput", await files(page, photos.length));
     const requested = page.waitForRequest(r => r.url().endsWith("/api/read") &&
       r.method() === "POST" && r.postDataJSON()?.photoReview === true);
-    await Promise.all([requested, page.click("#analyzeBtn")]);
+    const [request] = await Promise.all([requested, page.click("#analyzeBtn")]);
+    // The on-screen preview is narrow. The JPEG for the two checks must
+    // retain the input's aspect ratio independently for each photo.
+    const sizes = await page.evaluate(images => Promise.all(images.map(async ({data}) => {
+      const img = new Image();
+      img.src = "data:image/jpeg;base64," + data;
+      await img.decode();
+      return [img.naturalWidth,img.naturalHeight];
+    })), request.postDataJSON().images);
+    assert.deepEqual(sizes,[[1200,1000],[1200,900],[1200,800]].slice(0,photos.length));
     await page.locator("#prSheet").waitFor({ state: "visible" });
     if (!hold) {
       await sent;
@@ -140,8 +149,21 @@ try {
     [chest, limb], confirm(/photos\s+2\s*\+\s*1\b/i, [2, 1]));
   await scenario("Patient conflict prevents a combined read",
     [unknown, unknown], blocked(/different patients/i), { patient: "conflict" });
-  await scenario("Blur points to a retake of the affected photo",
-    [{ ...limb, group: null }, { ...unknown, quality: "blur" }], blocked(/retake photo 2/i, true));
+  await scenario("Blur warns, still corrects the preview and sends the original for analysis",
+    [{...latest,group:null,quality:"blur",rotation:90}], async ctx=>{
+      const {page}=ctx;
+      assert.ok(await page.locator("#prProblem").isHidden());
+      assert.match(await page.locator(".pr-blur").innerText(),/blur/i);
+      await page.waitForFunction(()=>document.querySelector(".pr-photo img")?.naturalHeight===1200);
+      assert.equal(await page.locator(".pr-photo img").evaluate(i=>i.naturalWidth),1000);
+      await confirm(/photo\s+1\b/i,[1])(ctx);
+      assert.match(await page.locator("#prSummary").textContent(),/blur/i);
+      assert.equal(await page.locator("#thumbs img").evaluate(i=>i.naturalWidth),1200);
+    });
+  await scenario("Glare still points to a retake of the affected photo",
+    [{ ...limb, group: null }, { ...unknown, quality: "glare" }], blocked(/retake photo 2/i, true));
+  await scenario("Unreadable photos still block analysis",
+    [{ ...unknown, quality: "unreadable" }], blocked(/retake photo 1/i));
   await scenario("Cancel ignores a late review and keeps the original batch",
     [limb, latest, chest], async ({ page, noPosts, release, sent }) => {
       await page.click("#prCancel");

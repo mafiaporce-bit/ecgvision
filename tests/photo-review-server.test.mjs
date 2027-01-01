@@ -94,11 +94,48 @@ try {
     const r=await review(set([{},{}]),set([{},{group:2}]));
     assert.ok(r.photos.every(p=>p.group===null));
   });
-  await check("single quality warnings survive and do not authorize a transform",async()=>{
-    for(const quality of ["blur","glare","unreadable"]){
+  await check("glare and unreadable warnings survive and do not authorize a transform",async()=>{
+    for(const quality of ["glare","unreadable"]){
       const p=(await review(set([{}]),set([{quality}]))).photos[0];
       assert.equal(p.quality,quality);assert.equal(p.rotation,null);assert.equal(p.group,null);
     }
+  });
+  await check("blur is advisory and preserves agreed paper settings and orientation",async()=>{
+    for(const [left,right] of [["blur","ok"],["ok","blur"],["blur","blur"]]){
+      const photo={...sample,rotation:90,speed:50,gain:20,layout:"s34",kind:"full"};
+      const r=await review(set([{...photo,quality:left}]),set([{...photo,quality:right}]));
+      assert.equal(r.checked,2);
+      assert.deepEqual(r.photos[0],{...photo,quality:"blur",group:null});
+    }
+  });
+  await check("blur never supplies a missing or uncertain reader's metadata",async()=>{
+    const blur=set([{quality:"blur"}]);
+    for(const other of [false,set([{quality:"unknown"}]),set([{quality:null}])]){
+      const r=await review(blur,other);
+      assert.equal(r.checked,other?2:1);
+      assert.deepEqual(r.photos[0],{quality:"blur",rotation:null,corners:null,kind:"unknown",speed:null,gain:null,
+        group:null,layout:null,time:null,date:null});
+    }
+    const p=(await review(blur,set([{rotation:270,speed:50,layout:"c34",time:"16:30"}]))).photos[0];
+    assert.equal(p.quality,"blur");assert.equal(p.gain,10);
+    for(const key of ["rotation","corners","speed","layout","time","group"])assert.equal(p[key],null);
+  });
+  await check("blur cannot conceal glare, unreadability or a patient conflict",async()=>{
+    const blur=set([{quality:"blur"}]);
+    for(const quality of ["glare","unreadable"]){
+      const block=set([{quality}]);
+      for(const pair of [[blur,block],[block,blur]]){
+        const p=(await review(...pair)).photos[0];
+        assert.equal(p.quality,quality);assert.equal(p.rotation,null);assert.equal(p.gain,null);assert.equal(p.corners,null);
+      }
+    }
+    const mismatch=await review(set([{},{}],"conflict"),set([{quality:"blur"},{}]));
+    assert.equal(mismatch.patient,"conflict");
+    assert.ok(mismatch.photos.every(p=>p.group===null&&p.rotation===null&&p.layout===null));
+  });
+  await check("a blur warning stays with its page and asks for manual grouping",async()=>{
+    const r=await review(set([{}, {kind:"chest",rotation:180}]),set([{kind:"chest",rotation:180,quality:"blur"},{}]));
+    assert.deepEqual(r.photos.map(p=>[p.quality,p.rotation,p.group]),[["ok",0,null],["blur",180,null]]);
   });
   await check("quadrilateral agreement, screen order, geometry and bounds",async()=>{
     const a=set([{}]);

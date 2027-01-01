@@ -30,6 +30,8 @@ const names = ("APP_VERSION refreshHook store mmTxt OMNI Q_BAD RC_TXT RID_CH PRI
   "samePt cfgNow hashOf blocked LEADS EIN TC CG MIMIC_RE CONTIG TERR soloInfo readMode forceRead FP timeTxt LEAD_RE normLead " +
   "lateDone DEC_TXT lookF S arr el SESS TAB sessLive withinMs photoSave orienting readClock reEvalHook window.__settingsChanged " +
   "window.__fpCarry clearBtn.onclick").split(" ");
+// These reading helpers were added in 7.13.4. Load them when testing a revision that defines them.
+for (const name of ["decimalSeconds","clearQrs"]) if (lines.some(l=>l.startsWith("  const "+name+"="))) names.push(name);
 const script = new vm.Script([...new Set(functions),...names].map(block).join("\n"));
 const wait = () => new Promise(resolve => setImmediate(resolve));
 function gate() {
@@ -490,4 +492,39 @@ await kase("V712-36", "a completed table survives a long hold without age", asyn
   }
   assert.equal(y.js("lastReport?.stemi.decision"),"met");
   assert.equal(y.js("lastReport._stjVerified.length"),12);
+});
+
+await kase("V7134-01","a saved verdict cannot override updated rules, even with identical photos",async()=>{
+  const x=open({dbl:true}), h=[await x.js("fpOf(fa)")];
+  await x.js('sessReady=true;files.push(fa);runRead("fast")');
+  x.mem.set("photos",{owner:x.js("sessGet().photoOwner||TAB"),files:[x.env.fa],h});
+  const current=JSON.parse(x.storage.get("eqg-sess"));
+  assert.equal(current.report.data.stemi.decision,"not_met");
+  // A same-version result still restores without another reader request.
+  const y=open({...x,dbl:true});
+  await y.js("restoreSession()");
+  assert.equal(y.js("lastReport?.stemi.decision"),"not_met");
+  assert.ok(!y.log.includes("read"));
+  for(const version of [undefined,"7.13.2"]) for(const verdict of ["met","not_met"]){
+    const saved=structuredClone(current);
+    if(version===undefined)delete saved.report.v;else saved.report.v=version;
+    const data=saved.report.data;
+    data.stemi.decision=verdict;
+    if(data._fpKey)data._fpKey=JSON.stringify({...JSON.parse(data._fpKey),v:"7.13.2"});
+    x.storage.set("eqg-sess",JSON.stringify(saved));
+    const z=open({...x,dbl:true});
+    await z.js("restoreSession()");
+    assert.equal(z.js("files.length"),1);
+    assert.ok(z.js("!lastReport && report.hidden && !sessGet().report"),"restored an old "+verdict+" result");
+    assert.ok(z.log.some(t=>/updated|previous version/i.test(t)));
+    assert.ok(!z.log.includes("read"));
+  }
+  // Patient edits and a change of tab can each write a new saved snapshot.
+  const v=x.js("APP_VERSION");
+  assert.equal(current.report.v,v);
+  x.storage.set("eqg-sess",JSON.stringify(current));
+  x.$("age").value="56";x.js("reEvalHook()");
+  assert.equal(x.js("sessGet().report.v"),v);
+  x.storage.delete("eqg-sess");x.js("sessClaim()");
+  assert.equal(x.js("sessGet().report.v"),v);
 });

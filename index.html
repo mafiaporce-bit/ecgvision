@@ -3460,7 +3460,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     // The result now belongs to the details on screen. It is saved for "app reopened", and it is no longer stored as the
     // answer for "same photo again" (a fresh read under these details may also run its own second reads).
     d._pt=ptNow();d._key=readKey(d._key);if(ptChanged)d._fpKey=null;
-    sessEdit(o=>{if(o.report||wasHeld){try{o.report={data:JSON.parse(JSON.stringify(d)),at:(o.report&&o.report.at)||Date.now()};}catch(e){}}});
+    sessEdit(o=>{if(o.report||wasHeld){try{o.report={v:APP_VERSION,data:JSON.parse(JSON.stringify(d)),at:(o.report&&o.report.at)||Date.now()};}catch(e){}}});
     if(d.stemi.decision!==wasDec)logUpdate(d);
     const y=window.scrollY;render(d);window.scrollTo({top:y});
     setStatus(newYes?(d._changedYes?"Decision updated with the new patient details: now a YES that is NOT double-checked. Tap Analyze ECG to read it again.":"Decision updated with the new patient details. A second read is checking the possible STEMI…"):started?"Decision updated with the new patient details. A second read is checking it…":"Decision updated using the same measurements. No new read needed.");};
@@ -5194,12 +5194,12 @@ ${dyn}`;}
   // The medic is working in THIS tab (age, sex, device, photos, Analyze): it takes the saved session over.
   function sessClaim(){if(!sessReady)return;let o=sessGet();if(o.owner===TAB)return;if(o.owner&&sessLive(o))o={};
     const p=ptNow();o.owner=TAB;o.photoOwner=TAB+"-"+fileEpoch;o.age=p.age;o.sex=p.sex;o.pacer=p.pacer;o.at=Date.now();
-    if(lastReport&&!busy){try{o.report={data:JSON.parse(JSON.stringify(lastReport)),at:Date.now()};}catch(e){}}
+    if(lastReport&&!busy){try{o.report={v:APP_VERSION,data:JSON.parse(JSON.stringify(lastReport)),at:Date.now()};}catch(e){}}
     sessPut(o);sessPhotos();}
   function sessPatient(){if(!sessReady&&!(busy&&sessGet().owner===TAB))return;sessEdit(o=>{o.age=$("age").value;o.sex=$("sex").value;o.pacer=cx.pacer||"";o.at=Date.now();});}
   function sessPend(pd){sessEdit(o=>{o.pend=pd;if(pd)o.report=null;});}
   function sessJob(id,run){sessEdit(o=>{if(o.pend&&o.pend.run===run)o.pend.ids=(o.pend.ids||[]).concat([id]);});}
-  function sessReport(d){sessEdit(o=>{try{o.report={data:JSON.parse(JSON.stringify(d)),at:Date.now()};}catch(e){o.report=null;}});cachePut(d);}
+  function sessReport(d){sessEdit(o=>{try{o.report={v:APP_VERSION,data:JSON.parse(JSON.stringify(d)),at:Date.now()};}catch(e){o.report=null;}});cachePut(d);}
   // The photos are saved together with their owner and their fingerprints, so a saved result can be matched to them.
   function sessPhotos(){if(!sessReady)return;clearTimeout(photoSave);photoSave=setTimeout(async()=>{const n=++photoSeq,ep=fileEpoch,owner=sessGet().photoOwner||TAB,list=files.slice(0,maxCount);let h=[];try{h=await Promise.all(list.map(fpOf));}catch(e){}
     const o=sessGet();if(n!==photoSeq||ep!==fileEpoch||o.owner!==TAB||(o.photoOwner||TAB)!==owner)return;idb.set("photos",{owner,files:list,h,review:window.__egReview?.snapshot()});sessPatient();},300);}
@@ -5268,7 +5268,9 @@ ${dyn}`;}
     // Older sessions overlay their saved decision on evaluate(). Do not
     // restore an obsolete confirmation, even when the photo hash matches.
     const oldOnset=Array.isArray(rp?.data?.stemi?.omi)&&rp.data.stemi.omi.some(x=>x?.confirmed&&/bifascicular/i.test(x.n));
-    let rpOK=!!(rp&&rp.data&&!oldOnset&&Date.now()-rp.at<SESS_MAX&&files.length);
+    // Saved decisions overlay a fresh evaluation. Never carry one across a rule update.
+    const oldRules=rp&&rp.v!==APP_VERSION;
+    let rpOK=!!(rp&&rp.data&&!oldRules&&!oldOnset&&Date.now()-rp.at<SESS_MAX&&files.length);
     if(rpOK){let hs=[];try{hs=await Promise.all(files.map(fpOf));}catch(e){}const dh=rp.data._h;rpOK=Array.isArray(dh)&&dh.length===hs.length&&dh.every((x,i)=>!!x&&x===hs[i]);}
     if(!unchanged())return;
     if(rp&&!rpOK)sessEdit(x=>{x.report=null;});
@@ -5286,6 +5288,7 @@ ${dyn}`;}
       if(!blocked(d)&&!samePt(d._pt,ptNow())){reEvalHook&&reEvalHook();if(lastReport!==d||report.hidden)render(d);}else render(d);
       setStatus("Your last result is back (the app was closed). Tap New patient to start a new one.");return;}
     if(oldOnset&&files.length){setStatus("The previous alert could not establish when the block began. Call UMOC now. Your photos are here for a new analysis.",{err:true});return;}
+    if(oldRules&&files.length){setStatus("The app was updated. Your photos are still here. Review them and analyze again for a new result.",{err:true});return;}
     if(files.length&&patientOK())setStatus("Your patient is back (the app was closed). Tap Analyze ECG.");
     else if(!files.length&&patientOK()&&!busy)setStatus("Age and sex are back (the app was closed). Add an ECG image."); // 7.11
   }
@@ -5593,7 +5596,8 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
-    {v:"7.13.4",d:"1 Jan 2027",t:"ECG evidence and reader agreement",i:[
+    {v:"7.13.4",d:"2 Jan 2027",t:"ECG evidence and reader agreement",i:[
+      "After an app update, review your saved photos and analyze again. Results from earlier versions no longer reopen.",
       "Compare the same leads and recordings across reads. Keep disputed printed measurements and waveform findings visible for review.",
       "Use consistent units for ECG intervals and preserve disagreements in the alerts and handover. Clinical review pending."
     ]},

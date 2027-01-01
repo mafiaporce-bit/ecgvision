@@ -1,6 +1,7 @@
 // Helpers for tests/recheck3.test.mjs: the cases an independent checker wrote on 1 Jan 2027 to break the v7.11 fixes
 // (Part 2 findings H26-H74, M09-M30, L02, each with close variants). Made-up data only.
 // node recheck2.mjs [app folder | .] [ids,comma,separated]   (an id also selects its variants: H33 -> H33, H33.a, H33.b)
+import { openArchivedScores } from "../archived-scores.mjs";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 process.env.TEST_OUT = process.env.TEST_OUT || path.join(os.tmpdir(), "recheck3-out");
 const { start, report, lead, LEADS, PHOTO, ROOT } = await import("../harness.mjs");
@@ -71,7 +72,7 @@ export const clearAge = async (page) => { await page.click("#ageBtn"); await pag
 export const reopen = async (page) => { await page.reload({ waitUntil: "load" }); await page.waitForFunction(() => typeof window.__last === "function"); await page.waitForTimeout(1200); };
 export const waitShown = async (page, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const ok = await page.evaluate(() => { const d = window.__last && window.__last(); return !!(d && d.stemi) && document.getElementById("stopBtn").hidden; }); if (ok) break; await page.waitForTimeout(400); } await page.waitForTimeout(2500); };
 // calculators page
-export const calc = async (page) => { await page.evaluate(() => window.goPage("calc")); await page.waitForTimeout(350); };
+export const calc = async (page) => { await openArchivedScores(page); await page.waitForTimeout(350); };
 export const card = (page, t) => page.evaluate((t) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); return { text: c.innerText.replace(/\n+/g, " "), res: c.querySelector(".cres").innerText.replace(/\n+/g, " "), inp: [...c.querySelectorAll("input")].map((i) => i.value), sel: [...c.querySelectorAll(".cq")].map((q) => { const b = q.querySelector('[aria-pressed="true"]'); return b ? b.firstChild.textContent : "-"; }) }; }, t);
 // run a scenario and also read something from the page before it is closed: fn(page, log) -> extra
 export const runX = async (sc, age, fn, sex = "Male", files) => { const o = await run(sc, age, sex, files || PHOTO); const r = await see(o.page); r.posts = o.log.posts.map((p) => p.kind).filter(Boolean); r.lessons = o.log.lessons || []; r.x = fn ? await fn(o.page, o.log) : null; await o.ctx.close(); return r; };

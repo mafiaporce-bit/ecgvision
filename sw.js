@@ -23,6 +23,7 @@ async function firstSave() {
     const good = MUST[i] === "/index.html" ? isPage(res) : !!res && res.status === 200;
     if (!good) throw new Error("offline install: " + MUST[i] + " did not arrive");
   });
+  if (!(await hasPageBody(must[MUST.indexOf("/index.html")]))) throw new Error("offline install: empty app page");
   await Promise.all(must.map((res, i) => c.put(MUST[i], res)));
   const icons = Promise.all(
     SHELL.filter((p) => !MUST.includes(p)).map((p) => fetch(p).then((res) => (res && res.status === 200 ? c.put(p, res) : null)).catch(() => {}))
@@ -74,6 +75,12 @@ function isAppAddress(url) {
   return url.origin === location.origin && (url.pathname === "/" || url.pathname === "/index.html");
 }
 // 7.10: a real page = HTTP 200 and the content type says HTML. An empty 204 or a JSON file is not a page.
+async function hasPageBody(res) {
+  try {
+    if (Number(res.headers.get("content-length")) > 0) return true;
+    return (await res.clone().arrayBuffer()).byteLength > 0;
+  } catch (_) { return false; }
+}
 function isPage(res) {
   if (!res || res.status !== 200) return false;
   let type = "", len = null;
@@ -114,7 +121,7 @@ async function openPage(e, req) {
   const kept = fromNet.then((res) => (app && isPage(res) ? savePage(res.clone(), my) : null)).catch(() => {});
   e.waitUntil(kept); // let a slow download finish and be saved, so the next opening is up to date
   // What may be shown in place of the saved copy: the app address needs a real page, other addresses a good answer.
-  const usable = fromNet.then((res) => ((app ? isPage(res) : res && res.ok) ? res : null), () => null);
+  const usable = fromNet.then(async (res) => ((app ? isPage(res) && await hasPageBody(res) : res && res.ok) ? res : null), () => null);
   const saved = await savedPage();
   if (!saved) return fromNet; // first visit: nothing saved yet, the network is the only source
   let timer;

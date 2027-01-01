@@ -1,6 +1,7 @@
 // Tests for the 25 High, 8 Medium and 1 Low bugs found by the independent check of v7.6 (31 Dec 2026). Same IDs (H01–H25, M01–M08, L01).
 // Each case repeats the steps that showed the bug and checks the fixed behaviour. Made-up data only.
 // Usage: node tests/high.test.mjs [app dir|.] [H01,H02,... | group]   groups: checks, calc, text, log
+import { openArchivedScores } from "./archived-scores.mjs";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 import { start, report, lead, LEADS, PHOTO, ROOT } from "./harness.mjs";
 
@@ -52,7 +53,7 @@ const mk = (id) => (name, cond, detail) => { n++; if (!cond) bad++; (lines[id] =
 
 
 const EROL = [null, 0, 0, 0, 0, 1, 0, 0, 0], BRU = [null, 0, 1, 0, 0, 0, 0, 0, 0];
-const calc = async (page) => { await page.evaluate(() => window.goPage("calc")); await page.waitForTimeout(350); };
+const calc = async (page) => { await openArchivedScores(page); await page.waitForTimeout(350); };
 const card = (page, t) => page.evaluate((t) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); return { text: c.innerText.replace(/\n+/g, " "), res: c.querySelector(".cres").innerText.replace(/\n+/g, " "), inp: [...c.querySelectorAll("input")].map((i) => i.value), ph: [...c.querySelectorAll("input")].map((i) => i.placeholder), sel: [...c.querySelectorAll(".cq")].map((q) => { const b = q.querySelector('[aria-pressed="true"]'); return b ? b.firstChild.textContent : "-"; }) }; }, t);
 const type = (page, t, vals) => page.evaluate(([t, vals]) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); const i = c.querySelectorAll("input"); vals.forEach((v, k) => { if (v === null) return; i[k].value = v; i[k].dispatchEvent(new Event("input", { bubbles: true })); }); }, [t, vals]);
 const pickQ = (page, t, q, b) => page.evaluate(([t, q, b]) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); c.querySelectorAll(".cq")[q].querySelectorAll("button")[b].click(); }, [t, q, b]);
@@ -78,7 +79,13 @@ kase("H02", "checks", "Normal ECG line and a verified left main result", async (
 kase("H03", "checks", "app reopened during a second check", async (ok) => {
   for (const [n, sc, want] of [["second look", { fast: F({ L: { II: 0.5, III: 0.5 } }), look: lookR({ II: [1.5, 1.5, 1.5], III: [1.5, 1.5, 1.5] }), hold: { look: true } }, "consult"], ["thorough read after a named OMI pattern", { fast: F({ omi: ["Wellens"] }), thorough: F({ L: { II: 2, III: 2 } }), hold: { thorough: true } }, "consult"]]) {
     const o = await h.open(sc); await patient(o.page, 55, "Male"); await add(o.page, pic("A")); await o.page.waitForTimeout(600); await tap(o.page); await done(o.page); await o.page.waitForTimeout(1200);
-    await reload(o.page); sc.hold.look = sc.hold.thorough = false; await settle(o.page, 10000); const r = await see(o.page); await o.ctx.close();
+    await o.page.waitForSelector("#bgCard");
+    await reload(o.page); sc.hold.look = sc.hold.thorough = false;
+    await o.page.waitForFunction(() => {
+      const d = window.__last();
+      return d && (d._mode === "thorough" || d._look?.done || d._look?.failed || d._bgFailed);
+    }, null, { timeout: 40000 });
+    const r = await see(o.page); await o.ctx.close();
     // 7.10: in the second scenario the first read saw nothing and only the second read says YES: the two reads disagree, so the
     // answer is "consult" with or without reopening (before 7.10 it was a plain YES). The point of this test is unchanged:
     // the check starts again after reopening and ends in the same answer as a run without reopening.
@@ -118,10 +125,23 @@ kase("H22", "checks", "Double-check at two paper gains", async (ok) => {
 
 // ================================ calculators ================================
 kase("H07", "calc", "calculators open while the reading changes", async (ok) => {
-  // 7.11: the second reply states its rate the same way in both places (two different rates in ONE reply are no longer filled in)
-  const L = { V2: lead(0, "i"), V3: lead(0, "i") }; const hold = { thorough: true }; const o = await h.open({ fast: F({ L }), thorough: F({ L, rc: "sinus_tach", rate: 126 }, { pa: ["126", "regular", "present", "150", "90", "400/420", "normal"] }), hold }); await patient(o.page, 60, "Male"); await add(o.page, pic("A")); await tap(o.page); await done(o.page); await o.page.waitForTimeout(700);
-  await calc(o.page); const a = await card(o.page, "Shock index"); hold.thorough = false; await o.page.waitForTimeout(5500); const b = await card(o.page, "Shock index"); await o.ctx.close();
-  ok("heart rate 72 from the first read, 126 from the second: the open calculators show 126", a.inp[0] === "72" && b.inp[0] === "126", `before ${a.inp[0]} after ${b.inp[0]}`);
+  // Each reply states the same rate in both fields. Across two reads the limit is 10/min.
+  const L = { V2: lead(0, "i"), V3: lead(0, "i") };
+  const params = rate => ({ pa: [String(rate), "regular", "present", "150", "90", "400/420", "normal"] });
+  for (const first of [72, 116, 115]) {
+    const hold = { thorough: true };
+    const o = await h.open({ fast: F({ L, rate: first }, params(first)), thorough: F({ L, rc: "sinus_tach", rate: 126 }, params(126)), hold });
+    await patient(o.page, 60, "Male"); await add(o.page, pic("A")); await tap(o.page); await done(o.page); await o.page.waitForSelector("#bgCard");
+    await calc(o.page); const a = await card(o.page, "Shock index"); hold.thorough = false;
+    await o.page.waitForFunction(() => window.__last()?._mode === "thorough", null, { timeout: 40000 });
+    const b = await card(o.page, "Shock index");
+    const note = await o.page.locator("#calcNote").textContent(), alert = await o.page.evaluate(() => window.__last()._rhythm?.title || "");
+    await o.ctx.close();
+    const clash = 126 - first > 10;
+    const updated = clash ? b.inp[0] === "" && note.includes(`the two reads counted ${first}/min and 126/min`) : b.inp[0] === "126";
+    ok(`rate ${first} then 126 while open: ${clash ? "calculator empty with both values explained" : "calculator updates to 126"}, alert uses 126`,
+      a.inp[0] === String(first) && updated && /126/.test(alert), `before ${a.inp[0]} after [${b.inp[0]}] alert ${alert} note ${note}`);
+  }
 });
 kase("H08", "calc", "failed reading in the scores", async (ok) => {
   const o = await run({ fast: F({ L: nul() }) }, 30); await calc(o.page); const a = await card(o.page, "HEART"); await o.ctx.close();

@@ -1,6 +1,7 @@
 // Safety tests added with v7.5 (HB run 2026-12-31): one test for every bug that was fixed, so it cannot come back.
 // Made-up data only: scripted AI answers and the synthetic picture. No key, no internet, no patient data.
 // Usage: node tests/safety.test.mjs [app dir|.] [group name | "=exact group name"]
+import { openArchivedScores } from "./archived-scores.mjs";
 import { start, report, lead, LEADS } from "./harness.mjs";
 
 const APP = process.argv[2] && process.argv[2] !== "." ? process.argv[2] : undefined;
@@ -236,14 +237,18 @@ group("popups", async () => {
 });
 
 group("testing-notice", async () => {
-  // 7.7: the red "testing only" notice must be visible until the known errors are fixed.
+  // 7.7: keep the safety text visible on Analyze and results, without the former heading.
   const o = await h.open({ viewport: { width: 390, height: 844 }, fast: F({}) });
-  check("the Analyze page shows 'TESTING ONLY' with the UMOC number", await o.page.evaluate(() => { const n = document.querySelector("#page-analyze > .testonly"); return !!n && n.getBoundingClientRect().height > 40 && /do not use/i.test(n.textContent) && /02 504 8555/.test(n.textContent); }));
+  check("Analyze shows the patient-decision warning and UMOC number without the old heading", await o.page.evaluate(() => { const n = document.querySelector("#page-analyze > .testonly"); return !!n && n.getBoundingClientRect().height > 40 && !/testing only/i.test(n.textContent) && /Do not use this app's answers for patient decisions/i.test(n.innerText) && /wrong YES or a wrong NO/i.test(n.innerText) && /02 504 8555/.test(n.innerText); }));
   check("nothing covers the notice text", await o.page.evaluate(() => { const n = document.querySelector("#page-analyze > .testonly"), a = n.querySelector("a").getBoundingClientRect(), e = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2), t = document.querySelector(".toprow").getBoundingClientRect(); return n.contains(e) && t.top >= n.getBoundingClientRect().bottom - 1; }));
   await h.analyze(o.page, "60", "Male"); await h.settle(o.page, 6000);
-  check("every result starts with the notice", await o.page.evaluate(() => /TESTING ONLY/.test((document.querySelector("#report > .testonly") || {}).textContent || "")));
+  check("every result shows the warning without the old heading", await o.page.evaluate(() => {
+    const n = document.querySelector("#report > .testonly");
+    return !!n && n.getBoundingClientRect().height > 0 && !/testing only/i.test(n.textContent) &&
+      /Do not act on this answer[.] It can be wrong[.]/.test(n.innerText) && /call UMOC/.test(n.innerText);
+  }));
   check("the handover line says it is a testing version", /TESTING VERSION/.test(await o.page.evaluate(() => window.__handover())));
-  await o.page.evaluate(() => window.goPage("calc")); await o.page.waitForTimeout(300);
+  await openArchivedScores(o.page); await o.page.waitForTimeout(300);
   check("the calculators show the notice", await o.page.evaluate(() => { const n = document.querySelector("#page-calc > .testonly"); return !!n && n.getBoundingClientRect().height > 40; }));
   await o.ctx.close();
 });
@@ -264,7 +269,7 @@ group("photo-messages", async () => {
 });
 
 group("calculators", async () => {
-  const calc = async (sc, age = "30", sex = "Male") => { const o = await h.open(Object.assign({ viewport: { width: 390, height: 844 } }, sc)); await h.analyze(o.page, age, sex); await h.settle(o.page, 6000); await o.page.evaluate(() => window.goPage("calc")); await o.page.waitForTimeout(400); return o; };
+  const calc = async (sc, age = "30", sex = "Male") => { const o = await h.open(Object.assign({ viewport: { width: 390, height: 844 } }, sc)); await h.analyze(o.page, age, sex); await h.settle(o.page, 6000); await openArchivedScores(o.page); await o.page.waitForTimeout(400); return o; };
   const cardOf = (page, title) => page.evaluate((t) => { const c = [...document.querySelectorAll("#page-calc .card.cc")].find((x) => x.querySelector("h3").textContent.includes(t)); if (!c) return null;
     return { text: c.innerText, res: (c.querySelector(".cres b") || {}).textContent || "", pre: c.querySelectorAll(".cpre").length, pressed: [...c.querySelectorAll(".cq")].map((q) => { const b = q.querySelector('button[aria-pressed="true"]'); return q.querySelector(".lbl").firstChild.textContent.slice(0, 14) + "=" + (b ? b.firstChild.textContent : "-"); }) }; }, title);
   // B1: Sgarbossa must not be pre-filled POSITIVE from a reading without LBBB or pacing.

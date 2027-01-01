@@ -3779,7 +3779,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       if(!x&&y)m.parameters[k]=Object.assign({},B[k]);
       const far=k==="rate"?!!rateConflict(a,b):(()=>{const qa=qtParse(x),qb=qtParse(y);return Math.abs(qa.qtc-qb.qtc)>20||Math.abs(qa.qt-qb.qt)>20;})();
       if(x&&y&&x!==y&&far){if(!m._disagree.some(t=>t.indexOf("printed "+nm)===0))m._disagree.push("printed "+nm+" "+S(A[k].value).trim()+" vs "+S(B[k].value).trim());m.parameters[k]=Object.assign({},m.parameters[k],{value:"",note:"the two reads copied different values"});}});}
-    if(!m.printed.axes&&pb.axes)m.printed.axes=pb.axes;if((!pa.stj||!Object.keys(pa.stj).length)&&pb.stj)m.printed.stj=pb.stj;
+    const ax=printedTAxis(a),bx=printedTAxis(b);
+    if(ax!==null&&bx!==null&&ax!==bx){m._axisConflict=true;m.printed.axes="";m._disagree.push("T axis "+ax+" vs "+bx);}
+    else if(!m.printed.axes&&pb.axes)m.printed.axes=pb.axes;
+    if((!pa.stj||!Object.keys(pa.stj).length)&&pb.stj)m.printed.stj=pb.stj;
     else if(pa.stj&&Object.keys(pa.stj).length&&pb.stj&&typeof pb.stj==="object"&&Object.keys(pb.stj).length)m.printed.stj_other=pb.stj; // 7.10: the second reader's copy is kept for comparison
     m.omi_patterns=[...new Set([...(a.omi_patterns||[]),...(b.omi_patterns||[])])];m._rot=a._rot||b._rot||a.rot||b.rot||0;
     const ca=(a.conduction||{}),cb=(b.conduction||{});// 7.10: the block that excludes the standard criteria wins whichever reader reported it (before: the first reader's label), and the wider QRS is kept.
@@ -3851,11 +3854,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(st.unreadable){sc=Math.min(sc,20);why.unshift("The leads could not be read from this photo");} // 7.6
     return {score:sc,level:sc>=80?"High":sc>=55?"Moderate":"Low",why};
   }
-  function applyMonitorAxis(d){
+  function printedTAxis(d){
     // 7.11: a printed "−110" (typographic minus) is minus 110
     const ax=(()=>{const out=[];S((d.printed||{}).axes).replace(/[\u2212\u2010\u2011\u2012\u2013\u2014\uFE63\uFF0D]/g,"-").replace(/(^|[^\d.])(-?)(\d+(?:\.\d+)?)/g,(m,pre,sg,num)=>{out.push((sg&&!/\d/.test(pre)?"-":"")+num);return m;});return out.length?out:null;})();
-    if(!ax||ax.length<3||!d.leads)return;
-    const tAx=parseFloat(ax[2]);if(!isFinite(tAx))return;
+    return ax&&ax.length>=3?Number(ax[2]):null;}
+  function applyMonitorAxis(d){
+    const tAx=printedTAxis(d);if(!Number.isFinite(tAx)||!d.leads)return;
     const ANG={I:0,II:60,III:120,aVR:-150,aVL:-30,aVF:90};const fixed=[];
     Object.entries(ANG).forEach(([k,a])=>{const o=d.leads[k];if(!o||o.present===false)return;
       const c=Math.cos((tAx-a)*Math.PI/180);const t=S(o.t).toLowerCase();let want=null;
@@ -4359,6 +4363,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         // the AI's own read names it, at least one key lead is clearly changed (≥1 mm), AND a second read agrees
         // (Double-check or the automatic second read) or the key leads come from the monitor's printed STJ.
         if(x.small&&x.hit&&!blocker){const exactAll=x.small.keys.every(k=>r.exact&&r.exact(k));const twice=others.has(x.n);
+          if(d._axisConflict&&x.n==="Northern OMI"){
+            any=true;const why="The printed T axes disagree. Verify the T waves on the paper.";
+            r.omi.push({n:x.n,confirmed:false,why});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+". "+why});
+            up("consult","T axes disagree",why);return;}
           if(x.look&&x.small.strong&&(twice||exactAll)){any=true;r.omi.push({n:x.n,why:x.why+(twice?" (found by 2 reads)":" (monitor STJ)"),confirmed:true});r.checks.push({ok:null,t:"(OMI) "+x.n+" SEEN: "+x.why+"."});return;}
           const miss=[!x.look?"the AI's overall read did not name it":"",!x.small.strong?"changes are small (needs "+x.small.need+" to confirm)":"",!(twice||exactAll)?"found by one read only":""].filter(Boolean);
           if(x.look&&x.small.strong&&!(twice||exactAll))r.smallOpen=true;

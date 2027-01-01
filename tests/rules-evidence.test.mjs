@@ -67,3 +67,8 @@ test('H16 Sgarbossa confirmation needs a common lead and a common rule',async()=
   for(const pair of [[a,b],[b,a]]){const r=await run(...pair,mk(9,.5));eq(r.dec,'consult');eq(r.tri.lv,'amber');
     assert.ok(r.fast.stemi.omi.some(x=>/Sgarbossa/.test(x.n)&&!x.confirmed));}
 });
+test('H17 Conflicting T axes cannot rewrite polarity even with verified STJ',async()=>{
+  const t=fill({aVR:1,aVL:1,II:-2,III:-2,aVF:-2,V4:-1,V2:-.5,V3:-.5});
+  const mk=ax=>read({...t,aVR:lead(1,'i'),aVL:lead(1,'i')},{pm:{stj:t,axes:'60/20/'+ax},omi:['Northern OMI']});
+  for(const x of [90,-90]){const r=await run(mk(x),mk(-x),mk(x),table(t));eq(r.tri.lv,'amber');assert.match(r.d._disagree.join(' '),/axis/i);}
+});

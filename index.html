@@ -4192,7 +4192,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     ["_alts","evidence","_look","_verifyFailed","_changedYes","_confirmedYes","_from","_conf","_rhythm","field","differential","_pix"].forEach(k=>{delete c[k];});return c;}
   // 7.12: compare the actual qualifying pairs, not the union of all the leads above threshold.
   function decidingGroups(st){
-    if(st.cutoff)return [];
+    if(st.cutoff||st._stjAlt||st._mon==="normal")return [];
     // When a weak standard pair was replaced, only the surviving basis can support a YES.
     const narrowed=st.metLeads&&st.basis&&st.basis.extra.length;
     const eligible=narrowed?[{crit:st.criterion,why:st.reasoning,basis:st.basis}]:(st.metAll||[]);

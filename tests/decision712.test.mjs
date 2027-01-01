@@ -41,3 +41,16 @@ await kase("V712-02", "combined pages cannot confirm a selected serial tracing",
   const a = F({ L: pair(2) }, { mi: 0 });
   assert.equal((await photo.confirm(await photo.settleReads([a]), latest)).stemi.blocked, true);
 });
+
+await kase("V712-03", "a follow-up cannot dismiss an unresolved printed conflict", async () => {
+  const api = page();
+  for (const pm of [{interp: ["Normal ECG"]}, {stj: pair(0)}, {}]) {
+    const raw = F({ L: {...pair(2), III: 1, V1: 0.5, V6: -1}, omi: ["Aslanger"], pm });
+    const fast = await api.settleReads([raw]), expected = Object.keys(pm).length ? "consult" : "met";
+    assert.equal(fast.stemi.decision, expected);
+    assert.ok(api.needsThorough(fast));
+    const final = await api.confirm(fast, F({L: pair(2)}));
+    assert.equal(final.stemi.decision, expected);
+    assert.equal(final._confirmedYes, expected === "met");
+  }
+});

@@ -2326,7 +2326,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       if(!ink)continue;sy+=Math.abs(L[p+w]-L[p-w]);sx+=Math.abs(L[p+1]-L[p-1]);}
     return sx>0?sy/sx:1;
   }
-  let rotFile=null,rotImg=null,rotDeg=0,rotQueue=[];
+  let rotFile=null,rotImg=null,rotDeg=0,rotQueue=[],rotRequest=null;
   // Preview drawn at the phone's real screen sharpness, shrunk in halving steps so the fine ECG grid
   // doesn't turn into a checkered (moiré) pattern. Preview only: the photo itself is turned at full size.
   function stepDown(img,tw){let src=img,w=img.width,h=img.height;
@@ -2341,10 +2341,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     x.save();x.translate(c.width/2,c.height/2);x.rotate(rotDeg*Math.PI/180);
     x.drawImage(src,-rotImg.width*k/2,-rotImg.height*k/2,rotImg.width*k,rotImg.height*k);x.restore();}
   const rotPre=new WeakMap(),ROT_S="The lead names (I, II, V1…) and \"25 mm/s\" should read normally, left to right. A sideways photo can be misread.";
-  function rotOpen(f,auto){rotFile=f;rotDeg=auto?(rotPre.get(f)||0):0;const u=URL.createObjectURL(f),img=new Image();
-    img.onload=()=>{URL.revokeObjectURL(u);rotImg=img;$("rotT").textContent=auto?(rotDeg?"Check the photo direction":"This photo looks sideways"):"Turn the photo upright";
+  function rotOpen(f,auto){const request=rotRequest={};rotFile=f;rotDeg=auto?(rotPre.get(f)||0):0;const u=URL.createObjectURL(f),img=new Image();
+    img.onload=()=>{URL.revokeObjectURL(u);if(rotRequest!==request||rotFile!==f)return;
+      if(!files.includes(f)){rotFile=null;refresh();return;}rotImg=img;$("rotT").textContent=auto?(rotDeg?"Check the photo direction":"This photo looks sideways"):"Turn the photo upright";
       $("rotS").textContent=auto&&rotDeg?"Turned the way the camera guide says (TOP on the left). If the lead names read normally, tap Done. If not, use ↺ or ↻ first.":ROT_S;$("rotOv").hidden=false;rotDraw();};
-    img.onerror=()=>{URL.revokeObjectURL(u);if(rotFile===f){rotFile=null;refresh();}};img.src=u;}
+    img.onerror=()=>{URL.revokeObjectURL(u);if(rotRequest===request&&rotFile===f){rotFile=null;refresh();}};img.src=u;}
   function rotNext(){if(!$("rotOv").hidden)return;const n=rotQueue.shift();if(n&&files.includes(n))rotOpen(n,true);}
   $("rotL").onclick=()=>{rotDeg=(rotDeg+270)%360;rotDraw();};
   $("rotR").onclick=()=>{rotDeg=(rotDeg+90)%360;rotDraw();};

@@ -302,3 +302,19 @@ await kase("V712-04", "an edit keeps the safer nested Double-check result", asyn
   x.js("reEvalHook()");
   assert.equal(x.js("lastReport.stemi.decision"), "consult");
 });
+
+await kase("V712-11", "rotation cannot copy old pixels into a replacement file", async()=>{
+  const x=open(), queue=[];
+  x.env.URL=URL;
+  x.env.Image=class {constructor(){this.tag=queue.length?"B":"A";this.width=2;this.height=1;queue.push(this);}};
+  x.js(["rotFile","rotPre","cleared","upright",'$("rotDone").onclick'].map(block).join("\n")+";rotDraw=()=>{};");
+  x.env.document.createElement=()=>{let seen;return {
+    getContext:()=>({translate(){},rotate(){},drawImage(img){seen=img.tag;}}),
+    toBlob:fn=>fn(new Blob([seen]))
+  }};
+  x.js('sessReady=true;files.push(fa);rotOpen(fa,false);clearBtn.onclick();$("age").value="35";$("sex").value="Female";files.push(fb);photosChanged();rotOpen(fb,false);');
+  queue[1].onload();queue[0].onload();
+  x.js('rotDeg=90;$("rotDone").onclick();');
+  await wait();
+  assert.equal(await x.js("files[0].text()"),"B");
+});

@@ -2349,8 +2349,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // Turn a photo clockwise by deg and swap the turned copy into the photo list.
   function rotateFile(f,img,deg,auto){return new Promise(res=>{const sw=deg%180!==0,c=document.createElement("canvas");c.width=sw?img.height:img.width;c.height=sw?img.width:img.height;
     const x=c.getContext("2d");x.translate(c.width/2,c.height/2);x.rotate(deg*Math.PI/180);x.drawImage(img,-img.width/2,-img.height/2);
-    c.toBlob(b=>{if(!b){res(null);return;}const nf=new File([b],"ecg-upright.jpg",{type:"image/jpeg"});cleared.add(nf);window.__fpCarry&&window.__fpCarry(f,nf);upright.add(nf);if(auto)autoTurned.add(nf);
-      const i=files.indexOf(f);if(i>=0)files[i]=nf;res(i>=0?nf:null);},"image/jpeg",0.93);});}
+    c.toBlob(b=>{if(!b){res(null);return;}const nf=new File([b],"ecg-upright.jpg",{type:"image/jpeg"});cleared.add(nf);if(auto&&window.__fpCarry)window.__fpCarry(f,nf);upright.add(nf);if(auto)autoTurned.add(nf);
+      const i=files.indexOf(f);if(i>=0){files[i]=nf;if(!auto)photosChanged();}res(i>=0?nf:null);},"image/jpeg",0.93);});}
   $("rotDone").onclick=()=>{const f=rotFile,deg=rotDeg;$("rotOv").hidden=true;rotFile=null;
     if(deg&&f){rotateFile(f,rotImg,deg,false).then(nf=>{if(!nf)return;renderThumbs();refresh();toast("Photo turned upright");setTimeout(rotNext,250);});}
     else{if(f)upright.add(f);refresh();setTimeout(rotNext,150);}};

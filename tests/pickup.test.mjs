@@ -239,3 +239,27 @@ await kase("V711-16", "finished pickup is reusable", async () => {
   assert.equal(x.js("lastReport._rid"),rid);
   assert.equal(x.js("lastReport.stemi.decision"),"not_met");
 });
+
+await kase("V711-17", "manual rotation invalidates the old reading", async () => {
+  for(const auto of [false,true]){
+    const x=open();
+    x.js([block("cleared"),block("upright")].join("\n"));
+    await x.js('sessReady=true;files.push(fa);runRead("fast")');
+    await new Promise(r=>setTimeout(r,15));
+    const old=await x.js("fpOf(fa)");
+    x.env.document.createElement=()=>({
+      getContext:()=>({translate(){},rotate(){},drawImage(){}}),
+      toBlob:fn=>fn(new Blob(["rotated"]))
+    });
+    x.env.auto=auto;
+    await x.js("rotateFile(fa,{width:2,height:1},90,auto)");
+    const current=await x.js("fpOf(files[0])");
+    if(auto){assert.equal(current,old);continue;}
+    assert.ok(x.js("!lastReport && report.hidden"),"old answer visible after correction");
+    assert.notEqual(current,old);
+    x.env.raw=answer({L:{II:2,III:2}});
+    await x.js('runRead("fast")');
+    assert.equal(x.log.filter(v=>v==="read").length,2);
+    assert.equal(x.js("lastReport.stemi.decision"),"met");
+  }
+});

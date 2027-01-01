@@ -2964,6 +2964,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     else if(d._dblLost){lv="amber";label="🟡 INCOMPLETE — Double-check did not finish";action="Only one of the two reads came back after the app was closed. Tap Analyze ECG to run the Double-check again before ruling out STEMI.";}
     else if((st.missing||[]).length){const ms=st.missing; // 7.9: any missing lead: never green
       lv="amber";label="🟡 INCOMPLETE — "+ms.length+" lead"+(ms.length===1?"":"s")+" not in the photo";action="Nothing found in the leads shown, but "+ms.join(", ")+(ms.length===1?" is":" are")+" missing. Add a photo that shows "+(ms.length===1?"it":"them")+" and analyze again before ruling out STEMI.";}
+    else if(checkingNo(d)){lv="amber";label="🟡 INCOMPLETE — second check in progress";action="The first reading is provisional. The report will update when the check finishes.";}
     else{lv="green";label="🟢 No protocol criterion or OMI pattern found";action="Manage per working diagnosis and the Clinical Guidelines. A normal reading does not rule out ACS: repeat the 12-lead if symptoms continue or change.";}
     if(sig==="RE-ACQUIRE")why.push("Tracing quality: the reader could not measure it safely"+(summ?" ("+summ+")":"")+".");
     else if(sig==="SUB-OPTIMAL"&&summ&&qBad(summ))why.push("Tracing quality: "+summ);
@@ -3023,13 +3024,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function fmtAt(t){const x=new Date(t);return x.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+x.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});}
   // 7.5: one place that says "a photo YES is still being confirmed by the second read".
   function isPending(d){try{return !!(d&&d.stemi&&d.stemi.decision==="met"&&d._mode==="fast"&&bg&&bg.fast===d&&yesFromPhoto(d));}catch(e){return false;}}
+  function checkingNo(d){const st=d&&d.stemi;return !!(st&&st.decision==="not_met"&&!st.retake&&!st.unreadable&&((bg&&bg.fast===d)||(lk&&lk.report===d)));}
   function handoverText(d){if(d._serialMismatch||(d.is_ecg===false&&d.stemi&&d.stemi.unreadable))return d.stemi.reasoning;ensureRid(d);const st=d.stemi||{},J=st.J||(()=>null);const nMiss=(st.missing||[]).length;
-    const dec=isPending(d)?"POSSIBLE STEMI, a second read is still confirming it (not yet a YES)":st.decision==="met"?"STEMI PPCI criteria MET (YES, activate)"+(d._verifyFailed||d._changedYes?" · NOT double-checked":""):st.unreadable?"NO READING (no decision; retake the photo)":st.retake?"RETAKE ECG (tracing not measurable; no decision)":st.decision==="consult"?"not fully met, consult UMOC":nMiss?"NOT met in the "+(12-nMiss)+" leads shown · "+(st.incomplete?"INCOMPLETE, ":"")+nMiss+" lead"+(nMiss===1?"":"s")+" missing ("+(st.missing||[]).join(", ")+")":"NOT met (NO)";
+    const dec=checkingNo(d)?"PENDING — second check in progress"+(nMiss?" · missing ("+st.missing.join(", ")+")":""):isPending(d)?"POSSIBLE STEMI, a second read is still confirming it (not yet a YES)":st.decision==="met"?"STEMI PPCI criteria MET (YES, activate)"+(d._verifyFailed||d._changedYes?" · NOT double-checked":""):st.unreadable?"NO READING (no decision; retake the photo)":st.retake?"RETAKE ECG (tracing not measurable; no decision)":st.decision==="consult"?"not fully met, consult UMOC":nMiss?"NOT met in the "+(12-nMiss)+" leads shown · "+(st.incomplete?"INCOMPLETE, ":"")+nMiss+" lead"+(nMiss===1?"":"s")+" missing ("+(st.missing||[]).join(", ")+")":"NOT met (NO)";
     const js=LEADS.map(k=>{const j=J(k);return k+" "+(j===null?"n/a":(j>0?"+":"")+j);}).join(", ");
     const xs=typeof st.X==="function"?["V3R","V4R","V7","V8","V9"].map(k=>[k,st.X(k)]).filter(([k,v])=>v!==null).map(([k,v])=>k+" "+(v>0?"+":"")+v).join(", "):""; // 7.11
     const c=d.conduction||{},rate=displayRate(d),rc=d._rhythmClash?"Readers disagree ("+d._rhythmClash+")":RC_TXT[S(d.rhythm_class).toLowerCase()]||S(d.rhythm_class)||"";const nv=(d._stjVerified||[]).length;
     const stj=nv?"printed STJ verified "+nv+"/12":(d.printed&&d.printed.stj&&Object.keys(d.printed.stj).length?"printed STJ copied, not verified":"photo measurement");
-    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+((d._pt?d._pt.age:$("age").value)||"?")+" "+((d._pt?d._pt.sex:$("sex").value)||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate:"")+(c.qrs_ms?", QRS "+c.qrs_ms+" ms":"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+(xs?" · Extra leads: "+xs:"")+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
+    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+((d._pt?d._pt.age:$("age").value)||"?")+" "+((d._pt?d._pt.sex:$("sex").value)||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(!checkingNo(d)&&st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate:"")+(c.qrs_ms?", QRS "+c.qrs_ms+" ms":"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+(xs?" · Extra leads: "+xs:"")+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
   // 6.5: list prices in US$ per million tokens (input, output), November 2026. Only for the "about $ for this read" hint.
   const PRICE={"claude-fable-5-2":[8,40],"claude-opus-5-5":[4,20],"claude-sonnet-5-5":[2,10],"claude-sonnet-5":[2,10]};
   function srvText(d){const a=[d._srv,d._srv2].filter(x=>x&&x.model);if(!a.length)return "";const tok=n=>n>=1000?(Math.round(n/100)/10)+"k":String(n);
@@ -5698,27 +5700,27 @@ ${dyn}`;}
       d.stemi.warnings=(d.stemi.warnings||[]).filter(x=>!MIMIC_RE.test(S(x)));const mn=mimicNote(d);if(mn){d.stemi.warnings=d.stemi.warnings.concat([mn]);}}
     const st=d.stemi||{};const dec=["met","consult","not_met"].includes(st.decision)?st.decision:"consult";
     // A YES read only from the photo is shown as "Possible STEMI — confirming" until the second read agrees.
-    const pending=isPending(d);
+    const pending=isPending(d),checking=checkingNo(d);
     const box=el("div","stemi dz "+dec+(pending?" pending":""));box.setAttribute("role",dec==="met"?"alert":"note");
     box.appendChild(el("p","q","STEMI PPCI criteria met?"));
     const SV=x=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+x+'</svg>';
     const PHONE=SV('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>');
     {const IC={met:SV('<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>'),consult:PHONE,not_met:SV('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'),wait:SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')};
-      const top=el("div","dz-top"),ic=el("span","dz-ic"),tx=el("div");ic.innerHTML=pending?IC.wait:IC[dec];
-      const big=pending?"Possible STEMI":dec==="met"?"YES":st.unreadable?"No reading":st.retake?"Retake ECG":dec==="consult"?"Consult UMOC":"NO";
-      const sub=pending?"Confirming with a second read…":dec==="met"?"Activate STEMI pathway"+(d._confirmedYes?" · confirmed by 2 reads":""):st.unreadable?"Retake the photo and analyze again":st.retake?"Record a new 12-lead and analyze again":st.child?"Under 16: call UMOC":dec==="consult"?"Criteria not fully met":st.incomplete?"In the "+(12-(st.missing||[]).length)+" leads shown — incomplete":"";
+      const top=el("div","dz-top"),ic=el("span","dz-ic"),tx=el("div");ic.innerHTML=(pending||checking)?IC.wait:IC[dec];
+      const big=checking?"Checking…":pending?"Possible STEMI":dec==="met"?"YES":st.unreadable?"No reading":st.retake?"Retake ECG":dec==="consult"?"Consult UMOC":"NO";
+      const sub=checking?"First reading only. A second check is in progress.":pending?"Confirming with a second read…":dec==="met"?"Activate STEMI pathway"+(d._confirmedYes?" · confirmed by 2 reads":""):st.unreadable?"Retake the photo and analyze again":st.retake?"Record a new 12-lead and analyze again":st.child?"Under 16: call UMOC":dec==="consult"?"Criteria not fully met":st.incomplete?"In the "+(12-(st.missing||[]).length)+" leads shown — incomplete":"";
       tx.appendChild(el("div","a"+(big.length>3?" long":""),big));if(sub)tx.appendChild(el("p","dz-sub",sub));top.append(ic,tx);box.appendChild(top);}
     if(dec!=="met"&&st.incomplete&&!st.unreadable)box.appendChild(el("p","pend","Only "+(12-(st.missing||[]).length)+" of 12 leads are in this photo ("+(st.missing||[]).join(", ")+" missing). Add the missing page and analyze again before ruling out STEMI."));
     if(pending)box.appendChild(el("p","pend",'A second, deeper read is checking this photo (about 45 s). If the monitor\'s own report says STEMI, or the patient is unstable, call UMOC now.'));
     if(d._verifyFailed&&dec==="met")box.appendChild(el("p","pend","The second read didn't finish, so this YES is not double-checked. Check the leads on the paper."));
     else if(d._changedYes&&dec==="met"&&!pending)box.appendChild(el("p","pend","This YES appeared after the age or sex was changed, and it is not double-checked by a second read. Tap Analyze ECG to read the photo again, and check the leads on the paper."));
-    if(st.criterion)box.appendChild(el("p","dz-crit",S(st.criterion)+(st.territory&&!S(st.criterion).includes(S(st.territory))?" · "+S(st.territory):"")));
-    if(st.reasoning)box.appendChild(el("p","dz-why",S(st.reasoning)));
+    if(!checking&&st.criterion)box.appendChild(el("p","dz-crit",S(st.criterion)+(st.territory&&!S(st.criterion).includes(S(st.territory))?" · "+S(st.territory):"")));
+    if(!checking&&st.reasoning)box.appendChild(el("p","dz-why",S(st.reasoning)));
     if(dec!=="not_met"){const a=el("a","call"),sp=el("span");a.href="tel:+97125048555";sp.innerHTML=PHONE;sp.appendChild(document.createTextNode("Call UMOC 02 504 8555"));a.appendChild(sp);
       a.appendChild(el("small",null,pending?"Say: possible STEMI, the app is still confirming":dec==="met"?"Say: “STEMI Pathway Activation”":"For a conference call with the receiving facility"));box.appendChild(a);}
     else if(st.incomplete){} // 7.6: an incomplete reading is told to add the missing page (above), not to transport as a NO
     else if((st.omi||[]).length)box.appendChild(el("p","pend","A possible OMI pattern was seen (not confirmed): "+st.omi.map(x=>x.n).join(", ")+". Standard criteria are not met, but call UMOC to discuss. See the yellow box below."));
-    else box.appendChild(el("p","dz-why","Manage per working diagnosis. Transport to the nearest appropriate facility."));
+    else if(!checking)box.appendChild(el("p","dz-why","Manage per working diagnosis. Transport to the nearest appropriate facility."));
     if(rhCard&&rhCrit)report.appendChild(rhCard);
     report.appendChild(box);
     if(!pending){omniEl=omniBox(d);report.appendChild(omniEl);}
@@ -5856,7 +5858,8 @@ ${dyn}`;}
     const fpend=isPending(d),fdec=fpend?"consult":(d.stemi&&d.stemi.decision)||"consult";
     const fw=el("div");cxFlags(true).forEach(x=>fw.appendChild(el("div","flagline","⚠ "+x)));
     if(fpend)fw.appendChild(el("p","lbl","Possible STEMI: a second read is confirming it. This list changes to the activation steps if it is confirmed."));
-    fw.appendChild(list(PROTO[fdec]||PROTO.consult));
+    if(checking)fw.appendChild(el("p","lbl","The second check is in progress. The field actions will update when it finishes."));
+    else fw.appendChild(list(PROTO[fdec]||PROTO.consult));
     const fc=arr(d.field).slice(0,3);if(fc.length){fw.appendChild(el("p","lbl","Rhythm-specific"));fw.appendChild(list(fc));}
     report.appendChild(fcard("actions","Field actions",fw,{sub:"service protocol",open:true}));
     const df=arr(d.differential);if(df.length)report.appendChild(fcard("diff","Differential",list(df),{sub:df.length+" to consider"}));
@@ -5867,7 +5870,7 @@ ${dyn}`;}
       if(bg&&bg.fast===d){const tc=el("div","card thorough refining");tc.id="bgCard";
         tc.appendChild(el("h3",null,(d.stemi&&d.stemi.decision==="met")?"Double-checking this YES…":"Checking with a thorough read…"));
         const mm=makeMonitor(true);mm.querySelector(".rm-secs").id="bgSecs";mm.querySelector(".rm-secs").textContent=Math.round((Date.now()-bg.t0)/1000)+" s";tc.appendChild(mm);
-        const p=el("p","lbl",(d.stemi&&d.stemi.decision==="met")?"Checking the YES above with a second, deeper read of the same photo. The report updates by itself.":(d.stemi&&d.stemi.decision==="not_met"?"The fast read says NO but saw an OMI pattern, so a deeper read started automatically to make sure nothing is missed. You can act on the result above now; the report updates by itself when the thorough read finishes (usually 45–70 s).":"The result above needs a second read ("+(d.stemi&&d.stemi.cutoff?"ST elevation at the cut-off":d.stemi&&d.stemi.sgbCandidate?"possible modified Sgarbossa":"a possible OMI pattern")+"), so a deeper read started automatically. You can act on the result above now; the report updates by itself when the thorough read finishes (usually 45–70 s)."));tc.appendChild(p);
+        const p=el("p","lbl",(d.stemi&&d.stemi.decision==="met")?"Checking the YES above with a second, deeper read of the same photo. The report updates by itself.":(d.stemi&&d.stemi.decision==="not_met"?"The first read flagged a possible OMI pattern. The report will update when the second read finishes.":"The result above needs a second read ("+(d.stemi&&d.stemi.cutoff?"ST elevation at the cut-off":d.stemi&&d.stemi.sgbCandidate?"possible modified Sgarbossa":"a possible OMI pattern")+"), so a deeper read started automatically. You can act on the result above now; the report updates by itself when the thorough read finishes (usually 45–70 s)."));tc.appendChild(p);
         const cb=el("button","btn ghost","Cancel thorough read");cb.type="button";cb.onclick=()=>{bgCancel();d._bgFailed=true;if(yesFromPhoto(d)){unverified(d);render(d);setStatus(d.stemi.decision==="met"?"The second read was cancelled, so the YES above is not double-checked. Check the leads on the paper.":"The second read was cancelled, so the possible STEMI could not be double-checked: see the result above.",{err:true});}else{sessReport(d);render(d);}};tc.appendChild(cb);report.appendChild(tc);}
       else if(d._bgFailed){const tc=el("div","card thorough");tc.id="bgCard";tc.appendChild(el("h3",null,"Thorough read didn't finish"));tc.appendChild(el("p","lbl","The result above was not checked by a second read. You can try again."));
         // Trying again checks the SAME fast result again (before, a new read replaced it and the comparison was lost).

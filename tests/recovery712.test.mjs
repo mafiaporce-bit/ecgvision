@@ -9,9 +9,9 @@ const options = kind => kind === "look"
   ? {fast:report({L:{II:0.5,III:0.5}}), look:{cal:10,L:Object.fromEntries(["II","III"].map(k=>[k,{n:3,b:[1.5,1.5,1.5],j:1.5,q:"c",w:""}]))}}
   : {fast:report({omi:["Wellens"]}), thorough:report({L:{II:2,III:2}})};
 
-async function check(id, name, fn) {
+async function check(id, name, fn, kinds=["look","thorough"]) {
   if (keep && keep !== id) return;
-  for(const kind of ["look","thorough"]){
+  for(const kind of kinds){
     const sc=options(kind);
     const {page,log,ctx}=await h.open(sc);
     try {
@@ -53,4 +53,37 @@ try {
     assert.deepEqual(log.posts.filter(x=>x.kind).map(x=>x.kind),["fast",kind,kind]);
     assert.match(await page.locator("#report .stemi .a").innerText(),/Consult/);
   });
+  await check("V712-38","NO stays provisional during a second check",async ({page,sc,kind})=>{
+    sc.hold={[kind]:true};
+    await h.analyze(page,"55","Male");
+    const pending=async()=>{
+      await page.waitForSelector("#bgCard");
+      assert.equal(await page.evaluate(()=>window.__last().stemi.decision),"not_met");
+      assert.match(await page.locator("#report .stemi .a").innerText(),/checking|pending/i);
+      const hand=await page.evaluate(()=>window.__handover());
+      assert.match(hand,/Decision: (pending|checking)/i);
+      assert.doesNotMatch(hand,/NOT met \(NO\)|No activation criterion met/i);
+      assert.doesNotMatch(await page.locator("#report .stemi").textContent(),/No activation criterion met/i);
+      assert.doesNotMatch(await page.locator("#bgCard").innerText(),/act on the result above now/i);
+      assert.equal(await page.locator("#report .omni.green").count(),0);
+      assert.doesNotMatch(await page.locator('[data-fold="actions"]').textContent(),/Transport to the nearest appropriate/);
+    };
+    await pending();
+    await page.reload({waitUntil:"load"});
+    await pending();
+    sc.hold[kind]=false;
+    await page.waitForFunction(()=>window.__last()?.stemi?.decision==="consult",null,{timeout:40000});
+    assert.match(await page.locator("#report .stemi .a").innerText(),/Consult/);
+    assert.match(await page.evaluate(()=>window.__handover()),/Decision: .*consult/i);
+  });
+  await check("V712-38","a pending result still names missing leads",async ({page,sc})=>{
+    sc.fast=report({L:{II:0.5,III:0.5,V6:null}});
+    sc.hold={look:true};
+    await h.analyze(page);
+    await page.waitForSelector("#bgCard");
+    assert.equal(await page.evaluate(()=>window.__last()._look.pending),true);
+    assert.match(await page.locator("#report .stemi .a").innerText(),/checking|pending/i);
+    const hand=await page.evaluate(()=>window.__handover());
+    assert.match(hand,/Decision: PENDING[^·]*.*missing [^·]*V6/i);
+  },["look"]);
 } finally { await h.close(); }

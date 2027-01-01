@@ -1366,7 +1366,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 (function(){
   // ===== Protocol version stamp: edit these three lines when the protocol is reviewed =====
   const PROTOCOL={name:"STEMI PPCI Pathway V1.0 – 03/2025 (UMOC & ADCDA) · ESC 2023 activation criteria",reviewedBy:"Not yet signed off",reviewDate:""};
-  const APP_VERSION="7.13.2";
+  const APP_VERSION="7.13.4";
   const $=id=>document.getElementById(id);
   let refreshHook=null,reEvalHook=null;const lastReportRef=()=>{try{return lastReport;}catch(e){return null;}};
   const root=document.documentElement;
@@ -2605,7 +2605,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // Signal rating shared by the rule and the OmniHeart banner: RE-ACQUIRE (the reader says it could not measure safely),
   // SUB-OPTIMAL (noise, wander, glare, cut-off or missing leads, a lead the check could not find, a failed second look), OPTIMAL.
   // 7.9: "Clear, no noise or artifact" is a GOOD tracing: words that are negated in their own clause do not count as a problem.
-  function qBad(t){t=S(t);if(!t)return false;return t.split(/[.;,]/).some(c=>Q_BAD.test(c.replace(/\b(no|not|without|free of|free from|minimal|negligible)\b[^.;,]*/ig," ")));}
+  function qBad(t,pattern=Q_BAD){
+    // Use the same negation scope for the quality score and the reversal alert.
+    return S(t).split(/[.;,]|\b(?:but|however|yet)\b/i).some(c=>pattern.test(c
+      .replace(/\blead[- ]reversal\s+(?:(?:is|was)\s+)?(?:absent|ruled out|excluded|not (?:present|seen|detected|suspected))\b/ig," ")
+      .replace(/\b(no|not(?! (?:readable|rule out|exclude))|without|free of|free from|minimal|negligible)\b.*/ig," ")));
+  }
   function sigLevel(d){const st=d.stemi||{},q=d.quality||{},summ=S(q.summary),lim=Array.isArray(q.limitations)?q.limitations:[];
     const poor=!!(st.incomplete||qBad(summ)||lim.some(x=>qBad(S(x)))||(d._invented||[]).length||(d._look&&d._look.failed)||d._verifyFailed||d._changedYes);
     return q.adequate===false?"RE-ACQUIRE":poor?"SUB-OPTIMAL":"OPTIMAL";}
@@ -2623,6 +2628,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     t.reasoning=who+" found "+(st?"ST elevation meeting criteria"+(fl?" in "+fl:""):"a borderline result ("+S(other.criterion)+")")+"; the other read of the same photo found no criterion met. When two reads of one photo disagree, the app keeps the safer one: measure "+(fl||"the leads")+" on the paper (photo viewer → Measure) and call UMOC to discuss.";
     t.warnings=["Two reads of this photo disagree"+(fl?" about "+fl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(t.warnings||[]);
     pinDecision(t);d._conf=computeConfidence(d);return true;}
+  function extraFinding(a,ls,post,rv){
+    const crit=ls.length||post.length&&rv.length?a.crit:post.length?"(iii) LCx occlusion":"(iii) Right ventricular MI";
+    const why=(ls.length?"ST depression in "+ls.join(", ")+" with ":"")+
+      [post.length?"STE ≥0.5 mm in "+post.join(", "):"",rv.length?"STE ≥1 mm in "+rv.join(", "):""].filter(Boolean).join(" and ")+".";
+    return {crit,why,basis:{leads:ls,extra:post.concat(rv)}};}
+  function extraWarning(st,alt){
+    const msg="The standard leads "+st.metLeads.join(", ")+" are only at their cut-off on a doubtful tracing and were not counted. The YES rests on ";
+    st.warnings=[msg+S(alt.crit)+"."].concat((st.warnings||[]).filter(w=>!S(w).startsWith(msg)));}
   function applyCutoffRule(d){const st=d&&d.stemi;if(!st||st.decision!=="met"||typeof st.J!=="function"||typeof st.thr!=="function")return false;
     const L=d.leads||{},met=st.metLeads||[];const J=st.J,thr=st.thr;
     if(!met.length){ // 7.8: a YES by criteria (ii)–(iv) has no "met leads" of criterion (i); it needs a measurable tracing all the same
@@ -2657,20 +2670,19 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     {const XV=typeof st.X==="function"?st.X:(()=>null),xcut=k=>/^V[789]$/.test(k)?0.5:1;
       const firm=k=>{const o=L[k]||{},j=J(k);return j!==null&&(o.stj_exact||(j>=0?j>=thr(k)+need:-j>=1+need));};
       // 7.12: the two right-sided leads and either contiguous posterior pair stand independently.
-      const surviving=a=>{const b=a.basis||{},ls=b.leads||[],ex=b.extra||[];
-        if(!ex.length||!ls.every(firm))return null;
+      const surviving=a=>{const b=a.basis||{},ls=(b.leads||[]).filter(firm),ex=b.extra||[];
+        // Criterion (ii) needs two supporting depressions. Only count those clearing the margin.
+        if(!ex.length||(b.leads.length&&ls.length<2))return null;
         const clear=k=>ex.includes(k)&&XV(k)!==null&&XV(k)>=xcut(k)+need;
         const post=clear("V8")&&(clear("V7")||clear("V9"))?["V7","V8","V9"].filter(clear):[];
         const rv=clear("V3R")&&clear("V4R")?["V3R","V4R"]:[];
         if(!post.length&&!rv.length)return null;
-        if(post.length+rv.length===ex.length)return a;
-        const crit=ls.length||post.length&&rv.length?a.crit:post.length?"(iii) LCx occlusion":"(iii) Right ventricular MI";
-        const why=(ls.length?"ST depression in "+ls.join(", ")+" with ":"")+
-          [post.length?"STE ≥0.5 mm in "+post.join(", "):"",rv.length?"STE ≥1 mm in "+rv.join(", "):""].filter(Boolean).join(" and ")+".";
-        return {crit,why,basis:{leads:ls,extra:post.concat(rv)}};};
-      const valid=sig!=="RE-ACQUIRE"?(st.metAll||[]).map(surviving).filter(Boolean):[],alt=valid[0];
+        if(post.length+rv.length===ex.length&&ls.length===b.leads.length)return a;
+        return extraFinding(a,ls,post,rv);};
+      const valid=sig!=="RE-ACQUIRE"?(st._sharedExtra?[st._sharedExtra]:st.metAll||[]).map(surviving).filter(Boolean):[],alt=valid[0];
       if(alt){(st.checks||[]).forEach(x=>{if(x&&x.ok===true&&/^\(i\) Standard STEMI MET/.test(S(x.t))){x.ok=null;x.t=S(x.t).replace("(i) Standard STEMI MET:","(i) Standard STEMI at the cut-off, not counted on a doubtful tracing:");}});
-        st.warnings=["The standard leads "+met.join(", ")+" are only at their cut-off on a doubtful tracing and were not counted. The YES rests on "+S(alt.crit)+"."].concat(st.warnings||[]);
+        st._validExtra=valid;
+        extraWarning(st,alt);
         st.edge=[...new Set([...(st.edge||[]),...met.filter(k=>!solid(k))])];
         const kept=k=>valid.some(v=>v.basis.extra.includes(k));
         (st.checks||[]).forEach(x=>{if(x.ok===true&&(/^\(ii\) Posterior|^\(iii\) LCx/.test(x.t)&&!kept("V8")||/^\(iii\) RV/.test(x.t)&&!kept("V3R"))){
@@ -2689,11 +2701,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // A summary label on top of the protocol result. It is worked out here in code FROM the protocol's own decision
   // (STEMI PPCI pathway + the 12 OMI patterns); the AI never sets it, and it can never be lower than the protocol.
   const OMNI={v:"3.0"};
-  const Q_BAD=/noise|noisy|artifact|artefact|wander|interferen|blur|glare|cut[- ]?off|unreadable|not readable|could not|cannot|can't|reversal|shiver|tremor|missing|faint|dark|shadow|fold|crease/i;
+  const Q_BAD=/noise|noisy|artifact|artefact|wander|interferen|blur|glare|cut[- ]?off|unreadable|not readable|could not|cannot|can't|reversal|shiver|tremor|missing|faint|dark|shadow|fold|\bcreas(?:e[ds]?|ing)\b/i;
   function omniTriage(d){
     const st=d.stemi||{},dec=["met","consult","not_met"].includes(st.decision)?st.decision:"consult",q=d.quality||{};
     const omi=st.omi||[],conf=omi.filter(x=>x.confirmed),summ=S(q.summary),lim=Array.isArray(q.limitations)?q.limitations:[];
-    const rev=/lead reversal/i.test(summ)||lim.some(x=>/lead reversal/i.test(S(x)));
+    const rev=[summ,...lim].some(t=>qBad(t,/\blead[- ]reversal\b/i));
     const sig=sigLevel(d);
     const why=[];if(rev)why.push("Possible lead reversal: check electrode placement and record a new 12-lead.");
     let lv,label,action;
@@ -2702,6 +2714,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     else if(st.unreadable){lv="amber";label="🟡 HIGH-RISK — tracing not good enough to rule out";action=(st.nReadAll?"Only "+st.nReadAll+" of 12 leads could be read":"No lead could be read")+". Retake the photo of the whole printout and analyze again. Until then do not treat this as a NO.";}
     else if(conf.length){lv="red";label="🔴 CODE OMI — OMI pattern confirmed";action="Per protocol this is not an automatic activation: call UMOC 02 504 8555 to discuss STEMI PPCI activation ("+conf.map(x=>x.n).join(", ")+").";}
     else if(dec==="consult"&&st.cutoff){lv="amber";label=st.cutoff.sig==="RE-ACQUIRE"?"🟡 HIGH-RISK — possible STEMI, tracing not measurable":"🟡 HIGH-RISK — possible STEMI at the cut-off";action=(st.cutoff.sig==="RE-ACQUIRE"?"Record a new 12-lead now and analyze again. ":"Measure "+(st.cutoff.weak||[]).join(", ")+" on the paper (photo viewer → Measure). ")+"Call UMOC 02 504 8555 to discuss; if the paper clearly shows ST elevation, activate per protocol.";}
+    else if(dec==="consult"&&omi.some(x=>x.onsetUnknown)){
+      lv="amber";label="🟡 HIGH-RISK — possible OMI · bifascicular block, onset unknown";
+      action="Call UMOC 02 504 8555 now to discuss activation. Check the tracing and compare with a prior ECG if available. Do not delay the call.";}
     else if(dec==="consult"||omi.length){lv="amber";label="🟡 HIGH-RISK — borderline / possible OMI";action="Call UMOC 02 504 8555 to discuss. Repeat the 12-lead every 10–15 minutes, or at once if symptoms change.";}
     else if(sig==="RE-ACQUIRE"||st.incomplete||rev){lv="amber";label="🟡 HIGH-RISK — tracing not good enough to rule out";action="Record a new, complete 12-lead and analyze again. Until then do not treat this as a NO.";}
     else if(d._dblLost){lv="amber";label="🟡 INCOMPLETE — Double-check did not finish";action="Only one of the two reads came back after the app was closed. Tap Analyze ECG to run the Double-check again before ruling out STEMI.";}
@@ -2730,8 +2745,16 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // the monitor's confirmed STJ numbers, ignore leads that are not in the photo, or apply a cross-check. When the final answer
   // is NO but the wording says ST elevation / STEMI (or the answer is YES and the wording says there is none), the header is
   // written from the final numbers and the reader's wording is shown underneath as what it was. Nothing in the decision changes.
+  function readerText(st,t){
+    // Do not date a block from a single tracing. Leave the source and monitor quotes intact.
+    if(!st||!(st.bifUnchanged||(st.omi||[]).some(x=>x.onsetUnknown)))return S(t);
+    return S(t).replace(/\bnew(?:[- ‐‑–]onset)?\s+bifascicular block\b/gi,(match,i,src)=>{
+      if(/\b(?:no|not|without|negative for|absence of)\s+(?:evidence of |a )?$/i.test(src.slice(0,i)))return match;
+      return st.bifUnchanged?"Bifascicular block (monitor reports unchanged)":"Bifascicular block (onset unknown)";
+    });
+  }
   function headline(d){
-    const raw=S(d&&d.primary&&d.primary.rhythm).trim(),st=d&&d.stemi;
+    const st=d&&d.stemi,raw=readerText(st,d&&d.primary&&d.primary.rhythm).trim();
     if(!raw||!st||typeof st.J!=="function"||typeof st.thr!=="function")return {text:raw,note:""};
     const J=st.J,thr=st.thr,c=d.conduction||{},q=t=>"“"+t+"”",mm=k=>k+" "+(J(k)>0?"+":"")+J(k);
     const STE=/st[- ]?(segment[- ])?elevat\w*|\bste\b|\bstemi\b|\bomi\b|acute[^,;.]{0,25}\b(mi|infarct\w*)|\binjury\b|coronary occlusion/ig;
@@ -2746,22 +2769,25 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(st.decision==="not_met"&&claim&&!wide)return {changed:"ste",
       text:rhythm+", "+(sub.length?"ST elevation below this patient's threshold ("+sub.map(mm).join(", ")+" mm)":"no ST elevation meeting the criteria"),
       note:"The reader's own wording was "+q(raw.slice(0,140))+". The final numbers"+src+" do not show ST elevation that meets the criteria, so the line above is written from the numbers."};
-    const silent=saysNone||!claim; // 7.11: "Normal sinus rhythm", "Negative for STEMI", "STEMI ruled out", "Unremarkable ECG" under a YES
-    if(st.decision==="met"&&silent&&ste.length&&!wide)return {changed:"none",
-      text:rhythm+", ST elevation "+ste.map(mm).join(", ")+" mm",
+    // A reader can say "ST elevation" but name leads superseded by the verified table.
+    const changedLeads=(d._stjVerified||[]).some(k=>{const o=d.leads&&d.leads[k];
+      return o&&typeof o.j_photo==="number"&&J(k)!==null&&(o.j_photo>=thr(k))!==(J(k)>=thr(k));});
+    const silent=saysNone||!claim||changedLeads; // 7.11: "Normal sinus rhythm", "Negative for STEMI", "STEMI ruled out", "Unremarkable ECG" under a YES
+    if(st.decision==="met"&&silent&&ste.length&&!wide&&(!changedLeads||/^\(i\)/.test(S(st.criterion))))return {changed:"none",
+      text:rhythm+", ST elevation "+(st.metLeads&&st.metLeads.length?st.metLeads:ste).map(mm).join(", ")+" mm",
       note:"The reader's own wording was "+q(raw.slice(0,140))+". The final numbers"+src+" meet the criteria, so the line above is written from the numbers."};
     // 7.9: a YES by another criterion (extra leads, left main) under a headline that says "normal": the line is written from the result.
     if(st.decision==="met"&&silent&&!wide)return {changed:"none",text:rhythm+", "+S(st.criterion).replace(/^\([ivx]+\)\s*/i,"")+(st.basis&&st.basis.extra&&st.basis.extra.length?" (ST elevation in "+st.basis.extra.join(", ")+")":""),
       note:"The reader's own wording was "+q(raw.slice(0,140))+". The final result meets criterion "+S(st.criterion)+", so the line above is written from the result."};
     if(st._mon==="normal")return {text:raw,note:"This is the photo read's wording. The monitor's own analysis printed "+q("Normal ECG")+": see the decision above."};
-    if(st._mon==="stemi")return {text:raw,note:"This is the photo read's wording. The monitor's own analysis printed "+q(S(d._mon&&d._mon.stemi&&d._mon.stemi.text)||"STEMI")+": see the decision above."};
+    if(["stemi","acuteMI","acuteNonST"].includes(st._mon))return {text:raw,note:"This is the photo read's wording. The monitor's own analysis printed "+q(S(d._mon&&d._mon[st._mon]&&d._mon[st._mon].text)||"STEMI")+": see the decision above."};
     return {text:raw,note:""};}
   window.__headline=d=>headline(d||lastReport);
   window.__handover=d=>{try{return handoverText(d||lastReport);}catch(e){return "";}};
   function glanceData(d){const rc=S(d.rhythm_class).toLowerCase();
     const c=d.conduction||{},q=Number(c.qrs_ms)||null,bbb=S(c.bbb),bb=bbb&&!/^none$/i.test(bbb)?bbb:"";
     const f=d.flags||{},o=[];if(c.lvh)o.push("LVH voltage");if(f.delta_wave)o.push("delta wave (pre-excitation)");if(f.brugada)o.push("Brugada pattern");if(f.hyperk)o.push("hyperkalaemia signs");if(f.pericarditis)o.push("pericarditis pattern");if(f.early_repol)o.push("early repolarisation");if(f.pacer_spikes)o.push("pacing spikes");if(f.capture_failure)o.push("failure to capture");if(f.diffuse_std_avr)o.push("diffuse ST depression with STE in aVR");const qtc=Math.max(Number(f.qtc_ms)||0,printedQtc(d));if(qtc>=500)o.push("QTc "+qtc+" ms (long)");if(d._lowv)o.push("low voltage");
-    return {rhythm:d._rhythmClash?"Readers disagree":RC_TXT[rc]||S(d.rhythm_class)||"—",rate:displayRate(d),cond:bb||(q?(q>=120?"Wide QRS":"Narrow QRS"):"—"),qrs:q?"QRS "+q+" ms":"",other:o.map(x=>x.replace(/^./,y=>y.toUpperCase()))};}
+    return {rhythm:d._rhythmClash?"Readers disagree":RC_TXT[rc]||S(d.rhythm_class)||"—",rate:displayRate(d),cond:bb||(q?(q>=120?"Wide QRS":"Narrow QRS"):"—"),qrs:displayQrs(d),other:o.map(x=>x.replace(/^./,y=>y.toUpperCase()))};}
   const RID_CH="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   function ensureRid(d){if(!d._rid){const a=new Uint8Array(4);try{crypto.getRandomValues(a);}catch(e){for(let i=0;i<4;i++)a[i]=Math.floor(Math.random()*256);}let s="";a.forEach(b=>{s+=RID_CH[b%RID_CH.length];});d._rid=s;}if(!d._at)d._at=Date.now();}
   function fmtAt(t){const x=new Date(t);return x.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+x.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});}
@@ -2769,12 +2795,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function isPending(d){try{return !!(d&&d.stemi&&d.stemi.decision==="met"&&d._mode==="fast"&&bg&&bg.fast===d&&yesFromPhoto(d));}catch(e){return false;}}
   function checkingNo(d){const st=d&&d.stemi;return !!(st&&st.decision==="not_met"&&!st.retake&&!st.unreadable&&((bg&&bg.fast===d)||(lk&&lk.report===d)));}
   function handoverText(d){if(d._serialMismatch||(d.is_ecg===false&&d.stemi&&d.stemi.unreadable))return d.stemi.reasoning;ensureRid(d);const st=d.stemi||{},J=st.J||(()=>null);const nMiss=(st.missing||[]).length;
-    const dec=checkingNo(d)?"PENDING — second check in progress"+(nMiss?" · missing ("+st.missing.join(", ")+")":""):isPending(d)?"POSSIBLE STEMI, a second read is still confirming it (not yet a YES)":st.decision==="met"?"STEMI PPCI criteria MET (YES, activate)"+(d._verifyFailed||d._changedYes?" · NOT double-checked":""):st.unreadable?"NO READING (no decision; retake the photo)":st.retake?"RETAKE ECG (tracing not measurable; no decision)":st.decision==="consult"?"not fully met, consult UMOC":nMiss?"NOT met in the "+(12-nMiss)+" leads shown · "+(st.incomplete?"INCOMPLETE, ":"")+nMiss+" lead"+(nMiss===1?"":"s")+" missing ("+(st.missing||[]).join(", ")+")":"NOT met (NO)";
+    const dec=checkingNo(d)?"PENDING — second check in progress"+(nMiss?" · missing ("+st.missing.join(", ")+")":""):isPending(d)?"POSSIBLE STEMI, a second read is still confirming it (not yet a YES)":st.decision==="met"?"STEMI PPCI criteria MET (YES, activate)"+(d._verifyFailed||d._changedYes?" · NOT double-checked":""):st.unreadable?"NO READING (no decision; retake the photo)":st.retake?"RETAKE ECG (tracing not measurable; no decision)":st.decision==="consult"?(st.lvh?"consult UMOC":"not fully met, consult UMOC"):nMiss?"NOT met in the "+(12-nMiss)+" leads shown · "+(st.incomplete?"INCOMPLETE, ":"")+nMiss+" lead"+(nMiss===1?"":"s")+" missing ("+(st.missing||[]).join(", ")+")":"NOT met (NO)";
     const js=LEADS.map(k=>{const j=J(k);return k+" "+(j===null?"n/a":(j>0?"+":"")+j);}).join(", ");
     const xs=typeof st.X==="function"?["V3R","V4R","V7","V8","V9"].map(k=>[k,st.X(k)]).filter(([k,v])=>v!==null).map(([k,v])=>k+" "+(v>0?"+":"")+v).join(", "):""; // 7.11
     const c=d.conduction||{},rate=displayRate(d),rc=d._rhythmClash?"Readers disagree ("+d._rhythmClash+")":RC_TXT[S(d.rhythm_class).toLowerCase()]||S(d.rhythm_class)||"";const nv=(d._stjVerified||[]).length;
     const stj=nv?"printed STJ verified "+nv+"/12":(d.printed&&d.printed.stj&&Object.keys(d.printed.stj).length?"printed STJ copied, not verified":"photo measurement");
-    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+((d._pt?d._pt.age:$("age").value)||"?")+" "+((d._pt?d._pt.sex:$("sex").value)||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(!checkingNo(d)&&st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate:"")+(c.qrs_ms?", QRS "+c.qrs_ms+" ms":"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+(xs?" · Extra leads: "+xs:"")+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
+    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+((d._pt?d._pt.age:$("age").value)||"?")+" "+((d._pt?d._pt.sex:$("sex").value)||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(!checkingNo(d)&&st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate:"")+(displayQrs(d)?", "+displayQrs(d):"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+(xs?" · Extra leads: "+xs:"")+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
   // 6.5: list prices in US$ per million tokens (input, output), November 2026. Only for the "about $ for this read" hint.
   const PRICE={"claude-fable-5-2":[8,40],"claude-opus-5-5":[4,20],"claude-sonnet-5-5":[2,10],"claude-sonnet-5":[2,10]};
   function srvText(d){const a=[d._srv,d._srv2].filter(x=>x&&x.model);if(!a.length)return "";const tok=n=>n>=1000?(Math.round(n/100)/10)+"k":String(n);
@@ -2792,16 +2818,39 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     return r;}
 
   // 7.11: the heart rate the MONITOR printed ("HR 120 bpm"), and the rate in the reader's own parameter line (its second statement of the rate)
-  const rateNum=x=>{const m=/(\d{2,3})/.exec(S(x));const v=m?+m[1]:0;return v>=20&&v<=300?v:0;};
+  const rateNum=x=>{
+    const t=S(x),v=/\b(?:ventricular|vent\.?)\s*(?:rate|hr)?\s*[:=]?\s*(\d{2,3})(?!\d)/i.exec(t);
+    const m=v||(!/\batrial\b/i.test(t)&&/(?:^|[^\d.])(\d{2,3})(?!\d)/.exec(t));
+    const n=m?+m[1]:0;return n>=20&&n<=300?n:0;};
+  const decimalSeconds=x=>S(x).replace(/\b0,(?=\d)/g,"0.");
+  function qrsMs(x){
+    const m=/(?:^|[^\d.])(\d*\.?\d+)\s*(ms|s)?\b/i.exec(decimalSeconds(x));
+    if(!m)return 0;
+    const n=Number(m[1]),unit=S(m[2]).toLowerCase();
+    const ms=(unit==="s"||(!unit&&n<1))?Math.round(n*1000):n;
+    return ms>=40&&ms<=300?ms:0;}
+  function qrsRange(...reads){
+    const widths=reads.flatMap(d=>[qrsMs(d.conduction?.qrs_ms),qrsMs(d.printed?.qrs),qrsMs(d.parameters?.qrs?.value),...(d._qrsClash||[])]).filter(Boolean);
+    return widths.length?[Math.min(...widths),Math.max(...widths)]:[0,0];}
+  function displayQrs(d){return d._qrsClash?"QRS widths disagree ("+d._qrsClash.join(" and ")+" ms). Check the printout.":d.conduction?.qrs_ms?"QRS "+d.conduction.qrs_ms+" ms":"";}
   function printedRate(d){return rateNum(d&&d.printed&&d.printed.hr);}
   function paRate(d){return rateNum(d&&d.parameters&&d.parameters.rate&&d.parameters.rate.value);}
-  function rateConflict(...reads){const rates=reads.flatMap(d=>[Number(d.rate_bpm),printedRate(d),paRate(d),...(d._rateClash||[])]).filter(x=>x>0);
-    const lo=Math.min(...rates),hi=Math.max(...rates);return hi-lo>10?[lo,hi]:null;}
-  function alertRate(d){const conflict=rateConflict(d);return conflict?conflict[1]:Number(d.rate_bpm)||printedRate(d)||paRate(d)||null;}
+  function rateConflict(...reads){
+    const rates=reads.flatMap(d=>[Number(d.rate_bpm),printedRate(d),paRate(d),...(d._rateClash||[])]).filter(x=>x>0);
+    const lo=Math.min(...rates),hi=Math.max(...rates);
+    // Small differences still matter when an alert, wide-QRS confidence or device rule changes.
+    // The printed field is blanked when two copies differ. Keep its range even on the same side of a cutoff.
+    const disputed=reads.some(d=>d._rateClash)||new Set(reads.map(printedRate).filter(Boolean)).size>1;
+    return disputed||hi-lo>10||(lo<40&&hi>=40)||(lo<=100&&hi>100)||(lo<=120&&hi>120)||(lo<=130&&hi>130)||(lo<150&&hi>=150)?[lo,hi]:null;}
+  function alertRate(d){
+    const clash=rateConflict(d);
+    if(!clash)return Number(d.rate_bpm)||printedRate(d)||paRate(d)||null;
+    const [lo,hi]=clash;
+    return hi-lo<=10&&lo<40&&hi>=40&&d.rhythm_class==="sinus_brady"?lo:hi;}
   function displayRate(d){const conflict=rateConflict(d),rate=alertRate(d);
     return conflict?"Rates disagree ("+conflict.join(" and ")+"/min). Check rate.":rate?rate+"/min":"";}
   // "400/501", "QT/QTc 400/501 ms", "QT 400 QTc 501", "QTc: 0.501 s", "501" -> {qt, qtc}. A lone "QT 520 ms" is a QT, not a QTc.
-  function qtParse(x){const t=S(x);const ms=v=>{v=parseFloat(v);if(v>0&&v<2)v=Math.round(v*1000);return v>=200&&v<=800?Math.round(v):0;};let m;
+  function qtParse(x){const t=decimalSeconds(x);const ms=v=>{v=parseFloat(v);if(v>0&&v<2)v=Math.round(v*1000);return v>=200&&v<=800?Math.round(v):0;};let m;
     if((m=/(\d*\.?\d+)\s*(?:ms|s)?\s*\/\s*(\d*\.?\d+)/i.exec(t)))
       return /\bqtc[a-z]*\s*\/\s*qt\b/i.test(t.slice(0,m.index))?{qt:ms(m[2]),qtc:ms(m[1])}:{qt:ms(m[1]),qtc:ms(m[2])};
     const labelled=t.replace(/\bqtc\s*\(\s*(?:bazett|b)\s*\)/ig,"QTc ").replace(/\b(qtc[a-z]*|qt)\s*(?:\(\s*m?s\s*\)|\[\s*m?s\s*\])/ig,"$1 ");
@@ -3411,7 +3460,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     // The result now belongs to the details on screen. It is saved for "app reopened", and it is no longer stored as the
     // answer for "same photo again" (a fresh read under these details may also run its own second reads).
     d._pt=ptNow();d._key=readKey(d._key);if(ptChanged)d._fpKey=null;
-    sessEdit(o=>{if(o.report||wasHeld){try{o.report={data:JSON.parse(JSON.stringify(d)),at:(o.report&&o.report.at)||Date.now()};}catch(e){}}});
+    sessEdit(o=>{if(o.report||wasHeld){try{o.report={v:APP_VERSION,data:JSON.parse(JSON.stringify(d)),at:(o.report&&o.report.at)||Date.now()};}catch(e){}}});
     if(d.stemi.decision!==wasDec)logUpdate(d);
     const y=window.scrollY;render(d);window.scrollTo({top:y});
     setStatus(newYes?(d._changedYes?"Decision updated with the new patient details: now a YES that is NOT double-checked. Tap Analyze ECG to read it again.":"Decision updated with the new patient details. A second read is checking the possible STEMI…"):started?"Decision updated with the new patient details. A second read is checking it…":"Decision updated using the same measurements. No new read needed.");};
@@ -3475,10 +3524,11 @@ HOW TO MEASURE (follow exactly, lead by lead):
 ${fast?"12. For each lead, look at EVERY complete beat in that lead's strip (rule 2b; usually 2-3) and report the median of what they show.":"12. For each lead, look at EVERY complete beat in that lead's strip (rule 2b; usually 2-3) and report the median of what they show. First write in \"t_seen\" where the T wave goes after the QRS (for example \"dips below baseline after each QRS\" or \"small hump above baseline\"), then set \"t\" from that description."}
 13. FINAL CHECK before answering: go through all 12 leads again in grid order and confirm (a) the label matches the grid position (column 1 = I, II, III), (b) the J-point value, (c) the T-wave polarity${fast?"":" matches your t_seen"}, (d) any lead whose J-point is 1 mm or more above BOTH of its neighbours in the same column or territory while they sit at 0 (for example V4 +1.5 with V3 0 and V5 0) is suspicious for a lead-change artifact or a cut-off beat: re-measure it on a complete beat before reporting it. Fix any mismatch. Do not copy a pattern from one lead to its neighbours; each lead is judged on its own.
 
+Report bifascicular block (RBBB + LAFB) under conduction. A single recording cannot establish onset, even with multiple images. Do not infer new onset or name it as a confirmed OMI pattern. Preserve the printed interpretation verbatim in the monitor field.
 ALSO ASSESS: rate (R-R method), rhythm, P waves, PR, QRS width in ms, bundle branch block (RBBB, LBBB, paced, LAFB, bifascicular), LVH voltage, QTc if estimable, axis if limb leads visible.
 Posterior (V7-V9) or right-sided (V3R, V4R) leads: measure them only if they are printed and labelled.
 
-OMI PATTERNS (name one only if every component is present in your measurements): Wellens A (biphasic T, up then down, in V2 AND V3), Wellens B (deep symmetric T inversion in V2 AND V3; may extend V1-V6); for either, the ST segment is isoelectric or elevated less than 1 mm and there are no QS waves in V2-V3, hyperacute T, de Winter (upsloping 1-3 mm ST depression at J-point with tall symmetric T in precordial leads), Aslanger (any STE III + ST depression in V4-V6 with positive T + ST in V1 higher than V2), South African flag (STE I, aVL, V2 + ST depression III), new bifascicular block (RBBB + LAFB), posterior OMI (maximal ST depression V1-V4), terminal QRS distortion (no S wave AND no J wave in V2 or V3, with STE), modified Sgarbossa-Smith (LBBB/paced only), precordial swirl (STE V1-V2 with ST depression V5-V6), northern OMI (STE aVR and aVL with negative T + ST depression inferior and lateral).
+OMI PATTERNS (name one only if every component is present in your measurements): Wellens A (biphasic T, up then down, in V2 AND V3), Wellens B (deep symmetric T inversion in V2 AND V3; may extend V1-V6); for either, the ST segment is isoelectric or elevated less than 1 mm and there are no QS waves in V2-V3, hyperacute T, de Winter (upsloping 1-3 mm ST depression at J-point with tall symmetric T in precordial leads), Aslanger (any STE III + ST depression in V4-V6 with positive T + ST in V1 higher than V2), South African flag (STE I, aVL, V2 + ST depression III), posterior OMI (maximal ST depression V1-V4), terminal QRS distortion (no S wave AND no J wave in V2 or V3, with STE), modified Sgarbossa-Smith (LBBB/paced only), precordial swirl (STE V1-V2 with ST depression V5-V6), northern OMI (STE aVR and aVL with negative T + ST depression inferior and lateral).
 
 FIELD CONSIDERATIONS: at most 3 short items, ONLY for the rhythm itself (e.g. symptomatic bradycardia, unstable tachycardia, VF/VT). Do NOT list STEMI pathway steps, aspirin, nitrates or UMOC calls; the app adds those from the service protocol.
 
@@ -3658,8 +3708,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       // (c) 7.8: the separate checks read DIFFERENT numbers for a lead. If any of these readings would change the answer, it is "consult".
       let altC=was,hitC=false;
       if(kc.length)["m","m2","a","b"].forEach(sk=>{const ks=kc.filter(k=>typeof L[k].stj_cands[sk]==="number");if(!ks.length)return;
-        const dec=run(c=>ks.forEach(k=>{c.leads[k]=Object.assign({},c.leads[k],{present:true,j_mm:L[k].stj_cands[sk]/f,stj_val:true,stj_exact:false});}));
-        if(rank[dec]!==rank[was]){if(!hitC||rank[dec]>rank[altC])altC=dec;hitC=true;}});
+        // A disputed close-up must also be checked against the original trace, without a different reader's substitutions.
+        const replay=trace=>run(c=>{
+          if(trace)kb.forEach(k=>{c.leads[k].j_mm=L[k].stj_trace/f;c.leads[k].stj_val=false;});
+          ks.forEach(k=>{c.leads[k]=Object.assign({},c.leads[k],{present:true,j_mm:L[k].stj_cands[sk]/f,stj_val:true,stj_exact:false});});});
+        const results=[replay(false)];if(kb.length&&(sk==="a"||sk==="b"))results.push(replay(true));
+        for(const dec of results)if(rank[dec]!==rank[was]){if(!hitC||rank[dec]>rank[altC])altC=dec;hitC=true;}});
       const hitA=rank[altA]!==rank[was],hitB=rank[altB]!==rank[was];if(!hitA&&!hitB&&!hitC)return false;
       const mm=x=>(x>0?"+":"")+x+" mm",D=x=>DEC_TXT[x]||x,parts=[];
       if(hitC)parts.push("the printed numbers for "+kc.map(k=>k+" ("+["m","m2","a","b"].map(x=>L[k].stj_cands[x]).filter(x=>typeof x==="number").map(mm).join(" / ")+")").join(", ")+" were read differently by the separate checks: with the photo values the result would be "+D(was)+", with one of the printed readings, "+D(altC));
@@ -3668,13 +3722,29 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const flip=kb.filter(k=>{const t=typeof st.thr==="function"?st.thr(k):1,j=st.J(k);return j!==null&&(j>=t)!==(L[k].stj_trace>=t);}),far=kb.filter(k=>st.J(k)!==null&&Math.abs(st.J(k)-L[k].stj_trace)>=0.25);
       const lb=flip.length?flip:far.length?far:kb;
       if(hitB)parts.push("the answer depends on the printed numbers used for "+lb.map(k=>k+" ("+mm(st.J(k))+" as read, trace looks about "+mm(L[k].stj_trace)+")").join(", ")+": with the numbers as read the result would be "+D(was)+", with the trace values, "+D(altB));
-      const ks=[...new Set([...(hitA?ka:[]),...(hitB?lb:[]),...(hitC?kc:[])])];st._stjAlt={leads:ks,alt:hitA?altA:hitB?altB:altC,was};
+      const ks=[...new Set([...(hitA?ka:[]),...(hitB?lb:[]),...(hitC?kc.concat(kb):[])])];st._stjAlt={leads:ks,alt:hitA?altA:hitB?altB:altC,was};
       const why="The close-up check could not confirm the printed STJ numbers, and "+parts.join("; also ")+". Read the STJ table on the paper yourself and call UMOC to discuss.";
       // A result that is already "consult" keeps its own reason; the note and the check line are added to it.
       if(st.decision!=="consult"){st.decision="consult";st.criterion="Printed STJ numbers not confirmed";st.reasoning=why.replace(/^The close-up check could not confirm the printed STJ numbers, and t/,"The close-up check could not confirm the printed STJ numbers. T");}
       st.warnings=["Printed STJ numbers could not be confirmed and would change the result ("+ks.join(", ")+"). Read them on the paper."].concat(st.warnings||[]);
       (st.checks=st.checks||[]).push({ok:null,t:"(Printed STJ) Not confirmed in "+ks.join(", ")+", and the answer depends on them: the result is 'consult' until the table is read on the paper."});return true;}catch(e){return false;}}
   // Double-check: merge two independent reads; disagreements lower confidence and are shown.
+  function reconcileRhythm(out,a,b){
+    const names=[...new Set([a,b].flatMap(d=>d._rhythmClash?d._rhythmClash.split(" / "):[RC_TXT[d.rhythm_class]||S(d.rhythm_class)]).filter(Boolean))].sort();
+    if(names.length>1){
+      out._rhythmClash=names.join(" / ");
+      out._criticalRhythmClash=[a,b].some(d=>(d._rhythm||rhythmAssess(d)).level==="critical");}
+    // Preserve alerts as observations to verify, without presenting a dissenting reader's instructions as agreed.
+    const alerts=[a.alert||{},b.alert||{}],level=alerts.some(x=>x.level==="critical")?"critical":alerts.some(x=>x.level==="caution")?"caution":"none";
+    if(level!=="none"&&alerts.some(x=>x.level!==level||x.headline!==alerts[0].headline)){
+      const details=[...new Set(alerts.filter(x=>x.level===level).flatMap(x=>[x.headline,...arr(x.details)]).filter(Boolean))].sort();
+      out.alert={level,headline:"Reader alerts disagree. Verify on the monitor.",details};
+      (out._disagree||=[]).push("reader alert");}
+    out._printedPatients=[a,b].flatMap(d=>d._printedPatients||[{age:d.printed?.age,sex:d.printed?.sex}]);
+    const [lo,hi]=qrsRange(a,b);
+    if(lo<120&&hi>=120)out._qrsClash=[lo,hi];
+    out._rateClash=rateConflict(a,b);
+  }
   function mergeReads(a,b){
     const m=JSON.parse(JSON.stringify(a));m._double=true;m._disagree=[];m._srv2=b._srv||null;m._overlap=0; // _overlap: leads measured by BOTH readers
     const fa=lookF(a),fb=lookF(b);{const ga=Number(a.calibration&&a.calibration.mm_per_mv),gb=Number(b.calibration&&b.calibration.mm_per_mv);
@@ -3690,18 +3760,25 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         else{o.j_mm=(xj*fa+yj*fb)/2/fa;if(Math.abs(xj*fa-yj*fb)>0.5)m._disagree.push(k+" J "+xj+" vs "+yj);}}
       else if(xj===null&&yj!==null){o.j_mm=yj*fb/fa;o.present=y.present;
         if(x.present===false||!x.qrs){o.qrs=y.qrs;o.qrs_mm=Number(y.qrs_mm)>0?Number(y.qrs_mm)*fb/fa:0;}}
+      if(xj!==null&&yj!==null&&["s_wave","j_wave","q","st_shape"].some(p=>x[p]!==y[p])){
+        (m._otherShape=m._otherShape||{})[k]={s_wave:y.s_wave,j_wave:y.j_wave,q:y.q,st_shape:y.st_shape};}
       const qx=S(x.qrs).toLowerCase(),qy=S(y.qrs).toLowerCase();
+      // The merged J must never be paired with just the first reader's S depth.
+      // Use the same gain normalization and mean for both quantities. Confirmation
+      // still requires the same lead and rule on each original measurement.
+      if(xj!==null&&yj!==null&&qx==="negative"&&qy===qx&&clearQrs(x.qrs_mm)&&clearQrs(y.qrs_mm))
+        o.qrs_mm=(Number(x.qrs_mm)*fa+Number(y.qrs_mm)*fb)/2/fa;
       if(xj!==null&&yj!==null&&qx!==qy&&[qx,qy].every(q=>q==="positive"||q==="negative")){
         m._disagree.push(k+" QRS "+qx+" vs "+qy);o.qrs="";o.qrs_disputed=true;}
       const xt=S(x.t).toLowerCase(),yt=S(y.t).toLowerCase();
-      if(xt&&yt&&xt!==yt&&!((xt==="flat"||yt==="flat")&&(xt==="upright"||yt==="upright"))){m._disagree.push(k+" T "+xt+" vs "+yt);o.t="unclear";o.note=((o.note?S(o.note)+"; ":"")+"reads disagree on T").slice(0,160);}});
+      if(xt&&yt&&xt!==yt){m._disagree.push(k+" T "+xt+" vs "+yt);o.t="unclear";o.note=((o.note?S(o.note)+"; ":"")+"reads disagree on T").slice(0,160);}});
     {const ra=S(a.rhythm_class),rb=S(b.rhythm_class);if(ra&&rb&&ra!==rb){m._disagree.push("rhythm "+ra+" vs "+rb);if(ra==="undetermined")m.rhythm_class=rb;}
-      if(ra&&rb&&ra!==rb&&![ra,rb].includes("undetermined")&&[a,b].some(d=>rhythmAssess(d).level==="critical"))
-        m._rhythmClash=[ra,rb].map(x=>RC_TXT[x]||x).sort().join(" / ");
       const fa=a.flags||{},fb=b.flags||{};m.flags=Object.assign({},fb,fa);["delta_wave","brugada","hyperk","pericarditis","early_repol","pacer_spikes","capture_failure","diffuse_std_avr"].forEach(k=>{if(!!fa[k]!==!!fb[k])m._disagree.push("flag "+k);m.flags[k]=!!(fa[k]||fb[k]);});
       if(ra!==rb&&(ra==="paced"||rb==="paced"))m.rhythm_class="paced"; // 7.10: a paced rhythm seen by one reader is kept
-      m._rateClash=rateConflict(a,b);if(!m.rate_bpm&&b.rate_bpm)m.rate_bpm=b.rate_bpm;
-      {const r1=Number(a.rate_bpm)||0,r2=Number(b.rate_bpm)||0;if(r1&&r2&&Math.abs(r1-r2)>10){m._disagree.push("rate "+r1+" vs "+r2+"/min");m.rate_bpm=Math.max(r1,r2);}} // 7.11: the higher rate is kept for the alerts
+      reconcileRhythm(m,a,b);
+      if(!m.rate_bpm&&b.rate_bpm)m.rate_bpm=b.rate_bpm;
+      if(m._rateClash){m._disagree.push("rate "+m._rateClash.join(" vs ")+"/min");
+        if(a.rate_bpm&&b.rate_bpm)m.rate_bpm=Math.max(a.rate_bpm,b.rate_bpm);}
       // 7.11: the long-QT value of either reader is kept (the higher one), and a clear difference is recorded
       {const qa=Number(fa.qtc_ms)||0,qb=Number(fb.qtc_ms)||0;if(qa||qb)m.flags.qtc_ms=Math.max(qa,qb);if(qa&&qb&&Math.abs(qa-qb)>20)m._disagree.push("QTc "+qa+" vs "+qb+" ms");}}
     // 7.11: extra leads (V3R, V4R, V7–V9) of BOTH readers are kept (before: reader 1's only). A lead only one reader recorded is
@@ -3723,12 +3800,21 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // 7.11: printed rate / QTc the two readers copied DIFFERENTLY are not handed on as if they were sure: the field is left
     // empty and the difference is recorded.
     m._printedQtcMax=Math.max(printedQtc(a),printedQtc(b)); // preserve the alert even when conflicting copies are cleared below
-    ["hr","qtc"].forEach(k=>{const x=S(pa[k]).replace(/\s+/g,""),y=S(pb[k]).replace(/\s+/g,"");if(x&&y&&x!==y){m._disagree.push("printed "+(k==="hr"?"heart rate":"QT/QTc")+" "+S(pa[k]).trim()+" vs "+S(pb[k]).trim());m.printed[k]="";}});
+    ["hr","qtc"].forEach(k=>{const x=S(pa[k]).replace(/\s+/g,""),y=S(pb[k]).replace(/\s+/g,"");
+      if(k==="hr"&&printedRate(a)&&printedRate(a)===printedRate(b))return;
+      if(x&&y&&x!==y){m._disagree.push("printed "+(k==="hr"?"heart rate":"QT/QTc")+" "+S(pa[k]).trim()+" vs "+S(pb[k]).trim());
+        m.printed[k]=k==="hr"&&!!printedRate(a)!==!!printedRate(b)?(printedRate(a)?pa.hr:pb.hr):"";}});
     {const A=a.parameters||{},B=b.parameters||{};m.parameters=m.parameters||{};[["rate","heart rate"],["qt","QT/QTc"]].forEach(([k,nm])=>{const x=S(A[k]&&A[k].value).replace(/\s+/g,""),y=S(B[k]&&B[k].value).replace(/\s+/g,"");
+      if(k==="rate"&&!!paRate(a)!==!!paRate(b)){
+        if(x&&y)m._disagree.push("heart rate parameter unreadable in one read");
+        m.parameters[k]=Object.assign({},paRate(a)?A[k]:B[k]);return;}
       if(!x&&y)m.parameters[k]=Object.assign({},B[k]);
-      const num=v=>{const r=/(\d{2,3})/.exec(v);return r?+r[1]:0;},far=k==="rate"?Math.abs(num(x)-num(y))>10:(()=>{const qa=qtParse(x),qb=qtParse(y);return Math.abs(qa.qtc-qb.qtc)>20||Math.abs(qa.qt-qb.qt)>20;})();
+      const far=k==="rate"?!!rateConflict(a,b):(()=>{const qa=qtParse(x),qb=qtParse(y);return Math.abs(qa.qtc-qb.qtc)>20||Math.abs(qa.qt-qb.qt)>20;})();
       if(x&&y&&x!==y&&far){if(!m._disagree.some(t=>t.indexOf("printed "+nm)===0))m._disagree.push("printed "+nm+" "+S(A[k].value).trim()+" vs "+S(B[k].value).trim());m.parameters[k]=Object.assign({},m.parameters[k],{value:"",note:"the two reads copied different values"});}});}
-    if(!m.printed.axes&&pb.axes)m.printed.axes=pb.axes;if((!pa.stj||!Object.keys(pa.stj).length)&&pb.stj)m.printed.stj=pb.stj;
+    const ax=printedTAxis(a),bx=printedTAxis(b);
+    if(ax!==null&&bx!==null&&ax!==bx){m._axisConflict=true;m.printed.axes="";m._disagree.push("T axis "+ax+" vs "+bx);}
+    else if(!m.printed.axes&&pb.axes)m.printed.axes=pb.axes;
+    if((!pa.stj||!Object.keys(pa.stj).length)&&pb.stj)m.printed.stj=pb.stj;
     else if(pa.stj&&Object.keys(pa.stj).length&&pb.stj&&typeof pb.stj==="object"&&Object.keys(pb.stj).length)m.printed.stj_other=pb.stj; // 7.10: the second reader's copy is kept for comparison
     m.omi_patterns=[...new Set([...(a.omi_patterns||[]),...(b.omi_patterns||[])])];m._rot=a._rot||b._rot||a.rot||b.rot||0;
     const ca=(a.conduction||{}),cb=(b.conduction||{});// 7.10: the block that excludes the standard criteria wins whichever reader reported it (before: the first reader's label), and the wider QRS is kept.
@@ -3763,7 +3849,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(d._stjMath==="inconsistent"){sc-=10;why.push("Printed limb-lead STJ numbers, as read, do not add up (Einthoven's law): at least one was probably misread, so none is treated as exact");}
     if(d._invFail){sc-=5;why.push("The separate lead check did not run ("+d._invFail+"): only the reading's own lead list was used");}
     if(d._monSet&&d._monSet.length)why.push("From the monitor's own statement: "+d._monSet.join(", "));
-    const monClash=!!(d.stemi&&/^(stemi|normal)$/.test(S(d.stemi._mon)));if(monClash)why.push("The monitor's own statement and the photo read disagree: check the paper");
+    const monClash=monitorNeedsReview(d.stemi);
+    if(monClash)why.push(/^acute/.test(d.stemi._mon)?"The monitor's acute MI statement requires review. Check the paper.":"The monitor's own statement and the photo read disagree: check the paper");
     let hlClash=false;try{hlClash=!!headline(d).changed;}catch(e){}if(hlClash)why.push("The reader's own one-line wording did not match the final numbers, so the header was written from the numbers");
     if(d._stjUnclear&&d._stjUnclear.length){sc-=Math.min(15,5*d._stjUnclear.length);why.push("Printed STJ unclear in "+d._stjUnclear.join(", ")+" (readers disagree): photo values used");}
     if(d._axisNote){why.push("Limb-lead T waves set from the monitor's T axis");}
@@ -3800,11 +3887,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(st.unreadable){sc=Math.min(sc,20);why.unshift("The leads could not be read from this photo");} // 7.6
     return {score:sc,level:sc>=80?"High":sc>=55?"Moderate":"Low",why};
   }
-  function applyMonitorAxis(d){
+  function printedTAxis(d){
     // 7.11: a printed "−110" (typographic minus) is minus 110
     const ax=(()=>{const out=[];S((d.printed||{}).axes).replace(/[\u2212\u2010\u2011\u2012\u2013\u2014\uFE63\uFF0D]/g,"-").replace(/(^|[^\d.])(-?)(\d+(?:\.\d+)?)/g,(m,pre,sg,num)=>{out.push((sg&&!/\d/.test(pre)?"-":"")+num);return m;});return out.length?out:null;})();
-    if(!ax||ax.length<3||!d.leads)return;
-    const tAx=parseFloat(ax[2]);if(!isFinite(tAx))return;
+    return ax&&ax.length>=3?Number(ax[2]):null;}
+  function applyMonitorAxis(d){
+    const tAx=printedTAxis(d);if(!Number.isFinite(tAx)||!d.leads)return;
     const ANG={I:0,II:60,III:120,aVR:-150,aVL:-30,aVF:90};const fixed=[];
     Object.entries(ANG).forEach(([k,a])=>{const o=d.leads[k];if(!o||o.present===false)return;
       const c=Math.cos((tAx-a)*Math.PI/180);const t=S(o.t).toLowerCase();let want=null;
@@ -3862,10 +3950,15 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
 
   // Fast-read compact format -> the full structure the rest of the app understands.
   const TC={u:"upright",i:"inverted",b:"biphasic",h:"hyperacute",f:"flat"},SH={i:"isoelectric",c:"concave",s:"straight",x:"convex",d:"downsloping",u:"upsloping",z:"horizontal"},QC={n:"none",q:"q",Q:"QS"};
+  function recordingIndex(x){
+    if(typeof x==="string"&&/^\d+$/.test(x.trim()))x=Number(x);
+    return Number.isSafeInteger(x)&&x>=0?x:null;}
   function expandCompact(c){
     if(!c||typeof c!=="object"||!("L" in c))return c;
-    const n=x=>{if(typeof x==="string")x=x.replace(/^\s*[−–—-]\s*/,"-");
-      const v=parseFloat(x);return Number.isFinite(v)?v:null;};
+    const n=x=>{if(typeof x==="string"){
+        x=x.trim().replace(/^[−–—]/,"-").replace(/^([+-])\s+/,"$1").replace(",",".").replace(/\s*(?:mm(?:\/mV|\/s)?|ms|bpm)$/i,"");
+        if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(x))return null;x=Number(x);}
+      return Number.isFinite(x)?x:null;};
     // 7.10: lead names in the measurement list are accepted in any letter case ("ii", "avf", "v2")
     const Lc={};try{Object.keys(c.L||{}).forEach(x=>{const k=LEADS.find(n=>n.toLowerCase()===String(x).trim().toLowerCase());if(k&&!(k in Lc))Lc[k]=c.L[x];});}catch(e){}
     const leads={};LEADS.forEach(k=>{const a=Lc[k];
@@ -3881,11 +3974,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const pa=Array.isArray(c.pa)?c.pa:[];const P={};[["rate",0],["regularity",1],["p_waves",2],["pr",3],["qrs",4],["qt",5],["axis",6]].forEach(([k,i])=>{P[k]={value:S(pa[i]),note:""};});
     const al=Array.isArray(c.al)?c.al:[];const qa=Array.isArray(c.qa)?c.qa:[1,""];
     const pm=c.pm&&typeof c.pm==="object"?c.pm:{};
-    return {_srv:c._srv||null,visible_leads:Array.isArray(c.vis)?c.vis:null,is_ecg:!no(c.ok)&&!no(c.is_ecg),same_patient:no(c.same)||no(c.same_patient)?false:(c.same==="u"?"unconfirmed":true),same_patient_reason:S(c.same_why),images_used:S(c.used),measured_image:Number.isInteger(c.mi)?c.mi:null,serial_changes:Array.isArray(c.ser)?c.ser:[],
+    return {_srv:c._srv||null,visible_leads:Array.isArray(c.vis)?c.vis:null,is_ecg:!no(c.ok)&&!no(c.is_ecg),same_patient:no(c.same)||no(c.same_patient)?false:(c.same==="u"?"unconfirmed":true),same_patient_reason:S(c.same_why),images_used:S(c.used),measured_image:recordingIndex(c.mi),serial_changes:Array.isArray(c.ser)?c.ser:[],
       quality:{adequate:!no(qa[0])&&!no(c.quality?.adequate),summary:S(qa[1]),limitations:[]},_rot:[90,180,270].includes(Number(c.rot))?Number(c.rot):0,
       calibration:{visible:n(c.cal)!==null,mm_per_mv:n(c.cal)||10,paper_speed:(n(c.speed)||25)+" mm/s"},
       primary:{rhythm:S(c.dx),confidence:{h:"high",m:"moderate",l:"low"}[S(c.conf).toLowerCase()]||"moderate",summary:""},
-      parameters:P,conduction:{qrs_ms:n(c.qrs_ms)||0,bbb:S(c.bbb)||"none",lvh:yes(c.lvh)},
+      parameters:P,conduction:{qrs_ms:qrsMs(c.qrs_ms),bbb:S(c.bbb)||"none",lvh:yes(c.lvh)},
       rhythm_class:S(c.rc)||"undetermined",rate_bpm:n(c.rate),
       flags:{qtc_ms:n(fl[0]),delta_wave:b(1),brugada:b(2),hyperk:b(3),pericarditis:b(4),early_repol:b(5),pacer_spikes:b(6),capture_failure:b(7),diffuse_std_avr:b(8)},
       leads,extra_leads:xl,printed:{interpretation:Array.isArray(pm.interp)?pm.interp:(typeof pm.interp==="string"&&pm.interp.trim()?pm.interp.split(/\r?\n|\s*\|\s*/).map(x=>x.trim()).filter(Boolean):[]),stj:pm.stj&&typeof pm.stj==="object"?pm.stj:{},hr:S(pm.hr),pr:S(pm.pr),qrs:S(pm.qrs),qtc:S(pm.qtc),axes:S(pm.axes),age:S(pm.age),sex:S(pm.sex)},
@@ -3896,8 +3989,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function buildEvidence(d){
     const st=d.stemi||{},J=st.J||(()=>null),thr=st.thr||(()=>1),L=d.leads||{},ev=[];
     const edge=st.edge||[];const ste=LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)&&!edge.includes(k)),sub=LEADS.filter(k=>J(k)!==null&&J(k)>=0.5&&J(k)<thr(k)),dep=LEADS.filter(k=>J(k)!==null&&J(k)<=-0.5);
-    if(ste.length)ev.push({claim:"ST elevation at threshold: "+ste.map(k=>k+" +"+J(k)+" mm").join(", "),leads:ste,criterion:"meets this patient's threshold"});
-    if(edge.length&&!st.wide&&!st.lvh){ // 7.11: leads that have a neighbour at the cut-off too, and leads that stand alone, are named apart
+    const standard=!st.wide&&!st.lvh&&!st.standardDisputed;
+    if(!standard&&ste.length)ev.push({claim:"ST measurements: "+ste.map(k=>k+" +"+J(k)+" mm").join(", "),leads:ste,criterion:"standard thresholds not applied"});
+    if(standard&&ste.length)ev.push({claim:"ST elevation at threshold: "+ste.map(k=>k+" +"+J(k)+" mm").join(", "),leads:ste,criterion:"meets this patient's threshold"});
+    if(edge.length&&standard){ // 7.11: leads that have a neighbour at the cut-off too, and leads that stand alone, are named apart
       const nb=edge.filter(k=>elevatedBeside(k,J,thr).length),lone=edge.filter(k=>!nb.includes(k)),txt=a=>a.map(k=>k+" +"+J(k)+" mm").join(", ");
       if(nb.length===1)ev.push({claim:"At the cut-off: "+txt(nb),leads:nb,criterion:"neighbouring elevation in "+txt(elevatedBeside(nb[0],J,thr))+" but insufficient margin for the standard pair"});
       else if(nb.length)ev.push({claim:"Exactly at the cut-off in neighbouring leads: "+txt(nb),leads:nb,criterion:"neighbouring leads, but with no margin on a doubtful tracing; a photo can't measure to half a box"});
@@ -3951,8 +4046,14 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(f.hyperk)r.flags.push({lv:"critical",t:"Hyperkalaemia pattern (peaked T, wide QRS, flat P): treat"+CG+" (calcium, salbutamol, bicarbonate). Ask about kidney disease / dialysis."});
     if(pt&&pt.age>=0&&pt.age<16)r.flags.push({lv:"caution",t:"Age under 16: this protocol's ST thresholds are for adults. Paediatric ECGs differ; call UMOC."});
     if(d._rhythmClash){
-      set("critical","Rhythm readings disagree",[]);
-      r.flags.unshift({lv:"critical",t:"Readers disagree ("+d._rhythmClash+"). Check the rhythm on the monitor now."});}
+      const level=d._criticalRhythmClash===false&&r.level!=="critical"?"caution":"critical";
+      set(level,"Rhythm readings disagree",[]);
+      r.flags.unshift({lv:level,t:"Readers disagree ("+d._rhythmClash+"). Check the rhythm on the monitor now."});}
+    if(d._priorCritical){
+      set("critical","Earlier rhythm alert needs verification",[]);
+      r.flags.unshift({lv:"critical",t:d._priorCritical});}
+    if(rateConflict(d))r.notes.unshift(displayRate(d));
+    if(d._qrsClash)r.flags.push({lv:"caution",t:displayQrs(d)});
     const order={critical:3,caution:2,none:1};r.flags.forEach(x=>{if(order[x.lv]>order[r.level])r.level=x.lv;});
     return r;
   }
@@ -3978,25 +4079,68 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // printout the monitor calls "Normal ECG", or a NO on one where it reports STEMI, becomes "consult, check the paper".
   // Left bundle branch block, paced rhythm, RBBB and LV hypertrophy stated plainly by the monitor are treated as
   // present even when the photo read missed them (the protocol's standard criteria need them to be absent).
+  // All definite monitor alerts use the same review safeguards, regardless of wording.
+  function monitorNeedsReview(st){return !!st&&["stemi","normal","acuteMI","acuteNonST"].includes(st._mon);}
   function monFlags(d){const lines=interpLines((d.printed||{}).interpretation).map(x=>x.replace(/[•]+/g," ").replace(/\s+/g," ").trim()).filter(Boolean);if(!lines.length)return null;
-    // 7.8: each line is cut into clauses (at ***, full stops, semicolons). A "no / not / without" only switches off the finding
-    // in its OWN clause: "*** MEETS ST ELEVATION MI CRITERIA *** NO PREVIOUS ECG AVAILABLE" is still a STEMI banner,
-    // "Normal ECG" is still normal next to "No abnormal ST findings", and "No evidence of LVH" is not LVH.
-    const clauses=[];lines.forEach(l=>l.split(/\*+|[.;](?:\s|$)/).forEach(c=>{c=c.replace(/\s+/g," ").trim();if(c)clauses.push(c);}));
-    const all=lines.map(x=>x.replace(/\*+/g," ").replace(/\s+/g," ").trim()).join(" | ");const soft=/\b(possibl[ey]|probabl[ey]|borderline|consider|cannot rule out|can ?not be ruled out|minimal|may be|suspect(ed)?|non-?specific|age undetermined|old)\b/i;
-    const NEG_B=/(\b(no|not|without|negative for|absent|absence of|free of|rule[sd]? out|excluded?)\b[^,:]{0,40}|\bnon[-‐‑– ]?)$/i,NEG_A=/^[^,:]{0,30}\b(excluded|ruled out|absent|unlikely|not (present|seen|met|detected))\b/i;
-    const neg=(c,m)=>NEG_B.test(c.slice(0,m.index))||NEG_A.test(c.slice(m.index+m[0].length));
-    // "force": the monitor's own STEMI banner is a plain statement even though it contains a word like "suspected".
-    const pick=(re,not,force)=>{const m=clauses.filter(c=>{const x=re.exec(c);return !!x&&!neg(c,x)&&!(not&&not.test(c));});if(!m.length)return null;const hard=m.filter(x=>!soft.test(x)||(force&&force.test(x)));return {text:(hard[0]||m[0]).slice(0,90),hard:hard.length>0};};
-    const isNormal=clauses.some(c=>/(^|[^a-z])normal ecg/i.test(c)&&!/abnormal|borderline|otherwise/i.test(c)),notNormal=clauses.some(c=>{const m=/\babnormal\w*|\bborderline\b|otherwise normal/i.exec(c);return !!m&&!neg(c,m);});
+    // Join only recognized line wraps. An unrelated line keeps its own negation scope.
+    const wrapped=[],wrap=/\b(?:left\|ventricular hypertrophy|left ventricular\|hypertrophy|(?:right|left) bundle\|branch block|bundle branch\|block|st\|elevation mi|st[- ]elevation\|(?:mi|myocardial infarction)|bifascicular\|block|paced\|ventricular rhythm|ventricular\|paced rhythm)\b/i;
+    for(const line of lines){
+      const i=wrapped.length-1;
+      if(i>=0&&wrap.test(wrapped[i]+"|"+line))wrapped[i]+=" "+line;
+      else wrapped.push(line);
+    }
+    const clauses=wrapped.flatMap(l=>l.split(/\*+|[.;](?:\s|$)/)).map(c=>c.trim()).filter(Boolean);
+    const all=lines.map(x=>x.replace(/\*+/g," ").replace(/\s+/g," ").trim()).join(" | ");
+    const soft=/\b(possibl[ey]|probabl[ey]|borderline|consider|cannot rule out|can ?not be ruled out|minimal|may be|suspect(ed)?|non-?specific|age undetermined)\b/i;
+    // A comparison can negate a change without negating the finding. A modifier of a
+    // second finding ("LVH with possible strain") must not qualify the first.
+    const before=(c,m)=>c.slice(0,m.index).split(/[,:]|\b(?:with|but|however)\b/i).pop()
+      .replace(/\bno (?:significant |interval )*changes?\b/ig," ");
+    // A comma before "ruled out" still refers to this finding. A comma
+    // before a new finding starts a separate negation scope.
+    const after=(c,m)=>c.slice(m.index+m[0].length)
+      .replace(/^\s*(criteria\s*)?,\s*(?=(?:(?:is|was|now)\s+)*(?:ruled out|excluded|absent|unlikely|(?:not|no longer) (?:present|seen|met|detected))\b)/i," ")
+      .split(/[,:]|\b(?:with|but|however|and)\b/i)[0];
+    const neg=(c,m)=>/(\b(no|not|without|negative for|absent|absence of|free of|rule[sd]? out|excluded?)\b.{0,40}|\bnon[-‐‑– ]?)$/i.test(before(c,m))||
+      /^.{0,30}\b(excluded|ruled out|absent|unlikely|(?:not|no longer) (present|seen|met|detected))\b/i.test(after(c,m));
+    const pick=(re,skip,force)=>{
+      let tentative=null;
+      for(const c of clauses){
+        if(skip&&skip.test(c))continue;
+        for(const m of c.matchAll(new RegExp(re.source,"ig"))){
+          if(neg(c,m))continue;
+          const weak=/\bold\b/i.test(before(c,m))&&!/\b(?:lbbb|rbbb|bifascicular|bundle[-‐‑– ]branch)\b/i.test(m[0])||soft.test(before(c,m))||soft.test(m[0])||/^\s*(?:is\s+)?(?:possible|probable|suspected|cannot be ruled out)\b/i.test(after(c,m));
+          const result={text:c.slice(0,90),hard:!weak||!!(force&&force.test(c))};
+          if(result.hard)return result;
+          tentative=tentative||result;
+        }
+      }
+      return tentative;
+    };
+    const normal=pick(/\bnormal ecg\b/i);
+    const notNormal=pick(/\babnormal\w*|\bborderline\b|otherwise normal/i);
+    const bifPattern=/\b(?:bifascicular block|(?:rbbb|right bundle[-‐‑– ]branch block)\s*(?:with|and|\+|,|\/)\s*(?:lafb|left anterior fascicular block))\b/i;
+    const bif=pick(bifPattern,/incomplete/i);
+    const bifUnchanged=!!(bif&&bif.hard&&clauses.some(c=>{
+      const m=bifPattern.exec(c);
+      if(!m||neg(c,m)||/\b(?:new|not previously|no (?:previous|prior|old)|incomplete)\b/i.test(c)||soft.test(before(c,m)))return false;
+      const prefix=c.slice(0,m.index);
+      return (/\bbifascicular\b/i.test(m[0])&&/\b(?:old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\s+$/i.test(prefix))||
+        /\bno (?:significant |interval )*changes? in\s+$/i.test(prefix)||
+        /^\s*[(,]?\s*(?:is\s+)?(?:unchanged|old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\b/i.test(c.slice(m.index+m[0].length));
+    })&&!clauses.some(c=>bifPattern.test(c)&&/\b(?:new|not previously)\b/i.test(c)));
+    const acuteNonST=pick(/\bacute\s+(?:(?:inferior|anterior|lateral|posterior|septal|inferolateral|anterolateral)\s+)?(?:nstemi|non[-‐‑– ]?st(?:[-‐‑– ]segment)?[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i);
     return {all:all.slice(0,400),
-      normal:isNormal&&!notNormal,
-      stemi:pick(/meets st[- ]elevation mi|st[- ]elevation mi criteria|\bst[-‐‑– ]elevation mi\b|acute mi\b|\bstemi\b|acute[^|]{0,30}infarct|\bst[-‐‑– ]elevation[^|]{0,40}(infarct|injury)/i,/\bsubacute\b/i,/meets st[- ]elevation mi|st[- ]elevation mi criteria|acute mi suspected/i),
+      normal:!!(normal&&normal.hard&&!notNormal),
+      stemi:pick(/\b(?:meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi(?: criteria)?|stemi|st[-‐‑– ]elevation[^,]{0,40}(?:infarct(?:ion)?|injury))\b/i,/\bsubacute\b/i,/meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi criteria/i),
+      acuteNonST,
+      acuteMI:pick(/\b(?:acute (?!non[-‐‑– ]?st|nstemi)[^,]{0,30}?\b(?:mi|infarct(?:ion)?)|(?:mi|infarct(?:ion)?),?\s+acute)\b/i,/\bsubacute\b/i,/acute mi suspected/i),
       lvh:pick(/left ventricular hypertrophy|\blvh\b/i),
       lbbb:pick(/left bundle[-‐‑– ]branch block|\blbbb\b/i,/incomplete/i),
       rbbb:pick(/right bundle[-‐‑– ]branch block|\brbbb\b/i,/incomplete/i),
-      // 7.11: "Atrial paced rhythm" alone does not widen the QRS: only ventricular / dual-chamber pacing (or an unspecified paced rhythm) counts
-      paced:pick(/pacemaker|paced (rhythm|complex|beat)|\bv[- ]?pac|ventricular[- ]pac|ventricular pacing|electronic[^|]{0,20}pac|\bpacing\b/i,/^(?!.*(ventric|\bv[- ]?pac|dual|biventric|\bbiv\b|\bav[- ]?(sequential|pac)|a-?v[- ](sequential|pac))).*\batrial[- ]?(pac|sens)/i),
+      bif,bifUnchanged,
+      // Atrial-only pacing is distinct from ventricular, dual or unspecified pacing.
+      paced:pick(/pacemaker|paced[- ](ventricular[- ])?(rhythm|complex|beat)|\bv[- ]?pac|ventricular[- ]pac|electronic[^|]{0,20}pac|\bpacing\b/i,/^(?!.*(ventricular[- ]pac|paced[- ]ventricular|\bv[- ]?pac|dual|biventric|\bbiv\b|\bav[- ]?(sequential|pac)|a-?v[- ](sequential|pac))).*\batrial[- ]?(pac|sens)/i),
       er:pick(/early repolari[sz]ation/i),peri:pick(/pericarditis/i)};}
   window.__monFlags=monFlags;
   // Before the criteria run. Runs once per read, before the crew's Pacemaker / ICD setting is applied.
@@ -4004,15 +4148,20 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const c=d.conduction=d.conduction||{};const bbb=S(c.bbb)||"none";
     if(m.lbbb&&m.lbbb.hard&&!/LBBB|paced/i.test(bbb)){c.bbb="LBBB";d._monSet.push("left bundle branch block");}
     else if(m.paced&&m.paced.hard&&!/LBBB|paced/i.test(bbb)){c.bbb="paced";d._monSet.push("a paced rhythm");}
+    else if(m.bif&&m.bif.hard&&!/bifascicular|LBBB|paced/i.test(bbb)){c.bbb="bifascicular";d._monSet.push("bifascicular block");}
     else if(m.rbbb&&m.rbbb.hard&&!/RBBB|bifascicular|LBBB|paced/i.test(bbb)){c.bbb=/LAFB/i.test(bbb)?"bifascicular":"RBBB";d._monSet.push("right bundle branch block");} // 7.10: also when the photo read reported LAFB or IVCD
     if(m.lvh&&m.lvh.hard&&c.lvh!==true){c.lvh=true;d._monSet.push("LV hypertrophy");}
     if(d._monSet.length)d._monNote="The monitor's own analysis printed "+d._monSet.join(" and ")+", which the photo read did not report as a block. The monitor measures the real signal, so the STEMI check treats it as present.";}
   // After the criteria: the result must not flatly contradict the monitor's own statement.
   function monitorGuard(d){const m=d&&d._mon,st=d&&d.stemi;if(!m||!st||st._mon)return false;const L=d.leads||{},q=t=>"“"+t+"”";
-    if(m.stemi&&m.stemi.hard&&st.decision==="not_met"){st._mon="stemi";st.decision="consult";st.criterion="The monitor's own analysis reports STEMI";
-      st.reasoning="The monitor printed "+q(m.stemi.text)+", but this photo read did not measure ST elevation that meets the criteria. The monitor measures the real signal and a photo read can miss it: look at the paper now. If you see ST elevation, treat it as STEMI and call UMOC.";
-      st.warnings=["The monitor's own analysis and this photo read disagree. Do not rely on a NO: check the paper and call UMOC."].concat(st.warnings||[]);
-      (st.checks=st.checks||[]).push({ok:null,t:"(Monitor) The monitor printed "+q(m.stemi.text)+". The photo read alone is not accepted as a NO: check the paper, call UMOC."});return true;}
+    // Keep the existing urgent disagreement guard. Only a STEMI statement is quoted as STEMI.
+    const alert=[["stemi","STEMI"],["acuteNonST","acute non-ST elevation MI"],["acuteMI","acute MI"]].find(([k])=>m[k]&&m[k].hard);
+    if(alert&&st.decision==="not_met"){const [key,label]=alert,line=m[key].text;st._mon=key;st.decision="consult";st.criterion="The monitor's own analysis reports "+label;
+      st.reasoning="The monitor printed "+q(line)+(key==="stemi"?
+        ", but this photo read did not measure ST elevation that meets the criteria. The monitor measures the real signal and a photo read can miss it: look at the paper now. If you see ST elevation, treat it as STEMI and call UMOC.":
+        ". The photo measurements alone cannot resolve this alert. Check the paper now and call UMOC.");
+      st.warnings=[(key==="stemi"?"The monitor's own analysis and this photo read disagree. ":"")+"Do not rely on a NO: check the paper and call UMOC."].concat(st.warnings||[]);
+      (st.checks=st.checks||[]).push({ok:null,t:"(Monitor) The monitor printed "+q(line)+". The photo read alone is not accepted as a NO: check the paper, call UMOC."});return true;}
     if(m.normal&&st.decision==="met"){const bs=st.basis||{},met=(bs.leads||st.metLeads||[]).concat(bs.extra||[]); // 7.9: the leads of the criterion that was met, also for (iv)
       // 7.11: also when one complete neighbouring pair is confirmed and OTHER leads were read from the photo only (before, the extra photo leads cancelled the confirmed pair)
       const ex=k=>!!(L[k]&&L[k].stj_exact),vp=CONTIG.filter(([a,b])=>met.includes(a)&&met.includes(b)&&ex(a)&&ex(b)),vl=[...new Set(vp.flat())];
@@ -4021,7 +4170,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       st.reasoning="This photo read measured ST changes meeting the criteria"+(met.length?" in "+met.join(", "):"")+", but the monitor itself printed "+q("Normal ECG")+". The monitor measures the real signal, and a photo read can be out by half a millimetre or more: check "+(met.length?"these leads":"the leads")+" on the paper. If you see ST elevation, treat it as STEMI and call UMOC.";
       st.warnings=["The monitor's own analysis and this photo read disagree about ST elevation. Check the paper before activating."].concat(st.warnings||[]);
       (st.checks=st.checks||[]).push({ok:null,t:"(Monitor) The monitor printed "+q("Normal ECG")+". A photo read alone is not accepted as a YES against it: check "+(met.length?met.join(", "):"the leads")+" on the paper."});return true;}
-    if(m.stemi&&!m.stemi.hard&&st.decision==="not_met"){st._mon="stemi_soft";st.warnings=(st.warnings||[]).concat(["The monitor's statement mentions "+q(m.stemi.text)+". This read found no criterion met: look at those leads on the paper."]);}
+    const softMI=m.stemi||m.acuteNonST||m.acuteMI;
+    if(softMI&&!softMI.hard&&st.decision==="not_met"){st._mon="stemi_soft";st.warnings=(st.warnings||[]).concat(["The monitor's statement mentions "+q(softMI.text)+". This read found no criterion met: look at those leads on the paper."]);}
     return false;}
   // ---------- Service protocol: ESC 2023 STEMI activation table, applied in code ----------
   // 7.5: a photo value is cut DOWN to the half box below it (0.75 -> 0.5, 2.3 -> 2, -0.9 -> -0.5), never rounded up:
@@ -4029,6 +4179,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function halfDown(x){const a=Math.floor(Math.abs(x)*2+1e-6)/2;return a===0?0:(x<0?-a:a);}
   const CONTIG=[["II","III"],["III","aVF"],["II","aVF"],["I","aVL"],["I","V5"],["I","V6"],["aVL","V5"],["aVL","V6"],["V5","V6"],["V1","V2"],["V2","V3"],["V3","V4"],["V4","V5"]];
   const TERR={II:"inferior",III:"inferior",aVF:"inferior",I:"lateral",aVL:"lateral",V5:"lateral",V6:"lateral",V1:"septal",V2:"septal",V3:"anterior",V4:"anterior"};
+  const clearQrs=mm=>Number(mm)>=3;
   function evaluate(d,pt){
     const r={decision:"not_met",criterion:"",territory:"",reasoning:"",checks:[],missing:[],warnings:[]};
     const cal=Number(d.calibration&&d.calibration.mm_per_mv);
@@ -4072,7 +4223,13 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const up=(dec,crit,why,basis)=>{const rank={not_met:0,consult:1,met:2};if(dec==="met")(r.metAll=r.metAll||[]).push({crit,why,basis:basis||{leads:[],extra:[]}});if(rank[dec]>rank[r.decision]){r.decision=dec;r.criterion=crit;r.reasoning=why;if(dec==="met")r.basis=basis||{leads:[],extra:[]};}else if(rank[dec]===rank[r.decision]&&!r.criterion){r.criterion=crit;r.reasoning=why;}};
 
     // (i) Standard STEMI
-    if(lbbb){r.checks.push({ok:null,t:"(i) Standard STEMI: not applicable with LBBB / paced rhythm."});}
+    // A verified ST table settles J values only. An earlier exclusion still needs review.
+    const earlier=!lbbb&&!lvh&&d._priorExclusion;
+    if(earlier){r.standardDisputed=true;
+      r.warnings.push("The earlier read reported "+earlier+". Verify conduction and LVH on the paper before applying standard thresholds.");
+      up("consult","Reads disagree on standard criteria","The earlier read reported "+earlier+". A printed J value cannot resolve that disagreement. Check the paper and call UMOC.");
+      r.checks.push({ok:null,t:"(i) Standard STEMI requires review because of the earlier "+earlier+" finding."});}
+    else if(lbbb){r.checks.push({ok:null,t:"(i) Standard STEMI: not applicable with LBBB / paced rhythm."});}
     else if(lvh){r.checks.push({ok:null,t:"(i) Standard STEMI: not valid with LV hypertrophy. Discuss with UMOC if symptomatic."});up("consult","LVH: standard criteria not valid","LV hypertrophy makes the standard ST thresholds unreliable. If symptoms suggest ischaemia, discuss with UMOC.");}
     else{
       const hit=CONTIG.filter(([a,b])=>meets(a)&&meets(b));
@@ -4105,8 +4262,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       up("consult","(ii) Posterior STEMI suspected","ST depression in "+pd.join(", ")+(pd.every(k=>/upright|hyperacute/.test(tOf(k)))?" with upright T":" (T wave: "+pd.map(k=>k+" "+(tOf(k)||"not reported")).join(", ")+")")+". Record V7–V9: STE ≥0.5 mm confirms posterior STEMI.");r.checks.push({ok:null,t:"(ii) Posterior: ST depression "+pd.join(", ")+". V7–V9 needed."});}
     else if(pdAll.length>=2){
       // 7.5: ST depression of 1 mm or more in V1–V3 with inverted T is not the classic posterior picture, but it is not a NO either.
-      up("consult","ST depression in V1–V3","ST depression of 1 mm or more in "+pdAll.join(", ")+" with inverted T waves. This is not the classic posterior pattern (upright T), but it can still be posterior or anterior ischaemia. Record V7–V9 and discuss with UMOC.");
-      r.checks.push({ok:null,t:"(ii) Posterior: ST depression "+pdAll.join(", ")+" with inverted T (not the classic pattern). Record V7–V9 and discuss with UMOC."});}
+      const polarity=pd.length?" (T wave: "+pdAll.map(k=>k+" "+(S(L[k]&&L[k].t)||"not reported")).join(", ")+")":" with inverted T waves";
+      up("consult","ST depression in V1–V3","ST depression of 1 mm or more in "+pdAll.join(", ")+polarity+". This is not the classic posterior pattern (upright T), but it can still be posterior or anterior ischaemia. Record V7–V9 and discuss with UMOC.");
+      r.checks.push({ok:null,t:"(ii) Posterior: ST depression "+pdAll.join(", ")+polarity+" (not the classic pattern). Record V7–V9 and discuss with UMOC."});}
     else r.checks.push({ok:false,t:"(ii) Posterior STEMI: no ST depression of 1 mm or more in two of V1–V3."});
     // (iii) LCx / RV
     const rv=["V3R","V4R"].filter(k=>X(k)!==null&&X(k)>=1);
@@ -4131,7 +4289,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // (iv) Multivessel / left main
     const dep=LEADS.filter(k=>k!=="aVR"&&J(k)!==null&&J(k)<=-1);
     const aVRe=Math.max(J("aVR")??-9,J("V1")??-9);
-    if(dep.length>=6&&aVRe>=1&&(lbbb||lvh)){
+    if(dep.length>=6&&aVRe>=1&&earlier){
+      r.checks.push({ok:null,t:"(iv) Left main / multivessel requires review because of the earlier "+earlier+" finding."});}
+    else if(dep.length>=6&&aVRe>=1&&(lbbb||lvh)){
       // 7.5: with LBBB, a paced rhythm or LVH the ST segments are shifted by the conduction / the strain itself,
       // so this picture cannot activate by the numbers (same as criterion i). It goes to UMOC.
       const wy=lbbb?"LBBB / paced rhythm":"LV hypertrophy";
@@ -4178,14 +4338,16 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       // South African flag
       R.push({n:"South African flag sign",hit:has("I",x=>x>=0.5)&&has("aVL",x=>x>=0.5)&&has("V2",x=>x>=0.5)&&has("III",x=>x<=-0.5),why:"STE I "+J("I")+", aVL "+J("aVL")+", V2 "+J("V2")+" with ST depression III "+J("III"),look:named("african"),
         small:{keys:["I","aVL","V2","III"],strong:Math.max(J("I")??0,J("aVL")??0)>=1,need:"I or aVL ≥1 mm"}});
-      // New-onset bifascicular block
+      // Two reads of the same ECG cannot establish onset. Keep this finding
+      // separate from the patterns that measurements can confirm or vote for.
+      let bifReview=null;
       {const bif=/bifascicular/i.test(bbb)||(/RBBB/i.test(bbb)&&/LAFB/i.test(bbb));
-        const oldB=interpLines((d.printed||{}).interpretation).some(l=>{const t=S(l).toLowerCase();
-          if(!/bifascicular|fascicular|bundle branch|\bblock\b|\brbbb\b|\blafb\b/.test(t))return false;
-          if(/\bnew\b|\bnot (previously|seen|present|noted|known)|\bno (previous|prior|old)\b/.test(t))return false; // "not previously seen" = new
-          return /\bunchanged\b|\bno (significant |interval )?change\b|\bpreviously (seen|noted|present|documented)\b|\b(old|known|chronic|pre-?existing)\s+(bifascicular|fascicular|right bundle|rbbb|bundle branch|lafb|block)|(block|rbbb|lafb)\s*[,(]?\s*(is\s+)?(old|known|chronic|pre-?existing)\b(?!\s+[a-z])/.test(t);});
+        // An unchanged AV block or one old component cannot date the complete finding.
+        const oldB=!!((d._mon||monFlags(d))?.bifUnchanged);
+        if(bif&&oldB)r.bifUnchanged=true;
         if(bif&&oldB)r.checks.push({ok:null,t:"(OMI) Bifascicular block is present, but the monitor printed that it is unchanged from an earlier ECG: not counted as NEW-onset."});
-        R.push({n:"New-onset bifascicular block",hit:bif&&!oldB,why:"RBBB with left anterior fascicular block is present. One ECG cannot show that it is NEW: confirm there is no older ECG with it",look:oldB?false:named("bifascicular"),noBlock:true,tag:"✔ PRESENT · onset not known"});}
+        if(!oldB&&(bif||named("bifascicular")))bifReview={n:"Bifascicular block — onset unknown",confirmed:false,onsetUnknown:true,
+          why:(bif?"RBBB with left anterior fascicular block reported. ":"Suggested by the reader. Verify the conduction pattern on the tracing. ")+"One ECG cannot show whether this block is new. Call UMOC now. Compare with a prior ECG if available."};}
       // Posterior OMI
       {const dep=["V1","V2","V3","V4"].filter(k=>has(k,x=>x<=-1));const minA=Math.min(...["V1","V2","V3","V4"].map(k=>J(k)??0));const minB=Math.min(...LEADS.filter(k=>!["V1","V2","V3","V4","aVR"].includes(k)).map(k=>J(k)??0));
         R.push({n:"Posterior OMI",hit:dep.length>=2&&minA<=minB,why:"maximal ST depression in "+dep.join(", ")+" ("+minA+" mm)",look:named("posterior omi")});}
@@ -4195,11 +4357,18 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       // Modified Sgarbossa (LBBB / paced only)
       // Sanity check (4.0): concordance needs a clear QRS direction (main deflection ≥3 small boxes) AND the ST
       // going the same way in the AI's OWN numbers; a label that its numbers don't support is thrown out.
-      if(lbbb){const clear=k=>qm(k)>=3;const jv=k=>{const v=J(k);return (v>0?"+":"")+v;};
-        const c1=LEADS.filter(k=>qp(k)==="positive"&&clear(k)&&has(k,x=>x>=1));const c2=["V1","V2","V3"].filter(k=>qp(k)==="negative"&&clear(k)&&has(k,x=>x<=-1));
+      if(lbbb){const clear=k=>clearQrs(qm(k));const jv=k=>{const v=J(k);return (v>0?"+":"")+v;};
+        let c1=LEADS.filter(k=>qp(k)==="positive"&&clear(k)&&has(k,x=>x>=1));let c2=["V1","V2","V3"].filter(k=>qp(k)==="negative"&&clear(k)&&has(k,x=>x<=-1));
         // 7.9: ST and S depth in the SAME unit (mm at 10 mm/mV). Before, only the ST was converted, so the ratio changed with the paper gain.
         const sN=k=>Math.round(qm(k)*f*10)/10;
-        const c3=LEADS.filter(k=>qp(k)==="negative"&&clear(k)&&has(k,x=>x>=1&&x/(qm(k)*f)>=0.25));
+        let c3=LEADS.filter(k=>qp(k)==="negative"&&clear(k)&&has(k,x=>x>=1&&x/(qm(k)*f)>=0.25));
+        // A name alone cannot establish that two readers found the same rule in the same lead.
+        const key=(i,k)=>["concordant elevation","concordant depression","ST/S ≥25%"][i]+" "+k;
+        r.sgbKeys=named("sgarbossa")?[c1,c2,c3].flatMap((a,i)=>a.map(k=>key(i,k))):[];
+        if(d._sgbSupport){
+          const common=r.sgbKeys.filter(k=>d._sgbSupport.includes(k));
+          if(common.length)[c1,c2,c3]=[c1,c2,c3].map((a,i)=>a.filter(k=>common.includes(key(i,k))));
+          else if(d._sgbReasons?.length&&named("sgarbossa"))r.sgbDisputed=true;}
         R.push({n:"Modified Sgarbossa (Smith)",hit:c1.length>0||c2.length>0||c3.length>0,why:[c1.length?"concordant STE "+c1.map(k=>k+" "+jv(k)).join(", ")+" (upright QRS)":"",c2.length?"concordant STD "+c2.map(k=>k+" "+jv(k)).join(", ")+" (negative QRS)":"",c3.length?"ST/S ≥25% "+c3.map(k=>k+" "+jv(k)+"/S "+sN(k)).join(", "):""].filter(Boolean).join("; "),look:named("sgarbossa"),noBlock:true,needNamed:true,sgb:true});}
       // Precordial swirl
       R.push({n:"Precordial swirl",hit:(has("V1",x=>x>=1)||has("V2",x=>x>=1))&&(has("V5",x=>x<=-0.5)||has("V6",x=>x<=-0.5)),why:"STE V1 "+J("V1")+" / V2 "+J("V2")+" with ST depression V5 "+J("V5")+" / V6 "+J("V6"),look:named("swirl"),block:rbbb?"RBBB":null,
@@ -4212,14 +4381,27 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
 
       let any=false;r.omi=[];r.cands=[];r.smallOpen=false;
       const others=new Set(Array.isArray(d._votesOther)?d._votesOther:[]);
+      r.patternHits=R.filter(x=>x.hit).map(x=>x.n);
       R.forEach(x=>{if(x.hit&&x.look)r.cands.push(x.n);});
       R.forEach(x=>{
         const blocker=x.noBlock?null:(lbbb?"LBBB / paced rhythm":lvh?"LVH (strain can mimic this)":x.block);
+        // A pattern created only by averaging the traces has no independent witness.
+        const shapeRule=/^(Terminal QRS|Wellens|De Winter)/.test(x.n),otherShape=shapeRule&&d._shapeHits?.includes(x.n);
+        const shapeConflict=shapeRule&&d._shapeHits&&!!x.hit!==otherShape;
+        // Small photo patterns already request a separate read below. Preserve that route.
+        const independentRequired=!x.small||x.small.keys.every(k=>r.exact&&r.exact(k));
+        if(!blocker&&!x.sgb&&(shapeConflict||(independentRequired&&x.hit&&d._independentHits&&!d._independentHits.includes(x.n)))){
+          any=true;const why=shapeConflict?"The waveform descriptions disagree. Check the paper and discuss with UMOC.":"Neither original read shows this whole pattern. Check the paper and discuss with UMOC.";
+          r.omi.push({n:x.n,why,confirmed:false});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+". "+why});
+          up("consult","Reads disagree on "+x.n,why);return;}
         // In a wide QRS the J-point is hard to place, so modified Sgarbossa from the measurements alone stays "possible"
         // unless the AI's own read also calls it: a measurement slip must not show as CONFIRMED.
         // Modified Sgarbossa: one read can't confirm it. CONFIRMED only when two reads each found it
         // (Double-check, or the fast read + the automatic second read). Otherwise "possible".
-        if(x.sgb){if(x.hit&&x.look)r.sgbCandidate=true;
+        if(x.sgb){if(r.sgbDisputed){
+            any=true;const why="The readers did not confirm the same finding. Check "+d._sgbReasons.join(" / ")+" on the paper.";
+            r.omi.push({n:x.n,why,confirmed:false});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+". "+why});return;}
+          if(x.hit&&x.look)r.sgbCandidate=true;
           const votes=(x.hit&&x.look?1:0)+((Number(d._sgbVotesOther)||0)||(others.has(x.n)?1:0));
           if(x.hit&&x.look&&votes>=2){any=true;r.omi.push({n:x.n,why:x.why+" (found by 2 reads)",confirmed:true});r.checks.push({ok:null,t:"(OMI) "+x.n+" SEEN by 2 reads: "+x.why+"."});return;}
           if(x.hit&&x.look){any=true;const why=x.why+". Found by one read only: check these leads on the paper and discuss with UMOC"+(d._sgbPending?" (a second read is checking it now)":"");r.omi.push({n:x.n,why,confirmed:false});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+": "+why+"."});return;}
@@ -4228,6 +4410,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         // the AI's own read names it, at least one key lead is clearly changed (≥1 mm), AND a second read agrees
         // (Double-check or the automatic second read) or the key leads come from the monitor's printed STJ.
         if(x.small&&x.hit&&!blocker){const exactAll=x.small.keys.every(k=>r.exact&&r.exact(k));const twice=others.has(x.n);
+          if(d._axisConflict&&x.n==="Northern OMI"){
+            any=true;const why="The printed T axes disagree. Verify the T waves on the paper.";
+            r.omi.push({n:x.n,confirmed:false,why});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+". "+why});
+            up("consult","T axes disagree",why);return;}
           if(x.look&&x.small.strong&&(twice||exactAll)){any=true;r.omi.push({n:x.n,why:x.why+(twice?" (found by 2 reads)":" (monitor STJ)"),confirmed:true});r.checks.push({ok:null,t:"(OMI) "+x.n+" SEEN: "+x.why+"."});return;}
           const miss=[!x.look?"the AI's overall read did not name it":"",!x.small.strong?"changes are small (needs "+x.small.need+" to confirm)":"",!(twice||exactAll)?"found by one read only":""].filter(Boolean);
           if(x.look&&x.small.strong&&!(twice||exactAll))r.smallOpen=true;
@@ -4237,6 +4423,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         else if(x.hit&&!blocker){any=true;r.omi.push(Object.assign({n:x.n,why:x.why,confirmed:true},x.tag?{tag:x.tag}:{}));r.checks.push({ok:null,t:"(OMI) "+x.n+" SEEN: "+x.why+"."});}
         else if(x.hit||x.look){any=true;const why=x.hit?blocker+" could explain it":"suggested by the AI but not confirmed in every required lead";r.omi.push({n:x.n,why,confirmed:false});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+": "+why+"."});}
       });
+      if(bifReview){
+        any=true;r.omi.push(bifReview);
+        r.checks.push({ok:null,t:"(OMI) "+bifReview.n+": "+bifReview.why});
+      }
       if(!any)r.checks.push({ok:false,t:"(OMI) None of the 12 OMI patterns found in the measurements."});
       // 7.5: service rule (workbook page 4): an OMI pattern does not activate by itself, UMOC decides.
       // So a CONFIRMED pattern makes the answer "Consult UMOC", never a plain NO.
@@ -4253,11 +4443,14 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     r.incomplete=miss.length>=3;
     // 7.5: when not one lead could be read there is nothing to decide on. That is "no reading", never a NO.
     const nRead=LEADS.filter(k=>k!=="aVR"&&J(k)!==null).length;
-    if(nRead<3&&r.decision==="not_met"){r.unreadable=true;r.decision="consult";r.criterion=LEADS.some(k=>J(k)!==null)?"Too few leads could be read from this photo":"No lead could be read from this photo";
+    if(nRead<3&&(r.decision==="not_met"||r.decision==="met"&&pt.age>=16)){
+      const finding=r.decision==="met"?"Possible ST elevation: "+(r.basis.leads||[]).map(fmt).concat((r.basis.extra||[]).map(k=>k+" +"+X(k)+" mm")).join(", ")+". Check the paper and call UMOC now. ":"";
+      if(finding){delete r.basis;delete r.metAll;delete r.metLeads;r.territory="";}
+      r.unreadable=true;r.decision="consult";r.criterion=LEADS.some(k=>J(k)!==null)?"Too few leads could be read from this photo":"No lead could be read from this photo";
       const readAll=LEADS.filter(k=>J(k)!==null),nAll=readAll.length;r.nReadAll=nAll;r.readLeads=readAll; // 7.11: the count on screen is the number of tiles that show a value (aVR included)
       r.checks=[{ok:null,t:(nAll?"Only "+nAll+" lead"+(nAll===1?"":"s")+" could be read ("+readAll.join(", ")+")":"No lead could be read")+", so the criteria could not be checked. Retake the photo."}];
       r.warnings=r.warnings.filter(x=>!/NOT in this photo|Leads not in this photo/.test(x));r.warnings.unshift((nAll?"Only "+nAll+" of 12 leads ("+readAll.join(", ")+")":"None of the 12 leads")+" could be read from this photo. Retake it: whole printout, flat, good light, no glare.");
-      r.reasoning="The reader did not return a usable measurement for "+(nAll?"enough leads":"any lead")+", so the criteria could not be checked. This is NOT a NO. Retake the photo (whole printout, flat, good light, no glare) and analyze again. If the paper itself shows ST elevation, call UMOC now.";}
+      r.reasoning=finding+"The reader did not return a usable measurement for "+(nAll?"enough leads":"any lead")+", so the criteria could not be checked. This is NOT a NO. Retake the photo (whole printout, flat, good light, no glare) and analyze again. If the paper itself shows ST elevation, call UMOC now.";}
     else if(wildAll.length&&r.decision==="not_met"){r.decision="consult";r.criterion="A value from the reader is not believable";
       r.reasoning="The reader gave a value of more than 20 mm for "+wildAll.join(", ")+", which no ECG shows. "+(wildAll.length===1?"That lead was":"Those leads were")+" left out, so this is not a safe NO. Check "+(wildAll.length===1?"it":"them")+" on the paper, analyze again, and call UMOC if the paper shows ST elevation.";}
     // 7.8: under 16 the adult cut-offs are not valid, so the app gives neither YES nor NO by them.
@@ -4276,8 +4469,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // ---------- 7.8: two reads of one photo are compared again whenever the patient details change ----------
   // 7.12: two different, explicitly selected serial tracings cannot confirm one another.
   function differentRecordings(a,b){
-    const x=a.measured_image,y=b.measured_image;
-    return (a._nPhotos||files.length)>1&&Number.isInteger(x)&&x>=0&&Number.isInteger(y)&&y>=0&&x!==y;
+    const x=recordingIndex(a.measured_image),y=recordingIndex(b.measured_image),n=a._nPhotos||files.length;
+    return n>1&&(x!==y||x>n||y>n);
   }
   function blockRecordings(d){
     d._serialMismatch=true;d._conf=null;d._rhythm=null;d._pt=ptNow();ensureRid(d);
@@ -4294,9 +4487,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // 7.12: compare the actual qualifying pairs, not the union of all the leads above threshold.
   function decidingGroups(st){
     if(st.cutoff||st._stjAlt||st._mon==="normal")return [];
-    // When a weak standard pair was replaced, only the surviving basis can support a YES.
-    const narrowed=st.metLeads&&st.basis&&st.basis.extra.length;
-    const eligible=narrowed?[{crit:st.criterion,why:st.reasoning,basis:st.basis}]:(st.metAll||[]);
+    // Each independent alternative must pass its own margin before it can support a YES.
+    const eligible=st._validExtra||st.metAll||[];
     return eligible.flatMap(hit=>{const b=hit.basis;
       if(b.raised)return b.raised.map(up=>({hit,up,keys:[up,...b.leads.filter(k=>!b.raised.includes(k))]}));
       const pairs=b.extra.length?[["V3R","V4R"],["V7","V8"],["V8","V9"]]:CONTIG;
@@ -4311,12 +4503,28 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const votes=reads.map((c,i)=>{
         const found=groups[i].find(g=>g.up===up&&keys.filter(k=>g.keys.includes(k)).length>=need);
         if(found){common=common.filter(k=>found.keys.includes(k));return 1;}
-        return keys.every(k=>{const o=(c.leads||{})[k]||(c.extra_leads||{})[k];return o&&o.present!==false&&Number.isFinite(o.j_mm);})?-1:0;});
-      return {hit,votes,shared:common.length>=need};});
+        const measured=k=>{const o=(c.leads||{})[k]||(c.extra_leads||{})[k];return o&&o.present!==false&&Number.isFinite(o.j_mm);};
+        return (!up||measured(up))&&keys.filter(measured).length>=need?-1:0;});
+      return {hit,keys,votes,shared:common.length>=need};});
   }
-  function useShared(st,match){
-    if(!match||st.basis===match.hit.basis||st.criterion===match.hit.crit)return;
-    st.criterion=match.hit.crit;st.reasoning=match.hit.why;st.basis=match.hit.basis;st.territory="";
+  function useShared(st,matches){
+    if(!matches.length)return;
+    let {hit}=matches[0];
+    // A match on one pair does not confirm every extra territory named in the same result.
+    const shared=new Set(matches.flatMap(m=>m.keys));
+    const omitted=(st._validExtra||st.metAll||[]).flatMap(h=>h.basis.extra).filter(k=>!shared.has(k));
+    if(omitted.length){
+      const post=["V7","V8","V9"].filter(k=>hit.basis.extra.includes(k)&&shared.has(k));
+      const rv=["V3R","V4R"].filter(k=>hit.basis.extra.includes(k)&&shared.has(k));
+      if(post.length||rv.length)hit=extraFinding(hit,hit.basis.leads,post,rv);
+      const note=omitted.join(", ")+" not confirmed across reads";
+      hit={...hit,crit:hit.crit+" · "+note,why:hit.why+" "+note+". Check the paper."};
+      (st.checks||[]).forEach(x=>{if(x.ok===true&&(/^(?:\(ii\) Posterior|\(iii\) LCx)/.test(x.t)&&!shared.has("V8")||/^\(iii\) RV/.test(x.t)&&!shared.has("V3R"))){
+        x.ok=null;x.t=x.t.replace(" MET."," not confirmed across reads.");}});
+    }
+    if(hit.basis.extra.length){st._sharedExtra=hit;if(st._validExtra)extraWarning(st,hit);}
+    if(st.basis===hit.basis&&!omitted.length)return;
+    st.criterion=hit.crit;st.reasoning=hit.why;st.basis=hit.basis;st.territory="";
   }
   // Thorough read against the fast read before it: a YES that only one of them sees is "consult".
   function vsFast(data,fs,src){const st=data.stemi;data._confirmedYes=false;if(!fs||!st)return;
@@ -4326,8 +4534,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(solo&&fs.decision!=="not_met"&&!solo.some(x=>x&&(x.decision==="met"||x.met>=2||x.extra>=2)))fs={decision:"not_met",metLeads:[],basis:{}};
     const initial=src&&(src._dbl||(src._altKind==="double"&&src._alts));
     const photo=src&&yesFromPhoto(data);
-    const match=photo&&compareGroups(st,[src,...(initial||[])]).find(x=>x.shared&&x.votes[0]===1&&!x.votes.includes(-1)&&(!initial||x.votes.slice(1).includes(1)));
-    if(photo&&(src._dblSplit||!match)){
+    const matches=photo?compareGroups(st,[src,...(initial||[])]).filter(x=>x.shared&&x.votes[0]===1&&!x.votes.includes(-1)&&(!initial||x.votes.slice(1).includes(1))):[];
+    if(photo&&(src._dblSplit||!matches.length)){
       st.decision="consult";st.criterion="Reads disagree on ST elevation";
       st.reasoning="The readings do not agree on the leads supporting activation. Check the measurements on the paper and call UMOC to discuss.";
       st.warnings=["The later read cannot confirm the same finding across these readings."].concat(st.warnings||[]);pinDecision(st);return;}
@@ -4335,14 +4543,20 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       st.decision="consult";st.criterion="Reads disagree on ST elevation";
       st.reasoning="The fast read found ST elevation meeting criteria"+(fl?" in "+fl:"")+", but a second, deeper read of the same photo did not. Check these leads on the paper yourself and call UMOC to discuss.";
       st.warnings=["Two reads of this photo disagree about ST elevation"+(fl?" in "+fl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);pinDecision(st);}
-    else if(fs.decision==="met"&&st.decision==="met"){useShared(st,match);data._confirmedYes=true;}
+    else if(fs.decision==="met"&&st.decision==="met"){useShared(st,matches);data._confirmedYes=true;}
     // 7.10: the other direction. The deeper read says YES from the photo, but the first read found no lead over its cut-off:
     // the two reads do not agree on activation, so it is "consult", never a plain YES.
     else if(st.decision==="met"&&fs.decision!=="met"&&yesFromPhoto(data)&&!((fs.metLeads||[]).length>=2||((fs.basis&&fs.basis.extra)||[]).length>=2)){const tl=[...new Set((st.metLeads||[]).concat((st.basis&&st.basis.extra)||[]))].join(", ");
       st.decision="consult";st.criterion="Reads disagree on ST elevation";
       st.reasoning="The second, deeper read found ST elevation meeting criteria"+(tl?" in "+tl:"")+", but the first read of the same photo did not. Check these leads on the paper yourself and call UMOC to discuss.";
       st.warnings=["Two reads of this photo disagree about ST elevation"+(tl?" in "+tl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);pinDecision(st);}}
-  function tailFast(data,fast){data._from=Object.assign({},data._from,{decision:fast.stemi&&fast.stemi.decision});vsFast(data,fast.stemi||{},fast);
+  function tailFast(data,fast){
+    const fs=fast.stemi||{},prior=fs.wide?"LBBB / paced rhythm":fs.lvh?"LVH":"";
+    const keys=fast._sgbReasons||fs.sgbKeys||[];
+    if(keys.length){data._sgbSupport=keys;data._sgbReasons=[...new Set(keys.concat(data.stemi?.sgbKeys||[]))];}
+    if(keys.length||(data._priorExclusion||"")!==prior){
+      data._priorExclusion=prior;decideAgain(data,ptNow());data._conf=computeConfidence(data);}
+    data._from=Object.assign({},data._from,{decision:fast.stemi&&fast.stemi.decision});vsFast(data,fast.stemi||{},fast);
     // 7.11: the first read (or one of the two Double-check reads) rated the tracing "not safely measurable" and this read did not
     try{if(fast.quality&&fast.quality.adequate===false&&!(data.quality&&data.quality.adequate===false)&&data.stemi){const w="An earlier read of this photo rated the tracing as not safely measurable"+(S(fast.quality.summary)?" ("+S(fast.quality.summary).slice(0,80)+")":"")+". Check the leads on the paper before acting.";
       if(!(data.stemi.warnings||[]).includes(w))data.stemi.warnings=[w].concat(data.stemi.warnings||[]);data._confirmedYes=false;}}catch(e){}
@@ -4354,13 +4568,32 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       if(!(data.stemi.warnings||[]).includes(note))data.stemi.warnings=[note].concat(data.stemi.warnings||[]);}}
   function joinFast(data,fast){data._from={decision:fast.stemi&&fast.stemi.decision,secs:fast._secs};if(fast._rid){data._rid=fast._rid;data._at=fast._at;}if(fast._dblLost)data._dblLost=true;
     if(differentRecordings(data,fast))return blockRecordings(data);
+    // The close-ups are reused. Two opposing main copies cannot each break the same tie.
+    const original=data._traceBeforeSTJ;delete data._traceBeforeSTJ;
+    if(original&&fast.printed&&data.printed){
+      const pr=data.printed,first=fast.printed,prior=first.stj_ai||{},other=first.stj_ai2||{},now=pr.stj_ai||{};
+      const previous={};
+      for(const k of LEADS){
+        const copies=[prior[k],other[k]].filter(x=>x!=null&&x!=="");
+        if(copies.length)previous[k]=copies.find(x=>String(x)!==String(now[k]??copies[0]))??copies[0];}
+      if(Object.keys(previous).length){
+        data.leads=original;pr.stj_ai2=previous;applyMonitorSTJ(data);applyMonitorAxis(data);
+        const hidden=[...new Set([...(data._invented||[]),...(data._viaStj||[])])];
+        data._viaStj=hidden.filter(k=>data.leads[k]?.stj_exact);data._invented=hidden.filter(k=>!data.leads[k]?.stj_exact);
+        decideAgain(data,ptNow());data._conf=computeConfidence(data);data._lowv=lowVoltageNote(data);}}
     const qtc=[fast,data].flatMap(d=>[Number((d.flags||{}).qtc_ms),printedQtc(d),...qtCopies(d).map(x=>x.qtc)]).filter(v=>v>0);
     if(qtc.length&&Math.max(...qtc)-Math.min(...qtc)>20)data._qtcClash=[Math.min(...qtc),Math.max(...qtc)];
     data._printedQtcMax=Math.max(printedQtc(fast),printedQtc(data));
     const flag=Math.max(Number((fast.flags||{}).qtc_ms)||0,Number((data.flags||{}).qtc_ms)||0);
     if(flag)data.flags=Object.assign({},data.flags,{qtc_ms:flag});
-    if(fast._rhythmClash)data._rhythmClash=fast._rhythmClash;
-    data._rateClash=rateConflict(fast,data);data._rhythm=rhythmAssess(data,data._pt);
+    reconcileRhythm(data,fast,data);
+    const prior=fast._rhythm;
+    if(prior?.level==="critical"&&(data._rhythm?.level!=="critical"||["capture_failure","hyperk"].some(k=>fast.flags?.[k]&&!data.flags?.[k]))){
+      const details=[prior.title,...(prior.flags||[]).filter(f=>f.lv==="critical").map(f=>f.t.split(":")[0]),...(prior.notes||[]).filter(n=>/wide-complex/i.test(n)).map(n=>n.split(":")[0])];
+      data._priorCritical="Earlier read (unconfirmed): "+details.filter(Boolean).join(" · ")+". Check the rhythm on the monitor now.";}
+    if(data._qrsClash)data.conduction=Object.assign({},data.conduction,{qrs_ms:data._qrsClash[1]});
+    if(data._qrsClash||data._rateClash){decideAgain(data,data._pt);data._conf=computeConfidence(data);}
+    data._rhythm=rhythmAssess(data,data._pt);
     const a=slim(fast);data._alts=a?[a]:[];data._altKind="fast";tailFast(data,fast);}
   // 7.11: what one reader found on its own
   const soloInfo=c=>{const s=(c&&c.stemi)||{};return {decision:s.decision,met:(s.metLeads||[]).length,extra:((s.basis&&s.basis.extra)||[]).length};};
@@ -4370,9 +4603,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // A reader that simply did not record those leads (no extra leads in its reply) does not contradict; that YES goes to the second read as usual.
   function dblRule(out,c1,c2){try{out._dblSplit=false;const st=out&&out.stemi;if(!st||st.decision!=="met"||!yesFromPhoto(out))return false;
       const b=st.basis||{},basis=[...new Set((b.leads||[]).concat(b.extra||[]))],on=basis.length?basis:(st.metLeads||[]);
-      const votes=compareGroups(st,[c1,c2]),match=votes.find(x=>x.shared&&x.votes.every(v=>v===1));
+      const votes=compareGroups(st,[c1,c2]),matches=votes.filter(x=>x.shared&&x.votes.every(v=>v===1));
       const none=!votes.some(x=>x.votes.includes(1));
-      if(match){useShared(st,match);return false;}
+      if(matches.length){useShared(st,matches);return false;}
       if(!none&&votes.every(x=>x.shared&&!x.votes.includes(-1)))return false;
       const tl=on.join(", ");out._dblSplit=none?"none":"one";st.decision="consult";st.criterion="Reads disagree on ST elevation";
       st.reasoning=(none?"ST elevation meeting criteria"+(tl?" in "+tl:"")+" appears only when the two reads are put together: neither read found it on its own.":"The two reads disagree on which leads meet the criteria"+(tl?" ("+tl+")":"")+".")+" Check these leads on the paper yourself and call UMOC to discuss.";
@@ -4439,7 +4672,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function applyDevice(d){
     const c=d.conduction=d.conduction||{};if(d._bbbAI===undefined)d._bbbAI=c.bbb||"none";c.bbb=d._bbbAI;d._device=null;
     const dev=window.__cx?window.__cx().pacer:"";if(dev!=="Pacemaker"&&dev!=="ICD")return;
-    const q=Number(c.qrs_ms)||0,rc=S(d.rhythm_class).toLowerCase(),rate=Number(d.rate_bpm)||0;
+    const q=Number(c.qrs_ms)||0,rc=S(d.rhythm_class).toLowerCase(),clash=rateConflict(d);
+    // A rate exception cannot override the selected device if the readings straddle 150.
+    const rate=clash?clash[0]:alertRate(d);
     if(/vt_|vf|asystole/.test(rc)||rate>=150){d._device=dev+" reported. This rhythm needs its own treatment, so the device setting was not applied to the STEMI check.";return;}
     if(/LBBB|paced/i.test(d._bbbAI)){d._device=dev+" reported: wide paced / LBBB pattern, so the STEMI check uses modified Sgarbossa.";return;}
     if(q>=120){c.bbb="paced";d._device=dev+" reported and the QRS is wide ("+q+" ms): treated as a paced rhythm, so the STEMI check uses modified Sgarbossa instead of the standard ST criteria.";return;}
@@ -4460,7 +4695,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   const LEAD_RE=/^(I{1,3}|aV[RLF]|V[1-6])$/;
   // Two sources: the reading AI's own list ("vis") and the separate lead check (d._inv). A lead counts only
   // if every source that answered says it is in the photo.
-  const normLead=x=>{const t=String(x||"").trim().replace(/^lead\s+/i,"").replace(/^i{1,3}$/i,m=>m.toUpperCase()).replace(/^avr$/i,"aVR").replace(/^avl$/i,"aVL").replace(/^avf$/i,"aVF").replace(/^v(\d)$/i,"V$1");return LEAD_RE.test(t)?t:null;};
+  const normLead=x=>{const t=String(x||"").trim().replace(/^lead\s+/i,"").replace(/^i{1,3}$/i,m=>m.toUpperCase()).replace(/^(?:[-−]\s*)?avr$/i,"aVR").replace(/^avl$/i,"aVL").replace(/^avf$/i,"aVF").replace(/^v(\d)$/i,"V$1");return LEAD_RE.test(t)?t:null;};
   // 4.9: the lead check looks at the photo as it was taken. On a sideways or upside-down photo it can miss lead labels
   // (I, II, III were once marked "not in photo" on a sideways LP15 photo). When the reading AI says the photo was turned
   // and the lead check is missing leads the AI read, check again with the photo turned the right way up.
@@ -4513,7 +4748,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     d._vis=[...vis];return d;}
   function finishRead(data,mode,t0){
     if(!data._nPhotos)data._nPhotos=files.length;prep(data);
-    ensureRid(data);applyPaper(data);applyVisible(data);applyMonitorSTJ(data);
+    ensureRid(data);applyPaper(data);applyVisible(data);
+    if(mode==="thorough"&&data.leads&&data._stjv?.found)data._traceBeforeSTJ=JSON.parse(JSON.stringify(data.leads));
+    applyMonitorSTJ(data);
     // 4.9: a lead the lead check couldn't find but the monitor printed an STJ number for is on the printout.
     // Its printed number is used, so it is not "ignored": it is listed separately with a smaller confidence cost.
     {const L=data.leads||{},inv=data._invented||[];data._viaStj=inv.filter(k=>L[k]&&L[k].stj_exact);data._invented=inv.filter(k=>!(L[k]&&L[k].stj_exact));
@@ -4527,11 +4764,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(data._fast)data.evidence=buildEvidence(data);data._mode=mode;data._secs=Math.round((Date.now()-t0)/1000);return data;
   }
   // 7.8: the same steps for the main read and for each single read of a Double-check, before the criteria run.
-  function prep(c){if(!c)return c;
-    // 7.10: an empty QRS field is filled from the QRS width the reader copied from the printout or listed in its parameters
-    // (the wider one if they differ), so a wide paced rhythm is not judged by the narrow-QRS rules.
-    try{const cd=c.conduction=c.conduction||{};if(!(Number(cd.qrs_ms)>0)){const ms=x=>{const m=/(\d{2,3})/.exec(S(x));const v=m?+m[1]:0;return v>=40&&v<=300?v:0;};
-      const a=ms(c.printed&&c.printed.qrs),b=ms(c.parameters&&c.parameters.qrs&&c.parameters.qrs.value),v=Math.max(a,b);if(v){cd.qrs_ms=v;cd.qrs_from="printed";}}}catch(e){}
+  function prep(c){if(!c)return c;c.measured_image=recordingIndex(c.measured_image);
+    // Resolve all width sources before deciding if the narrow-QRS rules can apply.
+    const cd=c.conduction=c.conduction||{},[lo,hi]=qrsRange(c);
+    if(lo<120&&hi>=120)c._qrsClash=[lo,hi];
+    if(hi>qrsMs(cd.qrs_ms))cd.qrs_from="printed";
+    cd.qrs_ms=hi;
     if(c.printed&&typeof c.printed==="object")c.printed.interpretation=interpLines(c.printed.interpretation);
     // With several photos, the printed STJ table must come from the SAME recording that was measured. The reader says which
     // photo it measured ("measured_image": 0 = pages of one recording, N = photo N). A table on another photo, or a
@@ -4624,10 +4862,10 @@ ${dyn}`;}
     const lower={},values={};
     leads.forEach(k=>{const r=Lr[k];if(!r||typeof r!=="object")return;const mb=Array.isArray(r.b)?med(r.b.map(nn)):null,rj=nn(r.j);
       const j=mb!==null&&rj!==null?Math.max(mb,rj):(mb!==null?mb:rj);if(j!==null&&isFinite(j))values[k]=halfDown(j*f);
-      if(mb!==null&&rj!==null&&mb<0&&mb<rj)lower[k]=halfDown(mb*f);});
-    // A contradictory positive summary must not hide depression in the complete beats. Keep the existing upward check otherwise.
+      if(mb!==null&&rj!==null&&mb<rj)lower[k]=halfDown(mb*f);});
+    // A higher summary can hide depression or a near-baseline pattern in the complete beats. Keep the upward check otherwise.
     if(st.decision==="not_met"&&Object.keys(lower).length){const c=JSON.parse(JSON.stringify(d));
-      Object.keys(lower).forEach(k=>{if(c.leads[k])c.leads[k].j_mm=lower[k]/lookF(d);});
+      Object.entries({...values,...lower}).forEach(([k,j])=>{if(c.leads[k])c.leads[k].j_mm=j/lookF(d);});
       if(evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value}).decision!=="not_met")Object.assign(values,lower);}
     const second=k=>values[k]??null;
     const look=lookRecord(d,leads,k=>J(k),second,"look",k=>{const r=Lr[k]||{};
@@ -4640,7 +4878,10 @@ ${dyn}`;}
   // A second look that disagrees never hides anything: the decision can only move towards "consult".
   function lookDecide(d){const look=d._look,st=d.stemi;
     if(look&&look.done&&look.gain&&st&&!st._gainNote){st._gainNote=true;st.warnings=(st.warnings||[]).concat(["The two looks at this photo read a different calibration pulse ("+look.gain.a+" and "+look.gain.b+" mm/mV). Check the gain printed in the corner of the paper."]);}
-    if(!look||!look.done||!look.disagree.length)return;
+    if(!look||!look.done||!st||st.unreadable)return;
+    // A reliable half-box change can cross a pattern boundary without crossing the standard threshold.
+    const changed=look.agree.filter(k=>look.leads[k].a!==look.leads[k].b);
+    if(!look.disagree.length&&!changed.length)return;
     const dis=look.disagree,mm=v=>(v>0?"+":"")+v+" mm";const rank={not_met:0,consult:1,met:2};
     const used=(st.metLeads||[]).filter(k=>dis.includes(k));
     if(st.decision==="met"&&used.length){
@@ -4648,13 +4889,20 @@ ${dyn}`;}
       st.reasoning="The first read found ST elevation meeting criteria in "+used.join(", ")+", but a second, focused look at complete beats only measured "+used.map(k=>k+" "+mm(look.leads[k].b)).join(", ")+". Check these leads on the paper yourself and call UMOC to discuss.";
       st.warnings=["Two looks at this photo disagree about ST elevation in "+used.join(", ")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);return;}
     // The second look measured MORE than the first read: re-run the criteria with its values; an upgrade means consult.
-    try{const c=JSON.parse(JSON.stringify(d));const f=lookF(d);dis.forEach(k=>{if(c.leads&&c.leads[k])c.leads[k].j_mm=look.leads[k].b/f;});
-      const alt=evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value});
-      if(rank[alt.decision]>rank[st.decision]){const down=dis.some(k=>look.leads[k].b<look.leads[k].a);
+    try{const check=keys=>{const c=JSON.parse(JSON.stringify(d)),f=lookF(d);
+        keys.forEach(k=>{if(c.leads&&c.leads[k])c.leads[k].j_mm=look.leads[k].b/f;});
+        return evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value});};
+      const full=check(dis.concat(changed));
+      // Preserve the existing caution if substituting disputed values alone changes the result.
+      const alt=dis.length&&changed.length&&rank[full.decision]<=rank[st.decision]?check(dis):full;
+      if(rank[alt.decision]>rank[st.decision]){
+        if(alt===full){changed.forEach(k=>{look.leads[k].agree=false;dis.push(k);delete d.leads[k].look_ok;d.leads[k].look_check=true;});
+          look.agree=look.agree.filter(k=>!changed.includes(k));}
+        const down=dis.some(k=>look.leads[k].b<look.leads[k].a);
         st.decision="consult";st.criterion=down?"Second look found lower ST measurements":"Second look found more ST elevation";
-        st.reasoning="The first read measured "+dis.map(k=>k+" "+mm(look.leads[k].a)).join(", ")+", but a second, focused look at complete beats measured "+dis.map(k=>k+" "+mm(look.leads[k].b)).join(", ")+", which would "+(alt.decision==="met"?"meet":"come close to")+" the activation criteria. Check these leads on the paper and call UMOC to discuss.";
+        st.reasoning="The first read measured "+dis.map(k=>k+" "+mm(look.leads[k].a)).join(", ")+", but a second, focused look at complete beats measured "+dis.map(k=>k+" "+mm(look.leads[k].b)).join(", ")+". The second measurements would trigger "+S(alt.criterion)+". Check these leads on the paper and call UMOC to discuss.";
         st.warnings=["Two looks at this photo disagree about ST measurements in "+dis.join(", ")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);}
-      else{const lower=rank[alt.decision]<rank[st.decision];
+      else if(dis.length){const lower=rank[alt.decision]<rank[st.decision];
         st.warnings=(st.warnings||[]).concat(["Second look disagreed on "+dis.map(k=>k+" ("+mm(look.leads[k].a)+" first read, "+mm(look.leads[k].b)+" on complete beats)").join(", ")+". "+(lower?"With the second look's value"+(dis.length>1?"s":"")+" the decision would be "+(DEC_TXT[alt.decision]||alt.decision)+"; the first read's value is kept so that nothing is hidden.":"Neither value changes the decision.")+" Check "+(dis.length>1?"these leads":"this lead")+" on the paper."]);}}
     catch(e){}}
   // Two full reads (Double-check, or the fast read followed by the thorough read) act as each other's second look.
@@ -4875,7 +5123,9 @@ ${dyn}`;}
   }
   // Turn the AI's raw answer(s) into the report (also used when picking up a read after the app was closed).
   // Did this one read, on its own, find modified Sgarbossa (numbers + named)? Used to require 2 reads.
-  function readCands(d){try{const c=JSON.parse(JSON.stringify(d));prep(c);applyPaper(c);applyMonitorSTJ(c);applyMonitorAxis(c);applyMonitorStatement(c);applyDevice(c);return evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value}).cands||[];}catch(e){return [];}}
+  function readCands(d,details=false){try{const c=JSON.parse(JSON.stringify(d));prep(c);applyPaper(c);applyMonitorSTJ(c);applyMonitorAxis(c);applyMonitorStatement(c);applyDevice(c);
+      const st=evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value});
+      return details?st:(st.cands||[]);}catch(e){return details?{}:[];}}
   function sgbCand(d){return readCands(d).some(n=>/Sgarbossa/.test(n));}
   async function settleReads(raws,mode,t0){let data,readers;const nPh=files.length;
     if(raws.length>1){const a=applyVisible(expandCompact(raws[0])),b=applyVisible(expandCompact(raws[1]));prep(a);prep(b);applyPaper(a);applyPaper(b); // 7.10: a reader that did not see the pulse uses the crew's gain, not 10
@@ -4899,7 +5149,17 @@ ${dyn}`;}
     // 7.10: the lead check may have answered while the printed-table check was waited for: it is used, not lost
     if(!data._inv&&isNetlify){try{const inv2=await withinMs(leadInventory(files.slice(0,maxCount),0),60);if(Array.isArray(inv2)&&inv2.length){data._inv=inv2;data._invFail="";data._late=(data._late||[]).filter(x=>x!=="inv");}}catch(e){}}
     // Count only independent findings, with the same visible leads and confirmed printed numbers as the decision.
-    if(readers){const [ca,cb]=readers.map(r=>readCands(applyVisible(Object.assign(r,{_inv:data._inv,_stjv:data._stjv,_nPhotos:nPh}))));
+    if(readers){const facts=readers.map(r=>readCands(applyVisible(Object.assign(r,{_inv:data._inv,_stjv:data._stjv,_nPhotos:nPh})),true));
+      const [ca,cb]=facts.map(x=>x.cands||[]);
+      data._independentHits=[...new Set(facts.flatMap(x=>x.patternHits||[]))];
+      const [ka,kb]=facts.map(x=>x.sgbKeys||[]);
+      data._sgbReasons=[...new Set(ka.concat(kb))];data._sgbSupport=ka.filter(k=>kb.includes(k));
+      if(ka.length&&kb.length&&!data._sgbSupport.length)data._disagree.push("Sgarbossa "+data._sgbReasons.join(" vs "));
+      if(data._otherShape){
+        const alt=JSON.parse(JSON.stringify(data));
+        for(const [k,shape] of Object.entries(alt._otherShape))Object.assign(alt.leads[k],shape);
+        data._shapeHits=readCands(applyVisible(alt),true).patternHits||[];
+        delete data._otherShape;}
       data._votesOther=ca.filter(n=>cb.includes(n));data._soloCands=[...new Set(ca.concat(cb))];}
     const out=finishRead(data,mode,t0);
     if(raws.length>1&&!blocked(out)){try{const pt={age:parseInt($("age").value,10),sex:$("sex").value};
@@ -4934,12 +5194,12 @@ ${dyn}`;}
   // The medic is working in THIS tab (age, sex, device, photos, Analyze): it takes the saved session over.
   function sessClaim(){if(!sessReady)return;let o=sessGet();if(o.owner===TAB)return;if(o.owner&&sessLive(o))o={};
     const p=ptNow();o.owner=TAB;o.photoOwner=TAB+"-"+fileEpoch;o.age=p.age;o.sex=p.sex;o.pacer=p.pacer;o.at=Date.now();
-    if(lastReport&&!busy){try{o.report={data:JSON.parse(JSON.stringify(lastReport)),at:Date.now()};}catch(e){}}
+    if(lastReport&&!busy){try{o.report={v:APP_VERSION,data:JSON.parse(JSON.stringify(lastReport)),at:Date.now()};}catch(e){}}
     sessPut(o);sessPhotos();}
   function sessPatient(){if(!sessReady&&!(busy&&sessGet().owner===TAB))return;sessEdit(o=>{o.age=$("age").value;o.sex=$("sex").value;o.pacer=cx.pacer||"";o.at=Date.now();});}
   function sessPend(pd){sessEdit(o=>{o.pend=pd;if(pd)o.report=null;});}
   function sessJob(id,run){sessEdit(o=>{if(o.pend&&o.pend.run===run)o.pend.ids=(o.pend.ids||[]).concat([id]);});}
-  function sessReport(d){sessEdit(o=>{try{o.report={data:JSON.parse(JSON.stringify(d)),at:Date.now()};}catch(e){o.report=null;}});cachePut(d);}
+  function sessReport(d){sessEdit(o=>{try{o.report={v:APP_VERSION,data:JSON.parse(JSON.stringify(d)),at:Date.now()};}catch(e){o.report=null;}});cachePut(d);}
   // The photos are saved together with their owner and their fingerprints, so a saved result can be matched to them.
   function sessPhotos(){if(!sessReady)return;clearTimeout(photoSave);photoSave=setTimeout(async()=>{const n=++photoSeq,ep=fileEpoch,owner=sessGet().photoOwner||TAB,list=files.slice(0,maxCount);let h=[];try{h=await Promise.all(list.map(fpOf));}catch(e){}
     const o=sessGet();if(n!==photoSeq||ep!==fileEpoch||o.owner!==TAB||(o.photoOwner||TAB)!==owner)return;idb.set("photos",{owner,files:list,h,review:window.__egReview?.snapshot()});sessPatient();},300);}
@@ -5005,7 +5265,12 @@ ${dyn}`;}
     if(pd){sessPend(null);if(files.length)setStatus("The app was closed before the reading started. Your photos are still here: tap Analyze ECG.");return;}
     const rp=o.report;
     // 7.8: a saved result comes back only with the photos it was read from (same fingerprints, same number of photos).
-    let rpOK=!!(rp&&rp.data&&Date.now()-rp.at<SESS_MAX&&files.length);
+    // Older sessions overlay their saved decision on evaluate(). Do not
+    // restore an obsolete confirmation, even when the photo hash matches.
+    const oldOnset=Array.isArray(rp?.data?.stemi?.omi)&&rp.data.stemi.omi.some(x=>x?.confirmed&&/bifascicular/i.test(x.n));
+    // Saved decisions overlay a fresh evaluation. Never carry one across a rule update.
+    const oldRules=rp&&rp.v!==APP_VERSION;
+    let rpOK=!!(rp&&rp.data&&!oldRules&&!oldOnset&&Date.now()-rp.at<SESS_MAX&&files.length);
     if(rpOK){let hs=[];try{hs=await Promise.all(files.map(fpOf));}catch(e){}const dh=rp.data._h;rpOK=Array.isArray(dh)&&dh.length===hs.length&&dh.every((x,i)=>!!x&&x===hs[i]);}
     if(!unchanged())return;
     if(rp&&!rpOK)sessEdit(x=>{x.report=null;});
@@ -5022,6 +5287,8 @@ ${dyn}`;}
       resumeSide(d);
       if(!blocked(d)&&!samePt(d._pt,ptNow())){reEvalHook&&reEvalHook();if(lastReport!==d||report.hidden)render(d);}else render(d);
       setStatus("Your last result is back (the app was closed). Tap New patient to start a new one.");return;}
+    if(oldOnset&&files.length){setStatus("The previous alert could not establish when the block began. Call UMOC now. Your photos are here for a new analysis.",{err:true});return;}
+    if(oldRules&&files.length){setStatus("The app was updated. Your photos are still here. Review them and analyze again for a new result.",{err:true});return;}
     if(files.length&&patientOK())setStatus("Your patient is back (the app was closed). Tap Analyze ECG.");
     else if(!files.length&&patientOK()&&!busy)setStatus("Age and sex are back (the app was closed). Add an ECG image."); // 7.11
   }
@@ -5196,7 +5463,7 @@ ${dyn}`;}
     const bbb=S((d.conduction||{}).bbb);
     // LBBB / paced: the standard mm thresholds don't apply. ST normally goes the OPPOSITE way to the QRS
     // ("discordant", expected). Only concordant ST, or ST/S ≥25%, is highlighted (modified Sgarbossa).
-    const lb=typeof r.wide==="boolean"?r.wide:/LBBB|paced/i.test(bbb);const lvhNA=r.lvh===true;
+    const lb=typeof r.wide==="boolean"?r.wide:/LBBB|paced/i.test(bbb);const lvhNA=r.lvh===true||r.standardDisputed;
     const wrap=el("div");const g=el("div","leadmap");const cnt={ste:0,sub:0,std:0,chk:0};
     order.forEach(k=>{
       const o=L[k]||{},j=J(k),t=S(o.t).toLowerCase(),qp=S(o.qrs).toLowerCase(),qm=Number(o.qrs_mm)||0;
@@ -5204,16 +5471,16 @@ ${dyn}`;}
       if(j===null){cls+=" unclear";line="not in photo";}
       else{line=(j>0?"+":j<0?"−":"")+Math.abs(j)+" mm";
         if(lb){
-          const conc=(qp==="positive"&&j>=1)||(qp==="negative"&&j<=-1&&["V1","V2","V3"].includes(k));
-          const exc=qp==="negative"&&j>=1&&qm>0&&j/(qm*(Number(r.f)>0?Number(r.f):1))>=0.25;
+          const conc=clearQrs(qm)&&((qp==="positive"&&j>=1)||(qp==="negative"&&j<=-1&&["V1","V2","V3"].includes(k)));
+          const exc=qp==="negative"&&j>=1&&clearQrs(qm)&&j/(qm*(Number(r.f)>0?Number(r.f):1))>=0.25;
           const disc=(qp==="positive"&&j<0)||(qp==="negative"&&j>0);
           if(conc){cls+=j>0?" ste":" std";badge="concordant";}
           else if(exc){cls+=" ste";badge="ST/S ≥25%";}
-          else if(disc&&Math.abs(j)>=0.5){cls+=" disc";badge="expected";bcls="need dexp";}
+          else if(clearQrs(qm)&&disc&&Math.abs(j)>=0.5){cls+=" disc";badge="expected";bcls="need dexp";}
         }else{
           // 7.5: with LVH the standard cut-offs are not valid, so a lead over the cut-off is amber "check", not red "meets".
           if(j>=thr(k))cls+=((r.edge||[]).includes(k)||lvhNA)?" edge":" ste";else if(j<=-0.5)cls+=" std";else if(j>=0.5)cls+=" sub";
-          if(k==="V2"||k==="V3"||j>=0.5)badge=(lvhNA&&j>=thr(k))?"LVH: not valid":"needs ≥"+thr(k);
+          if(k==="V2"||k==="V3"||j>=0.5)badge=(lvhNA&&j>=thr(k))?(r.standardDisputed?"Check eligibility":"LVH: not valid"):"needs ≥"+thr(k);
           if(o.stj_exact&&j<thr(k)&&j>=thr(k)-0.1){badge="just below ≥"+thr(k);bcls="need nearb";}
         }}
       const tx=tExpected(d,k);const tAbn=j!==null&&["inverted","biphasic","hyperacute"].includes(t)&&!tx;
@@ -5224,7 +5491,7 @@ ${dyn}`;}
       const box=el("div",cls);box.appendChild(el("b",null,k));
       if(j===null)box.appendChild(el("span",null,line));else{const jv=el("span","jv",line.replace(" mm",""));jv.appendChild(el("small",null," mm"));box.appendChild(jv);}
       if(badge)box.appendChild(el("span",bcls,badge));
-      if(cls.includes(" edge"))box.appendChild(el("span","chkline","at cut-off"));
+      if(cls.includes(" edge")&&!lvhNA&&(r.edge||[]).includes(k))box.appendChild(el("span","chkline","at cut-off"));
       if(lkPend)box.appendChild(el("span","lk2","2nd look…"));
       else if(lkx){const x=look.leads[k];const mm=v=>(v>0?"+":v<0?"−":"")+Math.abs(v)+" mm";box.appendChild(el("span","lk2",(look.src==="look"?"2nd look ":"reads ")+(look.src==="look"?mm(x.b):mm(x.a)+" / "+mm(x.b))));box.appendChild(el("span","chkline","check this lead"));}
       else if(lkok)box.appendChild(el("span","lk2",look.src==="look"?"✓ 2 looks":"✓ 2 reads"));
@@ -5329,6 +5596,14 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
+    {v:"7.13.4",d:"2 Jan 2027",t:"ECG evidence and reader agreement",i:[
+      "After an app update, review your saved photos and analyze again. Results from earlier versions no longer reopen.",
+      "Compare the same leads and recordings across reads. Keep disputed printed measurements and waveform findings visible for review.",
+      "Use consistent units for ECG intervals and preserve disagreements in the alerts and handover. Clinical review pending."
+    ]},
+    {v:"7.13.3",d:"1 Jan 2027",t:"Bifascicular block and onset",i:[
+      "A single recording cannot establish when a bifascicular block began. The report and handover keep the UMOC alert without calling this a confirmed OMI pattern."
+    ]},
     {v:"7.13.2",d:"1 Jan 2027",t:"Photo review and blur warnings",i:[
       "Possible blur shows a warning. Verify the trace and labels before confirming. The review uses the original proportions, and analysis uses the selected source photos."
     ]},
@@ -5796,7 +6071,7 @@ ${dyn}`;}
     {const IC={met:SV('<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>'),consult:PHONE,not_met:SV('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'),wait:SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')};
       const top=el("div","dz-top"),ic=el("span","dz-ic"),tx=el("div");ic.innerHTML=(pending||checking)?IC.wait:IC[dec];
       const big=checking?"Checking…":pending?"Possible STEMI":dec==="met"?"YES":st.unreadable?"No reading":st.retake?"Retake ECG":dec==="consult"?"Consult UMOC":"NO";
-      const sub=checking?"First reading only. A second check is in progress.":pending?"Confirming with a second read…":dec==="met"?"Activate STEMI pathway"+(d._confirmedYes?" · confirmed by 2 reads":""):st.unreadable?"Retake the photo and analyze again":st.retake?"Record a new 12-lead and analyze again":st.child?"Under 16: call UMOC":dec==="consult"?"Criteria not fully met":st.incomplete?"In the "+(12-(st.missing||[]).length)+" leads shown — incomplete":"";
+      const sub=checking?"First reading only. A second check is in progress.":pending?"Confirming with a second read…":dec==="met"?"Activate STEMI pathway"+(d._confirmedYes?" · 2 reads agree on ST findings":""):st.unreadable?"Retake the photo and analyze again":st.retake?"Record a new 12-lead and analyze again":st.child?"Under 16: call UMOC":dec==="consult"?(st.lvh?"Standard ST thresholds may be misleading":"Criteria not fully met"):st.incomplete?"In the "+(12-(st.missing||[]).length)+" leads shown — incomplete":"";
       tx.appendChild(el("div","a"+(big.length>3?" long":""),big));if(sub)tx.appendChild(el("p","dz-sub",sub));top.append(ic,tx);box.appendChild(top);}
     if(dec!=="met"&&st.incomplete&&!st.unreadable)box.appendChild(el("p","pend","Only "+(12-(st.missing||[]).length)+" of 12 leads are in this photo ("+(st.missing||[]).join(", ")+" missing). Add the missing page and analyze again before ruling out STEMI."));
     if(pending)box.appendChild(el("p","pend",'A second, deeper read is checking this photo (about 45 s). If the monitor\'s own report says STEMI, or the patient is unstable, call UMOC now.'));
@@ -5815,9 +6090,9 @@ ${dyn}`;}
     report.appendChild(card("Lead-by-lead read",leadMap(d))); // 5.8: straight under the decision
     if(st.omi&&st.omi.length){const ob=el("div","omibox");ob.setAttribute("role","alert");
       const conf=st.omi.filter(x=>x.confirmed);
-      ob.appendChild(el("p","q","OMI pattern seen"));
+      ob.appendChild(el("p","q",conf.length?"OMI pattern seen":"OMI review"));
       ob.appendChild(el("div","a",conf.length?"Can activate via UMOC":"Possible OMI pattern: discuss with UMOC"));
-      ob.appendChild(el("p",null,"Not an automatic activation. These occlusion patterns from your workbook were found; call UMOC to discuss STEMI PPCI activation."));
+      ob.appendChild(el("p",null,conf.length?"Not an automatic activation. Call UMOC to discuss STEMI PPCI activation.":"These findings need review. Call UMOC now to discuss possible activation."));
       // Confirmed patterns are highlighted; possible ones are listed quietly underneath.
       conf.forEach(x=>{const h=el("div","omi-hit");const t=el("div","omi-hit-top");t.appendChild(el("span","omi-tag",x.tag||"✔ CONFIRMED"));t.appendChild(el("b",null,x.n));h.appendChild(t);if(x.why)h.appendChild(el("p",null,x.why));ob.appendChild(h);});
       const poss=st.omi.filter(x=>!x.confirmed);
@@ -5826,11 +6101,16 @@ ${dyn}`;}
       report.appendChild(ob);}
     {const ns=nextSteps(d);if(ns.length){const x=el("div","xleads");x.appendChild(el("h3",null,"Next ECG steps"));x.appendChild(list(ns));report.appendChild(x);}}
     {const pr=d.printed||{},pa=parseInt(pr.age,10),ps=S(pr.sex).trim().toUpperCase(),ea=parseInt($("age").value,10),es=$("sex").value;
-      const mm=[];{const cut=es==="Male"&&pa>0&&ea>=0&&v23Of({age:pa,sex:es})!==v23Of({age:ea,sex:es}); // 7.9: one year matters when it crosses 40
+      const mm=[];
+      const copies=[{pa,ps},...(d._printedPatients||[]).map(p=>({pa:parseInt(p.age,10),ps:S(p.sex).trim().toUpperCase()}))];
+      for(const {pa,ps} of copies){
+        {const cut=es==="Male"&&pa>0&&ea>=0&&v23Of({age:pa,sex:es})!==v23Of({age:ea,sex:es}); // 7.9: one year matters when it crosses 40
         const ageBand=pa>0&&ea>=0&&(pa<16)!==(ea<16);
         if(pa>0&&ea>=0&&(Math.abs(pa-ea)>1||cut||ageBand))mm.push("age "+pa+" (you entered "+ea+")"+(ageBand?", crossing the under-16 rule":cut?": this changes the V2–V3 cut-off":""));}
       if(/^(M|MALE)$/.test(ps)&&es==="Female")mm.push("sex M (you entered Female)");if(/^(F|FEMALE)$/.test(ps)&&es==="Male")mm.push("sex F (you entered Male)");
-      if(mm.length)st.warnings=["Printout shows "+mm.join(" and ")+". The V2–V3 threshold depends on age and sex. Check the patient details and analyze again."].concat(st.warnings||[]);}
+      }
+      if(mm.length){const msg="Printout shows "+[...new Set(mm)].sort().join(" and ")+". The V2–V3 threshold depends on age and sex. Check the patient details and analyze again.";
+        if(!(st.warnings||[]).includes(msg))st.warnings=[msg].concat(st.warnings||[]);}}
     if(d._lowv&&!(st.warnings||[]).includes(d._lowv))st.warnings=[d._lowv].concat(st.warnings||[]);
     {const rot=Number(d._rot||d.rot)||0;if([90,180,270].includes(rot)){
       // 5.0: when the lead check confirmed every lead the right way up, a small grey note is enough.
@@ -5876,8 +6156,8 @@ ${dyn}`;}
       const KEY={"i":"stemi","ii":"post","iii":"lcx","iv":"lm","v":"lbbbv","vi":"rbbbv","W":"wellens"};
       const PAGE={"i":"criteria","ii":"enhanced","iii":"enhanced","iv":"enhanced","v":"enhanced","vi":"enhanced","W":"criteria"};
       st.checks.forEach(c=>{const li=el("li",c.ok===true?"ck-ok":c.ok===false?"ck-no":"ck-chk");li.appendChild(el("div","claim",(c.ok===true?"✅ ":c.ok===false?"✖ ":"⚠️ ")+c.t));
-        const m=/^\((i|ii|iii|iv|v|vi|W)\)/.exec(c.t);const mo=/^\(OMI\) (?:Possible )?(.+?)(?: SEEN:|:)/.exec(c.t);const oh=mo?OMI.find(x=>x.n===mo[1]):null;
-        if(oh){const det=document.createElement("details");det.className="cfig";det.open=c.ok!==false;const sm=document.createElement("summary");sm.textContent="What "+oh.n+" looks like";det.appendChild(sm);const f=el("div","figs");oh.f.forEach(b=>f.appendChild(fig(b)));det.appendChild(f);det.appendChild(el("p","lbl",oh.d));const go=el("button","linkbtn","All OMI patterns →");go.type="button";go.onclick=()=>window.goPage("omi");det.appendChild(go);li.appendChild(det);}
+        const m=/^\((i|ii|iii|iv|v|vi|W)\)/.exec(c.t);const mo=/^\(OMI\) (?:Possible )?(.+?)(?: SEEN:|:)/.exec(c.t);const oh=mo?OMI.find(x=>x.n===mo[1]||(mo[1]==="Bifascicular block — onset unknown"&&x.n==="New-onset bifascicular block")):null;
+        if(oh){const det=document.createElement("details");det.className="cfig";det.open=c.ok!==false;const sm=document.createElement("summary");sm.textContent="What "+(oh.n==="New-onset bifascicular block"?"a bifascicular block":oh.n)+" looks like";det.appendChild(sm);const f=el("div","figs");oh.f.forEach(b=>f.appendChild(fig(b)));det.appendChild(f);det.appendChild(el("p","lbl",oh.d));const go=el("button","linkbtn","All OMI patterns →");go.type="button";go.onclick=()=>window.goPage("omi");det.appendChild(go);li.appendChild(det);}
         if(m&&FIGS[KEY[m[1]]]){const det=document.createElement("details");det.className="cfig";if(c.ok!==false)det.open=true;
           const sm=document.createElement("summary");sm.textContent="What criterion ("+m[1]+") looks like";det.appendChild(sm);
           const f=el("div","figs");FIGS[KEY[m[1]]].forEach(b=>f.appendChild(fig(b)));det.appendChild(f);
@@ -5888,7 +6168,7 @@ ${dyn}`;}
 
     const p=d.primary||{};const h=el("div","card head hd2");
     h.appendChild(el("p","k","Primary interpretation"+(d._mode==="fast"?" · fast read":d._mode==="thorough"?" · thorough read":"")));const hl=headline(d);h.appendChild(el("div","r",hl.text||"Interpretation unavailable"));if(hl.note)h.appendChild(el("p","hl-note",hl.note));
-    if(p.summary)h.appendChild(el("p",null,S(p.summary)));
+    if(p.summary)h.appendChild(el("p",null,readerText(st,p.summary)));
     {const g=glanceData(d),sts=el("div","hd-stats");const tile=(l,v,s2)=>{const t=el("div","hd-stat");t.appendChild(el("span","l",l));t.appendChild(el("span","v",v));if(s2)t.appendChild(el("span","s",s2));sts.appendChild(t);};
       tile("Rhythm",g.rhythm,g.rate);tile("Conduction",g.cond,g.qrs);h.appendChild(sts);
       if(g.other.length){const fl=el("div","hd-flags");g.other.forEach(x=>fl.appendChild(el("span",null,x)));h.appendChild(fl);}else h.appendChild(el("p","hd-none","Nothing else flagged"));}
@@ -5926,9 +6206,11 @@ ${dyn}`;}
         w.appendChild(el("p","lbl","Printed STJ level (mm)"+(nv&&!unv.length?" · confirmed"+(d._stjv&&d._stjv.found?" from a close-up by two readers":"")+(d._stjMath==="ok"?" · limb leads add up (Einthoven)":""):nv?" · "+nv+" confirmed"+(d._stjMath==="ok"?" (limb leads add up)":"")+", "+unv.length+" NOT confirmed (marked ?)":" · as copied by the AI, NOT confirmed"+(d._stjv&&d._stjv.old?": server file read.js is old":d._stjv&&d._stjv.reason?": "+d._stjv.reason:""))));w.appendChild(t);}
       if(d._photoVs){const pv=d._photoVs;const x=el("p","lbl","Photo read against the monitor's confirmed STJ numbers on this printout: average difference "+pv.mean+" mm over "+pv.n+" leads, largest "+pv.max+" mm ("+pv.lead+"). The monitor's numbers are the ones used.");x.style.marginTop="8px";w.appendChild(x);}
       const n=el("p","lbl","The monitor's automatic statement is unconfirmed. Your own reading and UMOC decide.");n.style.marginTop="8px";w.appendChild(n);
-      report.appendChild(fcard("printout","Monitor printout",w,{open:(d._stjUnverified||[]).length>0||/^(stemi|normal)$/.test(S(st._mon)),sub:pi.length?S(pi[0]).replace(/[*•]+/g," ").replace(/\s+/g," ").trim().slice(0,40):stj.length?"STJ table":""}));}
+      report.appendChild(fcard("printout","Monitor printout",w,{open:(d._stjUnverified||[]).length>0||monitorNeedsReview(st),sub:pi.length?S(pi[0]).replace(/[*•]+/g," ").replace(/\s+/g," ").trim().slice(0,40):stj.length?"STJ table":""}));}
 
-    const om=arr(d.omi_patterns);if(om.length){const w=el("div");const tags=el("div","omi");om.forEach(o=>tags.appendChild(el("span",null,o)));w.appendChild(tags);
+    // Bifascicular onset is addressed in the evaluated finding above. A raw
+    // reader tag must not reintroduce a "new-onset" diagnosis below it.
+    const om=arr(d.omi_patterns).filter(o=>!/bifascicular/i.test(o));if(om.length){const w=el("div");const tags=el("div","omi");om.forEach(o=>tags.appendChild(el("span",null,o)));w.appendChild(tags);
       om.forEach(o=>{const low=o.toLowerCase();const hit=OMI.find(x=>{const n=x.n.toLowerCase();return low.includes(n.split(" (")[0].replace(" t wave","").replace(" pattern",""))||n.includes(low);});
         if(hit){const b=el("div","pat");b.appendChild(el("b",null,hit.n));const f=el("div","figs");hit.f.forEach(x=>f.appendChild(fig(x)));b.appendChild(f);b.appendChild(el("p",null,hit.d));w.appendChild(b);}});
       const go=el("button","linkbtn","All OMI patterns →");go.type="button";go.onclick=()=>window.goPage("omi");w.appendChild(go);

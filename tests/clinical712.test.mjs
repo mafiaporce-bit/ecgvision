@@ -129,3 +129,15 @@ await check('V712-27', 'a lead from one reader retains its QRS data', async a =>
     }
   }
 });
+
+await check('V712-28', 'a lone rate and QT parameter survive Double-check', async a => {
+  const af = (hr,intervals) => F({rc:'afib'},{rate:null,pa:[hr,'irregular','absent','','90',intervals,'normal']});
+  const one = af('',''), two = af('175','400/501');
+  for (const pair of [[one,two],[two,one]]) {
+    const d = await a.settleReads(pair);
+    assert.match(d._rhythm.title, /175\/min/);
+    assert.equal(a.calcPrefill(d).rate, 175);
+    assert.equal(a.calcPrefill(d).qt, 400);
+    assert.equal(a.calcPrefill(d).qtcPrinted, 501);
+  }
+});

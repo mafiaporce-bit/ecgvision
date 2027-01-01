@@ -89,3 +89,15 @@ test('H44 A flat and upright T wave disagree despite confirmed J measurements',a
     const r=await run(mk(x),mk(y),mk('f'),table(t));eq(r.tri.lv,'amber');assert.match(r.d._disagree.join(' '),/V4 T/);
     assert.ok(!r.d._conf.why.some(x=>x.includes('agreed on every lead')));}
 });
+
+test('H16 Both readers agree on the ratio in one lead despite different QRS depths',async()=>{
+  const mk=(j,q,cal=10)=>read({V3:lead(j,'u','-',q,'s')},{bbb:'LBBB',omi:['Modified Sgarbossa'],qrs_ms:150},{cal});
+  const a=mk(1,3),b=mk(2,8);
+  for(const [x,y] of [[a,b],[b,a],[a,mk(4,16,20)],[mk(4,16,20),a]]){
+    const r=await run(x,y);eq(r.dec,'consult');
+    const pattern=r.fast.stemi.omi.find(o=>/Sgarbossa/.test(o.n));
+    assert.ok(pattern?.confirmed);assert.match(pattern.why,/V3/);
+    assert.match(r.api.leadMap(r.fast).textContent,/1 lead Sgarbossa-positive/);
+  }
+  for(const pair of [[a,mk(2,9)],[mk(2,9),a]])assert.ok(!(await run(...pair)).fast.stemi.omi.some(o=>o.confirmed));
+});

@@ -3763,6 +3763,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       if(xj!==null&&yj!==null&&["s_wave","j_wave","q","st_shape"].some(p=>x[p]!==y[p])){
         (m._otherShape=m._otherShape||{})[k]={s_wave:y.s_wave,j_wave:y.j_wave,q:y.q,st_shape:y.st_shape};}
       const qx=S(x.qrs).toLowerCase(),qy=S(y.qrs).toLowerCase();
+      // The merged J must never be paired with just the first reader's S depth.
+      // Use the same gain normalization and mean for both quantities. Confirmation
+      // still requires the same lead and rule on each original measurement.
+      if(xj!==null&&yj!==null&&qx==="negative"&&qy===qx&&clearQrs(x.qrs_mm)&&clearQrs(y.qrs_mm))
+        o.qrs_mm=(Number(x.qrs_mm)*fa+Number(y.qrs_mm)*fb)/2/fa;
       if(xj!==null&&yj!==null&&qx!==qy&&[qx,qy].every(q=>q==="positive"||q==="negative")){
         m._disagree.push(k+" QRS "+qx+" vs "+qy);o.qrs="";o.qrs_disputed=true;}
       const xt=S(x.t).toLowerCase(),yt=S(y.t).toLowerCase();

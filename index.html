@@ -4388,7 +4388,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         // A pattern created only by averaging the traces has no independent witness.
         const shapeRule=/^(Terminal QRS|Wellens|De Winter)/.test(x.n),otherShape=shapeRule&&d._shapeHits?.includes(x.n);
         const shapeConflict=shapeRule&&d._shapeHits&&!!x.hit!==otherShape;
-        if(!blocker&&!x.sgb&&(shapeConflict||(x.hit&&d._independentHits&&!d._independentHits.includes(x.n)))){
+        // Small photo patterns already request a separate read below. Preserve that route.
+        const independentRequired=!x.small||x.small.keys.every(k=>r.exact&&r.exact(k));
+        if(!blocker&&!x.sgb&&(shapeConflict||(independentRequired&&x.hit&&d._independentHits&&!d._independentHits.includes(x.n)))){
           any=true;const why=shapeConflict?"The waveform descriptions disagree. Check the paper and discuss with UMOC.":"Neither original read shows this whole pattern. Check the paper and discuss with UMOC.";
           r.omi.push({n:x.n,why,confirmed:false});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+". "+why});
           up("consult","Reads disagree on "+x.n,why);return;}

@@ -101,3 +101,15 @@ test('H16 Both readers agree on the ratio in one lead despite different QRS dept
   }
   for(const pair of [[a,mk(2,9)],[mk(2,9),a]])assert.ok(!(await run(...pair)).fast.stemi.omi.some(o=>o.confirmed));
 });
+
+test('H14 Preserve the second look for small patterns found only in a blend',async()=>{
+  const mk=L=>read(L,{omi:['Aslanger']});
+  const a=mk({III:1,V1:1}),b=mk({III:1,V4:-1}),c=mk({III:1,V1:.5,V4:-.5});
+  for(const pair of [[a,b],[b,a]]){
+    const r=await run(...pair,c);
+    assert.ok(r.api.needsThorough(r.fast));
+    const p=r.s.omi.find(x=>/Aslanger/.test(x.n));
+    assert.ok(p&&!p.confirmed);assert.match(p.why,/found by one read only/);eq(r.dec,'not_met');
+  }
+  assert.ok((await run(c,c,c)).s.omi.some(x=>/Aslanger/.test(x.n)&&x.confirmed));
+});

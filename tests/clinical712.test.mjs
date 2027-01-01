@@ -141,3 +141,18 @@ await check('V712-28', 'a lone rate and QT parameter survive Double-check', asyn
     assert.equal(a.calcPrefill(d).qtcPrinted, 501);
   }
 });
+
+await check('V712-29', 'age mismatch warns across the under-16 boundary', async () => {
+  const start = page.indexOf('    {const pr=d.printed||{},pa=parseInt(pr.age,10)');
+  const end = page.indexOf('    if(d._lowv&&',start);
+  assert.ok(start > 0 && end > start);
+  const renderWarning = new Function('d','$','S','v23Of','const st=d.stemi;\n' + page.slice(start,end));
+  for (const [age,printed,warning] of [[16,15,true],[15,16,true],[17,16,false]]) {
+    const env = {age,sex:'Female'}, a = app(env);
+    const raw = F({L:{V4:2,V5:2},pm:{age:String(printed),sex:'F'}});
+    const d = await a.confirm(await a.settleReads([raw]),raw);
+    assert.equal(d.stemi.decision, age < 16 ? 'consult' : 'met');
+    renderWarning(d, k => ({value:String(env[k])}), String, a.v23Of);
+    assert.equal(d.stemi.warnings.some(x=>x.includes('Printout shows age')),warning);
+  }
+});

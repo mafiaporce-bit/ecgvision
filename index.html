@@ -5714,7 +5714,8 @@ ${dyn}`;}
     {const ns=nextSteps(d);if(ns.length){const x=el("div","xleads");x.appendChild(el("h3",null,"Next ECG steps"));x.appendChild(list(ns));report.appendChild(x);}}
     {const pr=d.printed||{},pa=parseInt(pr.age,10),ps=S(pr.sex).trim().toUpperCase(),ea=parseInt($("age").value,10),es=$("sex").value;
       const mm=[];{const cut=es==="Male"&&pa>0&&ea>=0&&v23Of({age:pa,sex:es})!==v23Of({age:ea,sex:es}); // 7.9: one year matters when it crosses 40
-        if(pa>0&&ea>=0&&(Math.abs(pa-ea)>1||cut))mm.push("age "+pa+" (you entered "+ea+")"+(cut?": this changes the V2–V3 cut-off":""));}
+        const ageBand=pa>0&&ea>=0&&(pa<16)!==(ea<16);
+        if(pa>0&&ea>=0&&(Math.abs(pa-ea)>1||cut||ageBand))mm.push("age "+pa+" (you entered "+ea+")"+(ageBand?", crossing the under-16 rule":cut?": this changes the V2–V3 cut-off":""));}
       if(/^(M|MALE)$/.test(ps)&&es==="Female")mm.push("sex M (you entered Female)");if(/^(F|FEMALE)$/.test(ps)&&es==="Male")mm.push("sex F (you entered Male)");
       if(mm.length)st.warnings=["Printout shows "+mm.join(" and ")+". The V2–V3 threshold depends on age and sex. Check the patient details and analyze again."].concat(st.warnings||[]);}
     if(d._lowv&&!(st.warnings||[]).includes(d._lowv))st.warnings=[d._lowv].concat(st.warnings||[]);

@@ -4408,7 +4408,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       else{const have=Array.isArray(v)?v.map(normLead).filter(Boolean):[];hit=have.length>0&&LEADS.some(k=>{const o=cur.leads&&cur.leads[k];return o&&o.present!==false&&typeof o.j_mm==="number"&&!have.includes(k);});}
       if(!hit||lateDone.has(p)){if(!report.hidden&&!busy){if(!hit&&!cur._late.length)sessReport(cur);const y=window.scrollY;try{render(cur);}catch(e){}window.scrollTo({top:y});}return;}
       lateDone.add(p);
-      const k0=cur._fpKey;bgCancel();lookCancel();lastReport=null;report.hidden=true;report.textContent="";sessEdit(o=>{o.report=null;});cacheDrop(k0);
+      const k0=cur._fpKey;bgCancel();lookCancel();if(typeof LV!=="undefined"&&LV.on)lvClose();lastReport=null;report.hidden=true;report.textContent="";sessEdit(o=>{o.report=null;});cacheDrop(k0);
       setStatus(kind==="stj"?"The printed STJ check finished after the result was shown. Reading again with it…":"The lead check finished after the result was shown and does not find every lead that was read. Reading again…",{pulse:true});
       forceRead=true;runRead("fast");};fire();}).catch(()=>{});}
   async function invFor(d){
@@ -5666,6 +5666,7 @@ ${dyn}`;}
   // 7.7: the same notice on top of every result, so it is seen together with the YES / NO.
   function testOnly(){const n=el("div","testonly");n.setAttribute("role","note");n.appendChild(el("b",null,"TESTING ONLY"));n.appendChild(el("p",null,"Do not act on this answer. It can be wrong. Follow the STEMI protocol, read the paper ECG and call UMOC."));return n;}
   function render(d){
+    if(LV.on)lvClose(); // the viewer contains a snapshot of the previous report
     // 7.9: the calculators are open while the reading changes: they are filled in again from the new reading.
     try{if(window.__page&&window.__page()==="calc"&&window.__calcShow){window.__calcShow();toast("The reading was updated: the calculators were filled in again. Check your own answers.");}}catch(e){}
     report.textContent="";report.appendChild(testOnly());

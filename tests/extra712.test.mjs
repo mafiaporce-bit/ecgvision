@@ -81,3 +81,16 @@ await kase("V712-34","only the measured serial photo gets result labels",async()
   assert.equal(get("lvImg").src,"A");
   assert.equal(run.LV.tiles[0].val,"+2");
 });
+
+await kase("V712-35","an open viewer drops old values on a replacement report",async()=>{
+  const LV={on:true,tiles:[{k:"V4",val:"+2"}]};
+  const render=new Function("LV",`
+    const window={},report={appendChild(){}},testOnly=()=>{},card=()=>{},el=()=>{};
+    const lvClose=()=>{LV.on=false;},toast=()=>{};
+    ${section("function render(d)","  // 7.2: order of the top")}
+    }
+    return render;
+  `)(LV);
+  render({_serialMismatch:true,stemi:{criterion:"Different recordings",reasoning:"No reading"}});
+  assert.equal(LV.on,false);
+});

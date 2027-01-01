@@ -4293,7 +4293,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const rot=Number(d&&(d._rot||d.rot))||0;
     if([90,180,270].includes(rot)){
       const seen=Array.isArray(d.visible_leads)?d.visible_leads.map(normLead).filter(Boolean):LEADS,have=new Set((inv||[]).map(normLead));
-      if(!inv||seen.some(k=>!have.has(k))){const up=await withinMs(leadInventory(list,rot),6000);
+      if(!inv||seen.some(k=>!have.has(k))){const up=await leadInventory(list,rot); // This request has its own 40 s timeout. A partial list can omit the only pair.
         if(Array.isArray(up)&&up.length){inv=[...new Set([...(inv||[]),...up])];d._invUpright=true;}}}
     if(d)d._invFail=(!inv&&isNetlify)?((invCache&&invCache.fail&&(invCache.fail[0]||invCache.fail[rot]))||"it did not finish in time"):"";
     return inv;}

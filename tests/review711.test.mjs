@@ -76,3 +76,23 @@ await kase("V711-33", "late conflicting table rechecks the decision", async () =
   assert.equal((await app({stj}).settleReads([F()])).stemi.decision,"consult");
 });
 
+
+await kase("V711-35", "rotated inventory retains restored leads", async () => {
+  const {app, F, LEADS} = await import("./probe711.mjs");
+  const first = LEADS.filter(k=>k!=="V4" && k!=="V5");
+  const invFor = new Function("LEADS",`
+    const files=[{}],maxCount=5,isNetlify=true,normLead=k=>k,lateSide=()=>{};
+    const leadInventory=(files,rot)=>Object.assign(Promise.resolve(rot?LEADS:LEADS.filter(k=>!["V4","V5"].includes(k))),{ms:rot?7000:0});
+    const withinMs=(p,ms)=>p.ms>ms?Promise.resolve(null):p;
+    ${section("async function invFor(", "async function stjFor(")}
+    return invFor;
+  `)(LEADS);
+  const inv=await invFor({_rot:90, visible_leads:LEADS});
+  const raw=F({L:{V4:2,V5:2}},{rot:90});
+  assert.equal((await app({inv:first}).settleReads([raw])).stemi.decision, "not_met");
+  assert.ok(inv.includes("V4") && inv.includes("V5"));
+  const a=app({inv}), d=await a.settleReads([raw]);
+  assert.equal(a.needsThorough(d),true);
+  assert.equal((await a.confirm(d,raw)).stemi.decision,"met");
+});
+

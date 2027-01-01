@@ -2798,9 +2798,16 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   const rateNum=x=>{const m=/(\d{2,3})/.exec(S(x));const v=m?+m[1]:0;return v>=20&&v<=300?v:0;};
   function printedRate(d){return rateNum(d&&d.printed&&d.printed.hr);}
   function paRate(d){return rateNum(d&&d.parameters&&d.parameters.rate&&d.parameters.rate.value);}
-  function rateConflict(...reads){const rates=reads.flatMap(d=>[Number(d.rate_bpm),printedRate(d),paRate(d),...(d._rateClash||[])]).filter(x=>x>0);
-    const lo=Math.min(...rates),hi=Math.max(...rates);return hi-lo>10?[lo,hi]:null;}
-  function alertRate(d){const conflict=rateConflict(d);return conflict?conflict[1]:Number(d.rate_bpm)||printedRate(d)||paRate(d)||null;}
+  function rateConflict(...reads){
+    const rates=reads.flatMap(d=>[Number(d.rate_bpm),printedRate(d),paRate(d),...(d._rateClash||[])]).filter(x=>x>0);
+    const lo=Math.min(...rates),hi=Math.max(...rates);
+    // Small differences still matter when an alert, wide-QRS confidence or device rule changes.
+    return hi-lo>10||(lo<40&&hi>=40)||(lo<=100&&hi>100)||(lo<=120&&hi>120)||(lo<=130&&hi>130)||(lo<150&&hi>=150)?[lo,hi]:null;}
+  function alertRate(d){
+    const clash=rateConflict(d);
+    if(!clash)return Number(d.rate_bpm)||printedRate(d)||paRate(d)||null;
+    const [lo,hi]=clash;
+    return hi-lo<=10&&lo<40&&hi>=40&&d.rhythm_class==="sinus_brady"?lo:hi;}
   function displayRate(d){const conflict=rateConflict(d),rate=alertRate(d);
     return conflict?"Rates disagree ("+conflict.join(" and ")+"/min). Check rate.":rate?rate+"/min":"";}
   // "400/501", "QT/QTc 400/501 ms", "QT 400 QTc 501", "QTc: 0.501 s", "501" -> {qt, qtc}. A lone "QT 520 ms" is a QT, not a QTc.
@@ -3679,6 +3686,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       st.warnings=["Printed STJ numbers could not be confirmed and would change the result ("+ks.join(", ")+"). Read them on the paper."].concat(st.warnings||[]);
       (st.checks=st.checks||[]).push({ok:null,t:"(Printed STJ) Not confirmed in "+ks.join(", ")+", and the answer depends on them: the result is 'consult' until the table is read on the paper."});return true;}catch(e){return false;}}
   // Double-check: merge two independent reads; disagreements lower confidence and are shown.
+  function reconcileRhythm(out,a,b){
+    out._rateClash=rateConflict(a,b);
+  }
   function mergeReads(a,b){
     const m=JSON.parse(JSON.stringify(a));m._double=true;m._disagree=[];m._srv2=b._srv||null;m._overlap=0; // _overlap: leads measured by BOTH readers
     const fa=lookF(a),fb=lookF(b);{const ga=Number(a.calibration&&a.calibration.mm_per_mv),gb=Number(b.calibration&&b.calibration.mm_per_mv);
@@ -3704,8 +3714,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         m._rhythmClash=[ra,rb].map(x=>RC_TXT[x]||x).sort().join(" / ");
       const fa=a.flags||{},fb=b.flags||{};m.flags=Object.assign({},fb,fa);["delta_wave","brugada","hyperk","pericarditis","early_repol","pacer_spikes","capture_failure","diffuse_std_avr"].forEach(k=>{if(!!fa[k]!==!!fb[k])m._disagree.push("flag "+k);m.flags[k]=!!(fa[k]||fb[k]);});
       if(ra!==rb&&(ra==="paced"||rb==="paced"))m.rhythm_class="paced"; // 7.10: a paced rhythm seen by one reader is kept
-      m._rateClash=rateConflict(a,b);if(!m.rate_bpm&&b.rate_bpm)m.rate_bpm=b.rate_bpm;
-      {const r1=Number(a.rate_bpm)||0,r2=Number(b.rate_bpm)||0;if(r1&&r2&&Math.abs(r1-r2)>10){m._disagree.push("rate "+r1+" vs "+r2+"/min");m.rate_bpm=Math.max(r1,r2);}} // 7.11: the higher rate is kept for the alerts
+      reconcileRhythm(m,a,b);
+      if(!m.rate_bpm&&b.rate_bpm)m.rate_bpm=b.rate_bpm;
+      if(m._rateClash){m._disagree.push("rate "+m._rateClash.join(" vs ")+"/min");
+        if(a.rate_bpm&&b.rate_bpm)m.rate_bpm=Math.max(a.rate_bpm,b.rate_bpm);}
       // 7.11: the long-QT value of either reader is kept (the higher one), and a clear difference is recorded
       {const qa=Number(fa.qtc_ms)||0,qb=Number(fb.qtc_ms)||0;if(qa||qb)m.flags.qtc_ms=Math.max(qa,qb);if(qa&&qb&&Math.abs(qa-qb)>20)m._disagree.push("QTc "+qa+" vs "+qb+" ms");}}
     // 7.11: extra leads (V3R, V4R, V7–V9) of BOTH readers are kept (before: reader 1's only). A lead only one reader recorded is
@@ -3730,7 +3742,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     ["hr","qtc"].forEach(k=>{const x=S(pa[k]).replace(/\s+/g,""),y=S(pb[k]).replace(/\s+/g,"");if(x&&y&&x!==y){m._disagree.push("printed "+(k==="hr"?"heart rate":"QT/QTc")+" "+S(pa[k]).trim()+" vs "+S(pb[k]).trim());m.printed[k]="";}});
     {const A=a.parameters||{},B=b.parameters||{};m.parameters=m.parameters||{};[["rate","heart rate"],["qt","QT/QTc"]].forEach(([k,nm])=>{const x=S(A[k]&&A[k].value).replace(/\s+/g,""),y=S(B[k]&&B[k].value).replace(/\s+/g,"");
       if(!x&&y)m.parameters[k]=Object.assign({},B[k]);
-      const num=v=>{const r=/(\d{2,3})/.exec(v);return r?+r[1]:0;},far=k==="rate"?Math.abs(num(x)-num(y))>10:(()=>{const qa=qtParse(x),qb=qtParse(y);return Math.abs(qa.qtc-qb.qtc)>20||Math.abs(qa.qt-qb.qt)>20;})();
+      const far=k==="rate"?!!rateConflict(a,b):(()=>{const qa=qtParse(x),qb=qtParse(y);return Math.abs(qa.qtc-qb.qtc)>20||Math.abs(qa.qt-qb.qt)>20;})();
       if(x&&y&&x!==y&&far){if(!m._disagree.some(t=>t.indexOf("printed "+nm)===0))m._disagree.push("printed "+nm+" "+S(A[k].value).trim()+" vs "+S(B[k].value).trim());m.parameters[k]=Object.assign({},m.parameters[k],{value:"",note:"the two reads copied different values"});}});}
     if(!m.printed.axes&&pb.axes)m.printed.axes=pb.axes;if((!pa.stj||!Object.keys(pa.stj).length)&&pb.stj)m.printed.stj=pb.stj;
     else if(pa.stj&&Object.keys(pa.stj).length&&pb.stj&&typeof pb.stj==="object"&&Object.keys(pb.stj).length)m.printed.stj_other=pb.stj; // 7.10: the second reader's copy is kept for comparison
@@ -3957,6 +3969,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(d._rhythmClash){
       set("critical","Rhythm readings disagree",[]);
       r.flags.unshift({lv:"critical",t:"Readers disagree ("+d._rhythmClash+"). Check the rhythm on the monitor now."});}
+    if(rateConflict(d))r.notes.unshift(displayRate(d));
     const order={critical:3,caution:2,none:1};r.flags.forEach(x=>{if(order[x.lv]>order[r.level])r.level=x.lv;});
     return r;
   }
@@ -4371,7 +4384,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const flag=Math.max(Number((fast.flags||{}).qtc_ms)||0,Number((data.flags||{}).qtc_ms)||0);
     if(flag)data.flags=Object.assign({},data.flags,{qtc_ms:flag});
     if(fast._rhythmClash)data._rhythmClash=fast._rhythmClash;
-    data._rateClash=rateConflict(fast,data);data._rhythm=rhythmAssess(data,data._pt);
+    reconcileRhythm(data,fast,data);
+    if(data._rateClash){decideAgain(data,data._pt);data._conf=computeConfidence(data);}
+    data._rhythm=rhythmAssess(data,data._pt);
     const a=slim(fast);data._alts=a?[a]:[];data._altKind="fast";tailFast(data,fast);}
   // 7.11: what one reader found on its own
   const soloInfo=c=>{const s=(c&&c.stemi)||{};return {decision:s.decision,met:(s.metLeads||[]).length,extra:((s.basis&&s.basis.extra)||[]).length};};
@@ -4450,7 +4465,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function applyDevice(d){
     const c=d.conduction=d.conduction||{};if(d._bbbAI===undefined)d._bbbAI=c.bbb||"none";c.bbb=d._bbbAI;d._device=null;
     const dev=window.__cx?window.__cx().pacer:"";if(dev!=="Pacemaker"&&dev!=="ICD")return;
-    const q=Number(c.qrs_ms)||0,rc=S(d.rhythm_class).toLowerCase(),rate=Number(d.rate_bpm)||0;
+    const q=Number(c.qrs_ms)||0,rc=S(d.rhythm_class).toLowerCase(),clash=rateConflict(d);
+    // A rate exception cannot override the selected device if the readings straddle 150.
+    const rate=clash?clash[0]:Number(d.rate_bpm)||0;
     if(/vt_|vf|asystole/.test(rc)||rate>=150){d._device=dev+" reported. This rhythm needs its own treatment, so the device setting was not applied to the STEMI check.";return;}
     if(/LBBB|paced/i.test(d._bbbAI)){d._device=dev+" reported: wide paced / LBBB pattern, so the STEMI check uses modified Sgarbossa.";return;}
     if(q>=120){c.bbb="paced";d._device=dev+" reported and the QRS is wide ("+q+" ms): treated as a paced rhythm, so the STEMI check uses modified Sgarbossa instead of the standard ST criteria.";return;}

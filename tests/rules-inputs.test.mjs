@@ -1,0 +1,44 @@
+// Synthetic reads only. Pass a source directory as argv[2] to replay against that revision.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {app,F,LEADS} from './probe711.mjs';
+
+const page=readFileSync(process.argv[2]?process.argv[2]+'/index.html':new URL('../index.html',import.meta.url),'utf8');
+const start=page.indexOf('    {const pr=d.printed||{},pa=parseInt(pr.age,10)');
+const end=page.indexOf('    if(d._lowv&&',start);
+assert.ok(start>0 && end>start);
+const warnings=new Function('d','$','S','v23Of','const st=d.stemi;\n'+page.slice(start,end));
+const pair=(a,b)=>[[a,b],[b,a]];
+const L={V4:2,V5:2};
+const fill=leads=>Object.fromEntries(LEADS.map(k=>[k,leads[k]??0]));
+const t=fill(L);
+const verified=v=>({stj:{found:true,img:0,a:v,b:v,stj:v}});
+const device={...verified(t),pacer:'Pacemaker'};
+const raw=({rate=72,q=90,hr=rate,qr=q,qt='400/420',...o}={})=>
+  F(o,{rate,qrs_ms:q,pa:[String(hr??''),'regular','present','150',String(qr??''),qt,'normal']});
+async function read(a,p,third=p[0]){
+  const fast=await a.settleReads(structuredClone(p));
+  return a.needsThorough(fast)?a.confirm(fast,structuredClone(third)):fast;
+}
+
+test('C01 • a 148/152 disagreement cannot bypass the selected device rule',async()=>{
+  const a=app(device), one=rate=>raw({L,rate,q:145,rc:'sinus_tach',pm:{stj:t}});
+  for(const p of pair(one(148),one(152))){
+    const d=await read(a,p,one(152));
+    assert.equal(d.stemi.decision,'consult');
+    assert.match(a.handoverText(d),/disagree.*148.*152/i);
+  }
+});
+test('C01 • preserve the alert side of each rate boundary in both orders',async()=>{
+  const a=app();
+  for(const [rc,lo,hi,level] of [['svt',148,152,'critical'],['sinus_brady',38,42,'critical'],['afib',118,125,'caution'],['sinus_tach',130,131,'caution']]){
+    for(const p of pair(raw({rc,rate:lo}),raw({rc,rate:hi}))){
+      const d=await read(a,p);
+      assert.equal(d._rhythm.level,level,rc);
+      assert.match(a.handoverText(d),/rates disagree/i);
+    }
+  }
+  const far=await read(a,[raw({rc:'sinus_brady',rate:30}),raw({rc:'sinus_brady',rate:55})]);
+  assert.match(far._rhythm.title,/55\/min/);
+});

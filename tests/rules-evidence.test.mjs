@@ -28,3 +28,10 @@ test('C04 Opposing main copies cannot independently break the same close-up tie'
   assert.deepEqual(x.d._stjUnclear,['V4','V5']);eq(x.d.printed.stj.V4,'?');
   const y=await app(table(A,B)).settleReads([mk(A),mk(B)]);eq(y.stemi.decision,'consult');eq(y._stjVerified.length,10);
 });
+test('C25 One recording over 2 or 3 pages accepts numeric and text zero equally',async()=>{
+  const a=read({},{},{mi:0}),b=read({},{},{mi:'0'});
+  for(const nPhotos of [2,3])for(const [A,B] of [[a,b],[b,a],[a,a]]){
+    const r=await run(A,B,a,{nPhotos,...table(T,T,nPhotos-1)});eq(r.dec,'met');eq(r.d._stjVerified.length,12);
+  }
+  for(const pair of [[a,read()],[read(),a]])assert.ok((await app({nPhotos:2}).settleReads(pair)).stemi.blocked);
+});

@@ -3893,6 +3893,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
 
   // Fast-read compact format -> the full structure the rest of the app understands.
   const TC={u:"upright",i:"inverted",b:"biphasic",h:"hyperacute",f:"flat"},SH={i:"isoelectric",c:"concave",s:"straight",x:"convex",d:"downsloping",u:"upsloping",z:"horizontal"},QC={n:"none",q:"q",Q:"QS"};
+  function recordingIndex(x){
+    if(typeof x==="string"&&/^\d+$/.test(x.trim()))x=Number(x);
+    return Number.isSafeInteger(x)&&x>=0?x:null;}
   function expandCompact(c){
     if(!c||typeof c!=="object"||!("L" in c))return c;
     const n=x=>{if(typeof x==="string")x=x.replace(/^\s*[−–—-]\s*/,"-");
@@ -3912,7 +3915,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const pa=Array.isArray(c.pa)?c.pa:[];const P={};[["rate",0],["regularity",1],["p_waves",2],["pr",3],["qrs",4],["qt",5],["axis",6]].forEach(([k,i])=>{P[k]={value:S(pa[i]),note:""};});
     const al=Array.isArray(c.al)?c.al:[];const qa=Array.isArray(c.qa)?c.qa:[1,""];
     const pm=c.pm&&typeof c.pm==="object"?c.pm:{};
-    return {_srv:c._srv||null,visible_leads:Array.isArray(c.vis)?c.vis:null,is_ecg:!no(c.ok)&&!no(c.is_ecg),same_patient:no(c.same)||no(c.same_patient)?false:(c.same==="u"?"unconfirmed":true),same_patient_reason:S(c.same_why),images_used:S(c.used),measured_image:Number.isInteger(c.mi)?c.mi:null,serial_changes:Array.isArray(c.ser)?c.ser:[],
+    return {_srv:c._srv||null,visible_leads:Array.isArray(c.vis)?c.vis:null,is_ecg:!no(c.ok)&&!no(c.is_ecg),same_patient:no(c.same)||no(c.same_patient)?false:(c.same==="u"?"unconfirmed":true),same_patient_reason:S(c.same_why),images_used:S(c.used),measured_image:recordingIndex(c.mi),serial_changes:Array.isArray(c.ser)?c.ser:[],
       quality:{adequate:!no(qa[0])&&!no(c.quality?.adequate),summary:S(qa[1]),limitations:[]},_rot:[90,180,270].includes(Number(c.rot))?Number(c.rot):0,
       calibration:{visible:n(c.cal)!==null,mm_per_mv:n(c.cal)||10,paper_speed:(n(c.speed)||25)+" mm/s"},
       primary:{rhythm:S(c.dx),confidence:{h:"high",m:"moderate",l:"low"}[S(c.conf).toLowerCase()]||"moderate",summary:""},
@@ -4363,8 +4366,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // ---------- 7.8: two reads of one photo are compared again whenever the patient details change ----------
   // 7.12: two different, explicitly selected serial tracings cannot confirm one another.
   function differentRecordings(a,b){
-    const x=a.measured_image,y=b.measured_image;
-    return (a._nPhotos||files.length)>1&&Number.isInteger(x)&&x>=0&&Number.isInteger(y)&&y>=0&&x!==y;
+    const x=recordingIndex(a.measured_image),y=recordingIndex(b.measured_image),n=a._nPhotos||files.length;
+    return n>1&&(x!==y||x>n||y>n);
   }
   function blockRecordings(d){
     d._serialMismatch=true;d._conf=null;d._rhythm=null;d._pt=ptNow();ensureRid(d);
@@ -4637,7 +4640,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(data._fast)data.evidence=buildEvidence(data);data._mode=mode;data._secs=Math.round((Date.now()-t0)/1000);return data;
   }
   // 7.8: the same steps for the main read and for each single read of a Double-check, before the criteria run.
-  function prep(c){if(!c)return c;
+  function prep(c){if(!c)return c;c.measured_image=recordingIndex(c.measured_image);
     const cd=c.conduction=c.conduction||{};
     if(!qrsMs(cd.qrs_ms)){
       cd.qrs_ms=Math.max(qrsMs(c.printed?.qrs),qrsMs(c.parameters?.qrs?.value));

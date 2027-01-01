@@ -4035,12 +4035,15 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       return tentative;
     };
     const isNormal=clauses.some(c=>/(^|[^a-z])normal ecg/i.test(c)&&!/abnormal|borderline|otherwise/i.test(c)),notNormal=clauses.some(c=>{const m=/\babnormal\w*|\bborderline\b|otherwise normal/i.exec(c);return !!m&&!neg(c,m);});
+    const bifPattern=/\b(?:bifascicular block|(?:rbbb|right bundle[-‐‑– ]branch block)\s*(?:with|and|\+|,|\/)\s*(?:lafb|left anterior fascicular block))\b/i;
+    const bif=pick(bifPattern,/incomplete/i);
     return {all:all.slice(0,400),
       normal:isNormal&&!notNormal,
       stemi:pick(/meets st[- ]elevation mi|st[- ]elevation mi criteria|\bst[-‐‑– ]elevation mi\b|\bstemi\b|\bacute [^,]{0,30}?\b(?:mi|infarct(?:ion)?)\b|\b(?:mi|infarct(?:ion)?),?\s+acute\b|\bst[-‐‑– ]elevation[^|]{0,40}(infarct|injury)/i,/\bsubacute\b/i,/meets st[- ]elevation mi|st[- ]elevation mi criteria|acute mi suspected/i),
       lvh:pick(/left ventricular hypertrophy|\blvh\b/i),
       lbbb:pick(/left bundle[-‐‑– ]branch block|\blbbb\b/i,/incomplete/i),
       rbbb:pick(/right bundle[-‐‑– ]branch block|\brbbb\b/i,/incomplete/i),
+      bif,
       // 7.11: "Atrial paced rhythm" alone does not widen the QRS: only ventricular / dual-chamber pacing (or an unspecified paced rhythm) counts
       paced:pick(/pacemaker|paced (rhythm|complex|beat)|\bv[- ]?pac|ventricular[- ]pac|ventricular pacing|electronic[^|]{0,20}pac|\bpacing\b/i,/^(?!.*(ventric|\bv[- ]?pac|dual|biventric|\bbiv\b|\bav[- ]?(sequential|pac)|a-?v[- ](sequential|pac))).*\batrial[- ]?(pac|sens)/i),
       er:pick(/early repolari[sz]ation/i),peri:pick(/pericarditis/i)};}
@@ -4050,6 +4053,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const c=d.conduction=d.conduction||{};const bbb=S(c.bbb)||"none";
     if(m.lbbb&&m.lbbb.hard&&!/LBBB|paced/i.test(bbb)){c.bbb="LBBB";d._monSet.push("left bundle branch block");}
     else if(m.paced&&m.paced.hard&&!/LBBB|paced/i.test(bbb)){c.bbb="paced";d._monSet.push("a paced rhythm");}
+    else if(m.bif&&m.bif.hard&&!/bifascicular|LBBB|paced/i.test(bbb)){c.bbb="bifascicular";d._monSet.push("bifascicular block");}
     else if(m.rbbb&&m.rbbb.hard&&!/RBBB|bifascicular|LBBB|paced/i.test(bbb)){c.bbb=/LAFB/i.test(bbb)?"bifascicular":"RBBB";d._monSet.push("right bundle branch block");} // 7.10: also when the photo read reported LAFB or IVCD
     if(m.lvh&&m.lvh.hard&&c.lvh!==true){c.lvh=true;d._monSet.push("LV hypertrophy");}
     if(d._monSet.length)d._monNote="The monitor's own analysis printed "+d._monSet.join(" and ")+", which the photo read did not report as a block. The monitor measures the real signal, so the STEMI check treats it as present.";}

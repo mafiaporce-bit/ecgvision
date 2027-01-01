@@ -48,3 +48,13 @@ test("C09 equivalent printed acute infarction statements require review",async()
   for(const line of ["No acute inferior MI","Subacute inferior MI","Acute MI ruled out","Old inferior infarct"])
     assert.equal(await decision(line),"not_met",line);
 });
+test("C10 printed bifascicular block prompts review without dating it",async()=>{
+  for(const line of ["Bifascicular block","Right bundle branch block with left anterior fascicular block","RBBB + LAFB"]){
+    const {d,st}=await read(line,{qrs_ms:150});
+    assert.equal(st.decision,"consult",line);
+    assert.equal(d.conduction.bbb,"bifascicular",line);
+    assert.ok(st.omi.some(x=>x.onsetUnknown&&!x.confirmed),line);
+  }
+  assert.equal(await decision("No bifascicular block",{qrs_ms:150}),"not_met");
+  assert.equal((await read("Bifascicular block",{bbb:"LBBB",qrs_ms:150})).d.conduction.bbb,"LBBB");
+});

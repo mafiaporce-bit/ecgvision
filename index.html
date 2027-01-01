@@ -2696,7 +2696,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // A summary label on top of the protocol result. It is worked out here in code FROM the protocol's own decision
   // (STEMI PPCI pathway + the 12 OMI patterns); the AI never sets it, and it can never be lower than the protocol.
   const OMNI={v:"3.0"};
-  const Q_BAD=/noise|noisy|artifact|artefact|wander|interferen|blur|glare|cut[- ]?off|unreadable|not readable|could not|cannot|can't|reversal|shiver|tremor|missing|faint|dark|shadow|fold|crease/i;
+  const Q_BAD=/noise|noisy|artifact|artefact|wander|interferen|blur|glare|cut[- ]?off|unreadable|not readable|could not|cannot|can't|reversal|shiver|tremor|missing|faint|dark|shadow|fold|\bcreas(?:e[ds]?|ing)\b/i;
   function omniTriage(d){
     const st=d.stemi||{},dec=["met","consult","not_met"].includes(st.decision)?st.decision:"consult",q=d.quality||{};
     const omi=st.omi||[],conf=omi.filter(x=>x.confirmed),summ=S(q.summary),lim=Array.isArray(q.limitations)?q.limitations:[];

@@ -115,3 +115,10 @@ test("H41 headline names final verified leads after a territory change",async()=
   assert.ok(hl.note.includes(dx));
   assert.equal((await read("",{L,dx})).hl.text,dx);
 });
+test("H42 a crease is a word, not a substring of increased",async()=>{
+  for(const t of ["increased voltage","higher voltage","decreased voltage","paper crease","creased paper","paper creases"]){
+    const {tri,st}=await read("",{L:{V4:1,V5:1},qa:[1,"Clear tracing, "+t]});
+    assert.equal(tri.sig,t.includes("voltage")?"OPTIMAL":"SUB-OPTIMAL",t);
+    assert.equal(st.decision,t.includes("voltage")?"met":"consult",t);
+  }
+});

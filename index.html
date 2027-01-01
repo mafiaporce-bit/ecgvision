@@ -3481,8 +3481,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         if(agreed){table[k]=tz2(v.stj[k]);src[k]="verified";if(a!==null&&!same2(a,table[k]))fixed.push(k+" "+a+" → "+table[k]);}
         else if(typeof v.stj[k]==="number"||(v.unclear||[]).includes(k)){
           // 5.3: the two readers disagree. The main read's own copy is the tie-breaker: a number two of the three read the same is used.
-          const tie=a!==null?[ra,rb].find(x=>same2(x,a)):undefined;
-          if(tie!==undefined){table[k]=tie;src[k]="verified";}else{unclear.push(k);cands[k]={m:a,a:ra,b:rb};}}
+          const tie=!clash&&a!==null?[ra,rb].find(x=>same2(x,a)):undefined;
+          if(tie!==undefined){table[k]=tie;src[k]="verified";}else{unclear.push(k);cands[k]={m:a,m2:clash?a2:null,a:ra,b:rb};}}
         else useAi();}
       else useAi();});
     // 6.7: the six limb numbers must add up (Einthoven's law).
@@ -3495,7 +3495,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       E.out.forEach(k=>{mathFixed.push(k+" "+table[k]+" → "+E.fit[k]);table[k]=E.fit[k];src[k]="ai";});}
     else if(E.ok){E.inl.forEach(k=>{if(src[k]==="ai")src[k]="math";});
       E.out.forEach(k=>{mathFixed.push(k+" "+table[k]+" → "+E.fit[k]);table[k]=E.fit[k];src[k]="math";});
-      E.miss.forEach(k=>{table[k]=E.fit[k];src[k]="math";});unclear=unclear.filter(k=>!(k in EIN));}
+      E.miss.forEach(k=>{if(!cands[k]){table[k]=E.fit[k];src[k]="math";}});}
     else if(E.why==="inconsistent")Object.keys(EIN).forEach(k=>{if(k in table)src[k]="ai";});
     d._stjFixed=fixed;d._stjMathFixed=mathFixed;
     if(!Object.keys(table).length&&!unclear.length){d._stjUsed=[];d._stjCheck=[];d._stjUnclear=[];d._stjVerified=[];d._stjUnverified=[];return;}
@@ -3540,12 +3540,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const altB=kb.length?run(c=>kb.forEach(k=>{c.leads[k].j_mm=L[k].stj_trace/f;c.leads[k].stj_val=false;})):was;
       // (c) 7.8: the separate checks read DIFFERENT numbers for a lead. If any of these readings would change the answer, it is "consult".
       let altC=was,hitC=false;
-      if(kc.length)["m","a","b"].forEach(sk=>{const ks=kc.filter(k=>typeof L[k].stj_cands[sk]==="number");if(!ks.length)return;
+      if(kc.length)["m","m2","a","b"].forEach(sk=>{const ks=kc.filter(k=>typeof L[k].stj_cands[sk]==="number");if(!ks.length)return;
         const dec=run(c=>ks.forEach(k=>{c.leads[k]=Object.assign({},c.leads[k],{present:true,j_mm:L[k].stj_cands[sk]/f,stj_val:true,stj_exact:false});}));
         if(rank[dec]!==rank[was]){if(!hitC||rank[dec]>rank[altC])altC=dec;hitC=true;}});
       const hitA=rank[altA]!==rank[was],hitB=rank[altB]!==rank[was];if(!hitA&&!hitB&&!hitC)return false;
       const mm=x=>(x>0?"+":"")+x+" mm",D=x=>DEC_TXT[x]||x,parts=[];
-      if(hitC)parts.push("the printed numbers for "+kc.map(k=>k+" ("+["m","a","b"].map(x=>L[k].stj_cands[x]).filter(x=>typeof x==="number").map(mm).join(" / ")+")").join(", ")+" were read differently by the separate checks: with the photo values the result would be "+D(was)+", with one of the printed readings, "+D(altC));
+      if(hitC)parts.push("the printed numbers for "+kc.map(k=>k+" ("+["m","m2","a","b"].map(x=>L[k].stj_cands[x]).filter(x=>typeof x==="number").map(mm).join(" / ")+")").join(", ")+" were read differently by the separate checks: with the photo values the result would be "+D(was)+", with one of the printed readings, "+D(altC));
       if(hitA)parts.push("the printed number and the trace disagree in "+ka.map(k=>k+" (printed number read as "+mm(L[k].stj_alt)+", trace looks about "+mm(st.J(k))+")").join(", ")+": with the trace values the result would be "+D(was)+", with the printed numbers as read, "+D(altA));
       // name only the leads that matter: those whose value sits on the other side of its threshold, else those that differ most
       const flip=kb.filter(k=>{const t=typeof st.thr==="function"?st.thr(k):1,j=st.J(k);return j!==null&&(j>=t)!==(L[k].stj_trace>=t);}),far=kb.filter(k=>st.J(k)!==null&&Math.abs(st.J(k)-L[k].stj_trace)>=0.25);

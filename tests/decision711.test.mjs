@@ -80,3 +80,17 @@ await kase("V711-06", "photo confirmation requires matching support", async () =
     assert.equal((await api.confirm(first, a === A ? A : extra))._confirmedYes, true);
   }
 });
+
+await kase("V711-07", "two versus two STJ stays unresolved", async () => {
+  const a = table({}), b = table(pair(1)), api = app({ stj: close(a, b) });
+  const copy = stj => F({ L: pair(1), pm: { stj } });
+  for (const mains of [[b, a], [a, b]]) {
+    const d = await api.settleReads(mains.map(copy));
+    assert.equal(d.stemi.decision, "consult");
+    assert.equal(d._stjVerified.length, 10);
+    assert.deepEqual(d.stemi._stjAlt.leads, ["V4", "V5"]);
+  }
+  const control = await api.settleReads([copy(b), copy(b)]);
+  assert.equal(control.stemi.decision, "met");
+  assert.equal(control._stjVerified.length, 12);
+});

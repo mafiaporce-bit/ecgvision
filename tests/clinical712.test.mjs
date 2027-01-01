@@ -98,3 +98,18 @@ await check('V712-24', 'printed QTc and QT follow explicit label order', async a
     assert.equal(a.calcPrefill(d).qt, 400);
   }
 });
+
+await check('V712-25', 'automatic confirmation keeps earlier QTc conflict', async a => {
+  const L = {V4:2, V5:2}, one = qt('400/510',510,L), two = qt('400/400',400,L);
+  for (const [first,second] of [[one,two],[two,one]]) {
+    const fast = await a.settleReads([first]);
+    assert.ok(a.needsThorough(fast));
+    const d = await a.confirm(fast,second);
+    assert.match(flags(d), /Prolonged QTc \(~510 ms/);
+    assert.match(d.stemi.warnings.join(' '), /QTc values disagree.*400.*510/);
+    assert.ok(!a.calcPrefill(d).qtcPrinted && !a.calcPrefill(d).qtc);
+    assert.equal(d.stemi.decision, 'met');
+  }
+  const control = await a.confirm(await a.settleReads([one]),one);
+  assert.equal(a.calcPrefill(control).qtcPrinted, 510);
+});

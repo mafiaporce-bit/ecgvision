@@ -3083,6 +3083,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     p.ecg=st.decision==="met"?2:(p.wide||p.lvh)?1:(sigDep||sigUp)?2:(anyT||/RBBB|IVCD|bifascicular|LAFB|LPFB|fascicular/i.test(p.bbb))?1:p.full?0:null; // "normal" only when (nearly) all leads were read
     {const pq=printedQt(d);if(pq.qt)p.qt=pq.qt;if(pq.qtc&&p.qtc&&Math.abs(pq.qtc-p.qtc)>20)p.qtc=null;
       else if(pq.qtc)p.qtcPrinted=pq.qtc;}
+    if(d._qtcClash){p.qtc=null;delete p.qtcPrinted;}
     // 7.11: rate 60 read but 120 printed by the monitor (or 120 in the reader's own parameter line): neither is used in a calculator
     {const ph=printedRate(d),pr2=paRate(d),conflict=rateConflict(d);
       if(conflict){const other=conflict.find(v=>v!==ph);
@@ -4263,11 +4264,19 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       if(!(data.stemi.warnings||[]).includes(w))data.stemi.warnings=[w].concat(data.stemi.warnings||[]);data._confirmedYes=false;}}catch(e){}
     try{if(lookFromReads(data,fast,data,"thorough"))data._conf=computeConfidence(data);}catch(e){}
     if(applyCutoffRule(data))data._conf=computeConfidence(data);
-    safestOfTwo(data,fast.stemi||{},"The quick read");}
+    safestOfTwo(data,fast.stemi||{},"The quick read");
+    if(data._qtcClash&&data.stemi){
+      const note="QTc values disagree ("+data._qtcClash.join(" and ")+" ms). Check the printout. Enter QTc manually in the calculator.";
+      if(!(data.stemi.warnings||[]).includes(note))data.stemi.warnings=[note].concat(data.stemi.warnings||[]);}}
   function joinFast(data,fast){data._from={decision:fast.stemi&&fast.stemi.decision,secs:fast._secs};if(fast._rid){data._rid=fast._rid;data._at=fast._at;}if(fast._dblLost)data._dblLost=true;
     if(differentRecordings(data,fast))return blockRecordings(data);
+    const qtc=[fast,data].flatMap(d=>[Number((d.flags||{}).qtc_ms),printedQtc(d),...qtCopies(d).map(x=>x.qtc)]).filter(v=>v>0);
+    if(qtc.length&&Math.max(...qtc)-Math.min(...qtc)>20)data._qtcClash=[Math.min(...qtc),Math.max(...qtc)];
+    data._printedQtcMax=Math.max(printedQtc(fast),printedQtc(data));
+    const flag=Math.max(Number((fast.flags||{}).qtc_ms)||0,Number((data.flags||{}).qtc_ms)||0);
+    if(flag)data.flags=Object.assign({},data.flags,{qtc_ms:flag});
     if(fast._rhythmClash)data._rhythmClash=fast._rhythmClash;
-    data._rateClash=rateConflict(fast,data);if(data._rateClash||data._rhythmClash)data._rhythm=rhythmAssess(data,data._pt);
+    data._rateClash=rateConflict(fast,data);data._rhythm=rhythmAssess(data,data._pt);
     const a=slim(fast);data._alts=a?[a]:[];data._altKind="fast";tailFast(data,fast);}
   // 7.11: what one reader found on its own
   const soloInfo=c=>{const s=(c&&c.stemi)||{};return {decision:s.decision,met:(s.metLeads||[]).length,extra:((s.basis&&s.basis.extra)||[]).length};};

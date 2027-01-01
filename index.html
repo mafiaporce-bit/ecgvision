@@ -2660,13 +2660,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     {const XV=typeof st.X==="function"?st.X:(()=>null),xcut=k=>/^V[789]$/.test(k)?0.5:1;
       const firm=k=>{const o=L[k]||{},j=J(k);return j!==null&&(o.stj_exact||(j>=0?j>=thr(k)+need:-j>=1+need));};
       // 7.12: the two right-sided leads and either contiguous posterior pair stand independently.
-      const surviving=a=>{const b=a.basis||{},ls=b.leads||[],ex=b.extra||[];
-        if(!ex.length||!ls.every(firm))return null;
+      const surviving=a=>{const b=a.basis||{},ls=(b.leads||[]).filter(firm),ex=b.extra||[];
+        // Criterion (ii) needs two supporting depressions. Only count those clearing the margin.
+        if(!ex.length||(b.leads.length&&ls.length<2))return null;
         const clear=k=>ex.includes(k)&&XV(k)!==null&&XV(k)>=xcut(k)+need;
         const post=clear("V8")&&(clear("V7")||clear("V9"))?["V7","V8","V9"].filter(clear):[];
         const rv=clear("V3R")&&clear("V4R")?["V3R","V4R"]:[];
         if(!post.length&&!rv.length)return null;
-        if(post.length+rv.length===ex.length)return a;
+        if(post.length+rv.length===ex.length&&ls.length===b.leads.length)return a;
         const crit=ls.length||post.length&&rv.length?a.crit:post.length?"(iii) LCx occlusion":"(iii) Right ventricular MI";
         const why=(ls.length?"ST depression in "+ls.join(", ")+" with ":"")+
           [post.length?"STE ≥0.5 mm in "+post.join(", "):"",rv.length?"STE ≥1 mm in "+rv.join(", "):""].filter(Boolean).join(" and ")+".";

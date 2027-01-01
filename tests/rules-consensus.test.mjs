@@ -94,3 +94,15 @@ test("H34 every alternative passing its own margin reaches the comparison",async
     assert.ok(!d.stemi.warnings.some(w=>/YES rests on .*Posterior/.test(w)));
   }
 });
+
+test("H35 a third depression cannot disqualify two that pass the margin",async()=>{
+  const a=app();
+  for(const V3 of [-1,0]) {
+    const d=await result(a,read({...weak,V3},post,true));
+    assert.equal(d.stemi.decision,"met");
+    assert.deepEqual(d.stemi.basis.leads,["V1","V2"]);
+    assert.equal(d._confirmedYes,true);
+  }
+  for(const r of [read({...weak,V2:-1,V3:-1},post,true),read(weak,{V7:.5,V8:2},true)])
+    assert.equal((await result(a,r)).stemi.decision,"consult");
+});

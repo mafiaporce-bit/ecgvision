@@ -3072,7 +3072,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const st=d.stemi||{},J=st.J||(()=>null),L=d.leads||{},c=d.conduction||{},f=d.flags||{};
     if(st.unreadable||st.retake)return p; // 7.9: a reading that failed is "no ECG information", never "normal ECG"
     const nLeads=LEADS.filter(k=>J(k)!==null).length,gf=Number(st.f)>0?Number(st.f):1; // gf: paper boxes -> mm at 10 mm/mV
-    p.full=nLeads>=10;p.sgOK=p.full&&["V1","V2","V3"].every(k=>J(k)!==null);
+    p.full=nLeads>=10;p.sgOK=p.full&&["V1","V2","V3"].every(k=>J(k)!==null)&&!LEADS.some(k=>L[k]&&L[k].qrs_disputed);
     p.read=true;p.rate=Number(d.rate_bpm)||null;p.qtc=Number(f.qtc_ms)||null;p.bbb=S(c.bbb);p.lvh=!!c.lvh;
     const anyDev=LEADS.some(k=>{const j=J(k);return j!==null&&(j>=1||j<=-1);}),anyT=LEADS.some(k=>["inverted","biphasic","hyperacute"].includes(S((L[k]||{}).t).toLowerCase())&&!tExpected(d,k)),anyUp=LEADS.some(k=>{const j=J(k);return j!==null&&j>0;});
     // 7.6: HEART "ECG" item. 2 = significant ST deviation (not explained by LBBB, pacing or LVH); 1 = LBBB, paced,
@@ -3611,6 +3611,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         else{o.j_mm=(xj*fa+yj*fb)/2/fa;if(Math.abs(xj*fa-yj*fb)>0.5)m._disagree.push(k+" J "+xj+" vs "+yj);}}
       else if(xj===null&&yj!==null){o.j_mm=yj*fb/fa;o.present=y.present;
         if(x.present===false||!x.qrs){o.qrs=y.qrs;o.qrs_mm=Number(y.qrs_mm)>0?Number(y.qrs_mm)*fb/fa:0;}}
+      const qx=S(x.qrs).toLowerCase(),qy=S(y.qrs).toLowerCase();
+      if(xj!==null&&yj!==null&&qx!==qy&&[qx,qy].every(q=>q==="positive"||q==="negative")){
+        m._disagree.push(k+" QRS "+qx+" vs "+qy);o.qrs="";o.qrs_disputed=true;}
       const xt=S(x.t).toLowerCase(),yt=S(y.t).toLowerCase();
       if(xt&&yt&&xt!==yt&&!((xt==="flat"||yt==="flat")&&(xt==="upright"||yt==="upright"))){m._disagree.push(k+" T "+xt+" vs "+yt);o.t="unclear";o.note=((o.note?S(o.note)+"; ":"")+"reads disagree on T").slice(0,160);}});
     {const ra=S(a.rhythm_class),rb=S(b.rhythm_class);if(ra&&rb&&ra!==rb){m._disagree.push("rhythm "+ra+" vs "+rb);if(ra==="undetermined")m.rhythm_class=rb;}

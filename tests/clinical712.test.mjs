@@ -156,3 +156,15 @@ await check('V712-29', 'age mismatch warns across the under-16 boundary', async 
     assert.equal(d.stemi.warnings.some(x=>x.includes('Printout shows age')),warning);
   }
 });
+
+await check('V712-30', 'disputed QRS polarity cannot prefill modified Sgarbossa', async a => {
+  const data = sign => F({bbb:'LBBB',qrs_ms:150,L:{V1:lead(1,'u',sign,10)}});
+  for (const pair of [['+','-'],['-','+']]) {
+    const d = await a.settleReads(pair.map(data));
+    assert.ok(d._disagree.some(x => /V1 QRS/.test(x)));
+    assert.doesNotMatch(d._conf.why.join(' '), /agreed on every lead/);
+    assert.equal(a.calcPrefill(d).sgOK, false);
+    assert.equal(d.stemi.decision, 'consult');
+  }
+  assert.ok(a.calcPrefill(await a.settleReads([data('+'),data('+')])).sgOK);
+});

@@ -2840,7 +2840,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function displayRate(d){const conflict=rateConflict(d),rate=alertRate(d);
     return conflict?"Rates disagree ("+conflict.join(" and ")+"/min). Check rate.":rate?rate+"/min":"";}
   // "400/501", "QT/QTc 400/501 ms", "QT 400 QTc 501", "QTc: 0.501 s", "501" -> {qt, qtc}. A lone "QT 520 ms" is a QT, not a QTc.
-  function qtParse(x){const t=S(x);const ms=v=>{v=parseFloat(v);if(v>0&&v<2)v=Math.round(v*1000);return v>=200&&v<=800?Math.round(v):0;};let m;
+  function qtParse(x){const t=decimalSeconds(x);const ms=v=>{v=parseFloat(v);if(v>0&&v<2)v=Math.round(v*1000);return v>=200&&v<=800?Math.round(v):0;};let m;
     if((m=/(\d*\.?\d+)\s*(?:ms|s)?\s*\/\s*(\d*\.?\d+)/i.exec(t)))
       return /\bqtc[a-z]*\s*\/\s*qt\b/i.test(t.slice(0,m.index))?{qt:ms(m[2]),qtc:ms(m[1])}:{qt:ms(m[1]),qtc:ms(m[2])};
     const labelled=t.replace(/\bqtc\s*\(\s*(?:bazett|b)\s*\)/ig,"QTc ").replace(/\b(qtc[a-z]*|qt)\s*(?:\(\s*m?s\s*\)|\[\s*m?s\s*\])/ig,"$1 ");

@@ -133,3 +133,12 @@ test('H39 • use ventricular rate regardless of label order',async()=>{
   }
   assert.equal(a.printedRate({printed:{hr:'Atrial rate 240'}}),0);
 });
+test('H40 • QT/QTc decimal comma in seconds preserves the QTc alert',async()=>{
+  const a=app();
+  for(const qtc of ['0,400/0,511 s','0.400/0.511 s']){
+    const r=raw({rate:98,qt:'',pm:{qtc}});
+    const d=await read(a,[r,r]);
+    assert.equal(d._rhythm.level,'caution');
+    assert.deepEqual(a.qtParse(qtc),{qt:400,qtc:511});
+  }
+});

@@ -2901,7 +2901,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const need=sig==="RE-ACQUIRE"?Infinity:sig==="SUB-OPTIMAL"?1.0:0.5;
     const solid=k=>{const o=L[k]||{};const j=J(k);return j!==null&&(o.stj_exact||j>=thr(k)+need);};
     const pairOK=CONTIG.some(([a,b])=>met.includes(a)&&met.includes(b)&&solid(a)&&solid(b));
-    if(pairOK)return false;
+    if(pairOK){st._solid=met.filter(solid);return false;}
     // 7.11: the standard pair is too close to its cut-off, but ANOTHER criterion is met on its own (extra leads, posterior, left
     // main): that criterion stands. The weak pair is marked, it does not cancel the other finding.
     {const XV=typeof st.X==="function"?st.X:(()=>null),xcut=k=>/^V[789]$/.test(k)?0.5:1;
@@ -4199,7 +4199,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     return eligible.flatMap(hit=>{const b=hit.basis;
       if(b.raised)return b.raised.map(up=>({hit,up,keys:[up,...b.leads.filter(k=>!b.raised.includes(k))]}));
       const pairs=b.extra.length?[["V3R","V4R"],["V7","V8"],["V8","V9"]]:CONTIG;
-      return pairs.filter(p=>p.every(k=>(b.extra.length?b.extra:b.leads).includes(k))).map(keys=>({hit,keys}));});
+      const eligibleLeads=b.extra.length?b.extra:(st._solid||b.leads);
+      return pairs.filter(p=>p.every(k=>eligibleLeads.includes(k))).map(keys=>({hit,keys}));});
   }
   function compareGroups(st,reads){
     const groups=reads.map(c=>decidingGroups(c.stemi||{}));

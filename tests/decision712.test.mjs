@@ -54,3 +54,18 @@ await kase("V712-03", "a follow-up cannot dismiss an unresolved printed conflict
     assert.equal(final._confirmedYes, expected === "met");
   }
 });
+
+await kase("V712-05", "the shared pair itself must meet the margin", async () => {
+  const api = page();
+  const er = L => { const d = F({L}); d.fl[5] = 1; return d; };
+  assert.equal((await api.settleReads([er(pair(1))])).stemi.decision, "consult");
+  for (const shared of [1, 1.5]) {
+    const a = er({...pair(shared), V1: 4, V2: 6}), b = er({...pair(shared), II: 4, III: 4});
+    for (const [first, second] of [[[a], b], [[a, b], a], [[b, a], b]]) {
+      const fast = await api.settleReads(first);
+      const final = api.needsThorough(fast) ? await api.confirm(fast, second) : fast;
+      assert.equal(final.stemi.decision, shared === 1 ? "consult" : "met");
+      assert.equal(!!final._confirmedYes, shared === 1.5);
+    }
+  }
+});

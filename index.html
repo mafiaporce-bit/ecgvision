@@ -4309,10 +4309,17 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       // Sanity check (4.0): concordance needs a clear QRS direction (main deflection ≥3 small boxes) AND the ST
       // going the same way in the AI's OWN numbers; a label that its numbers don't support is thrown out.
       if(lbbb){const clear=k=>qm(k)>=3;const jv=k=>{const v=J(k);return (v>0?"+":"")+v;};
-        const c1=LEADS.filter(k=>qp(k)==="positive"&&clear(k)&&has(k,x=>x>=1));const c2=["V1","V2","V3"].filter(k=>qp(k)==="negative"&&clear(k)&&has(k,x=>x<=-1));
+        let c1=LEADS.filter(k=>qp(k)==="positive"&&clear(k)&&has(k,x=>x>=1));let c2=["V1","V2","V3"].filter(k=>qp(k)==="negative"&&clear(k)&&has(k,x=>x<=-1));
         // 7.9: ST and S depth in the SAME unit (mm at 10 mm/mV). Before, only the ST was converted, so the ratio changed with the paper gain.
         const sN=k=>Math.round(qm(k)*f*10)/10;
-        const c3=LEADS.filter(k=>qp(k)==="negative"&&clear(k)&&has(k,x=>x>=1&&x/(qm(k)*f)>=0.25));
+        let c3=LEADS.filter(k=>qp(k)==="negative"&&clear(k)&&has(k,x=>x>=1&&x/(qm(k)*f)>=0.25));
+        // A name alone cannot establish that two readers found the same rule in the same lead.
+        const key=(i,k)=>["concordant elevation","concordant depression","ST/S ≥25%"][i]+" "+k;
+        r.sgbKeys=named("sgarbossa")?[c1,c2,c3].flatMap((a,i)=>a.map(k=>key(i,k))):[];
+        if(d._sgbSupport){
+          const common=r.sgbKeys.filter(k=>d._sgbSupport.includes(k));
+          if(common.length)[c1,c2,c3]=[c1,c2,c3].map((a,i)=>a.filter(k=>common.includes(key(i,k))));
+          else if(d._sgbReasons?.length&&named("sgarbossa"))r.sgbDisputed=true;}
         R.push({n:"Modified Sgarbossa (Smith)",hit:c1.length>0||c2.length>0||c3.length>0,why:[c1.length?"concordant STE "+c1.map(k=>k+" "+jv(k)).join(", ")+" (upright QRS)":"",c2.length?"concordant STD "+c2.map(k=>k+" "+jv(k)).join(", ")+" (negative QRS)":"",c3.length?"ST/S ≥25% "+c3.map(k=>k+" "+jv(k)+"/S "+sN(k)).join(", "):""].filter(Boolean).join("; "),look:named("sgarbossa"),noBlock:true,needNamed:true,sgb:true});}
       // Precordial swirl
       R.push({n:"Precordial swirl",hit:(has("V1",x=>x>=1)||has("V2",x=>x>=1))&&(has("V5",x=>x<=-0.5)||has("V6",x=>x<=-0.5)),why:"STE V1 "+J("V1")+" / V2 "+J("V2")+" with ST depression V5 "+J("V5")+" / V6 "+J("V6"),look:named("swirl"),block:rbbb?"RBBB":null,
@@ -4340,7 +4347,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         // unless the AI's own read also calls it: a measurement slip must not show as CONFIRMED.
         // Modified Sgarbossa: one read can't confirm it. CONFIRMED only when two reads each found it
         // (Double-check, or the fast read + the automatic second read). Otherwise "possible".
-        if(x.sgb){if(x.hit&&x.look)r.sgbCandidate=true;
+        if(x.sgb){if(r.sgbDisputed){
+            any=true;const why="The readers did not confirm the same finding. Check "+d._sgbReasons.join(" / ")+" on the paper.";
+            r.omi.push({n:x.n,why,confirmed:false});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+". "+why});return;}
+          if(x.hit&&x.look)r.sgbCandidate=true;
           const votes=(x.hit&&x.look?1:0)+((Number(d._sgbVotesOther)||0)||(others.has(x.n)?1:0));
           if(x.hit&&x.look&&votes>=2){any=true;r.omi.push({n:x.n,why:x.why+" (found by 2 reads)",confirmed:true});r.checks.push({ok:null,t:"(OMI) "+x.n+" SEEN by 2 reads: "+x.why+"."});return;}
           if(x.hit&&x.look){any=true;const why=x.why+". Found by one read only: check these leads on the paper and discuss with UMOC"+(d._sgbPending?" (a second read is checking it now)":"");r.omi.push({n:x.n,why,confirmed:false});r.checks.push({ok:null,t:"(OMI) Possible "+x.n+": "+why+"."});return;}
@@ -4473,7 +4483,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       st.warnings=["Two reads of this photo disagree about ST elevation"+(tl?" in "+tl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);pinDecision(st);}}
   function tailFast(data,fast){
     const fs=fast.stemi||{},prior=fs.wide?"LBBB / paced rhythm":fs.lvh?"LVH":"";
-    if((data._priorExclusion||"")!==prior){
+    const keys=fast._sgbReasons||fs.sgbKeys||[];
+    if(keys.length){data._sgbSupport=keys;data._sgbReasons=[...new Set(keys.concat(data.stemi?.sgbKeys||[]))];}
+    if(keys.length||(data._priorExclusion||"")!==prior){
       data._priorExclusion=prior;decideAgain(data,ptNow());data._conf=computeConfidence(data);}
     data._from=Object.assign({},data._from,{decision:fast.stemi&&fast.stemi.decision});vsFast(data,fast.stemi||{},fast);
     // 7.11: the first read (or one of the two Double-check reads) rated the tracing "not safely measurable" and this read did not
@@ -5071,6 +5083,9 @@ ${dyn}`;}
     if(readers){const facts=readers.map(r=>readCands(applyVisible(Object.assign(r,{_inv:data._inv,_stjv:data._stjv,_nPhotos:nPh})),true));
       const [ca,cb]=facts.map(x=>x.cands||[]);
       data._independentHits=[...new Set(facts.flatMap(x=>x.patternHits||[]))];
+      const [ka,kb]=facts.map(x=>x.sgbKeys||[]);
+      data._sgbReasons=[...new Set(ka.concat(kb))];data._sgbSupport=ka.filter(k=>kb.includes(k));
+      if(ka.length&&kb.length&&!data._sgbSupport.length)data._disagree.push("Sgarbossa "+data._sgbReasons.join(" vs "));
       if(data._otherShape){
         const alt=JSON.parse(JSON.stringify(data));
         for(const [k,shape] of Object.entries(alt._otherShape))Object.assign(alt.leads[k],shape);

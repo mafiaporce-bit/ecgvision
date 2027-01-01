@@ -60,3 +60,10 @@ test('H15 Do not borrow S waves or QS morphology from the first reader',async()=
     const r=await run(...pair,C);eq(r.dec,'consult');assert.ok(!r.fast.stemi.omi.some(x=>x.confirmed));assert.notEqual(r.tri.lv,'red');
   }
 });
+test('H16 Sgarbossa confirmation needs a common lead and a common rule',async()=>{
+  const mk=(q,v)=>read({V2:lead(2,'u','-',q,'s'),V5:lead(v,'u','+',8,'s')},{bbb:'LBBB',omi:['Modified Sgarbossa'],qrs_ms:150});
+  const a=mk(8,.5),b=mk(9,1);
+  for(const x of [a,b])eq((await run(x)).tri.lv,'red');
+  for(const pair of [[a,b],[b,a]]){const r=await run(...pair,mk(9,.5));eq(r.dec,'consult');eq(r.tri.lv,'amber');
+    assert.ok(r.fast.stemi.omi.some(x=>/Sgarbossa/.test(x.n)&&!x.confirmed));}
+});

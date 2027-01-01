@@ -107,3 +107,20 @@ await kase("V711-25", "missing aVR is amber", async () => {
   assert.doesNotMatch(a.omniTriage(await a.settleReads([F()])).label,/INCOMPLETE/);
 });
 
+
+await kase("V711-34", "empty shell cannot replace or hide the saved app", async () => {
+  const code=fs.readFileSync(path.join(root,"sw.js"),"utf8");
+  const origin="https://app.test", saved=new Response("SAVED"), cache=new Map([["/index.html",saved]]);
+  const caches={match: async k=>cache.get(k),open: async()=>({put:async(k,v)=>cache.set(k,v)})};
+  const fetch=async r=>r==="/manifest.webmanifest"?new Response("{}"):
+    new Response("",{status:200,headers:{"Content-Type":"text/html"}});
+  const self={addEventListener(){}};
+  const sw=new Function("self","location","caches","fetch",code+"\nreturn {firstSave,openPage}")(self,{origin},caches,fetch);
+  const pending=[];
+  const result=await sw.openPage({waitUntil:p=>pending.push(p)},{url:origin+"/"});
+  await Promise.all(pending);
+  const installed=await sw.firstSave().then(()=>true,()=>false);
+  assert.deepEqual([await result.clone().text(),installed,await cache.get("/index.html").clone().text()],
+    ["SAVED",false,"SAVED"]);
+});
+

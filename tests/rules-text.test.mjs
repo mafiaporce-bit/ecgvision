@@ -42,3 +42,9 @@ test("C08 retain wrapped phrases and separate unrelated lines",async()=>{
   assert.equal(await decision(["No left ventricular","hypertrophy"],{L:pair}),"met");
   assert.equal(await decision(["ST ELEVATION","MI CRITERIA NOT MET"]),"not_met");
 });
+test("C09 equivalent printed acute infarction statements require review",async()=>{
+  for(const line of ["Acute inferior MI","Acute inferior myocardial infarction","Inferior infarct, acute","Acute inferior infarct","Acute MI"])
+    assert.equal(await decision(line),"consult",line);
+  for(const line of ["No acute inferior MI","Subacute inferior MI","Acute MI ruled out","Old inferior infarct"])
+    assert.equal(await decision(line),"not_met",line);
+});

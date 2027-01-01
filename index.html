@@ -3790,13 +3790,15 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       omi_patterns:Array.isArray(c.omi)?c.omi:[],evidence:[],alert:{level:S(al[0])||"none",headline:S(al[1]),details:[]},differential:[],field:[],_fast:true};
   }
   // Evidence lines built by the app from the measurements (replaces the AI's prose in fast mode).
+  function elevatedBeside(k,J,thr){return CONTIG.filter(pair=>pair.includes(k)).map(([a,b])=>k===a?b:a).filter(p=>J(p)!==null&&J(p)>=thr(p));}
   function buildEvidence(d){
     const st=d.stemi||{},J=st.J||(()=>null),thr=st.thr||(()=>1),L=d.leads||{},ev=[];
     const edge=st.edge||[];const ste=LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)&&!edge.includes(k)),sub=LEADS.filter(k=>J(k)!==null&&J(k)>=0.5&&J(k)<thr(k)),dep=LEADS.filter(k=>J(k)!==null&&J(k)<=-0.5);
     if(ste.length)ev.push({claim:"ST elevation at threshold: "+ste.map(k=>k+" +"+J(k)+" mm").join(", "),leads:ste,criterion:"meets this patient's threshold"});
     if(edge.length&&!st.wide&&!st.lvh){ // 7.11: leads that have a neighbour at the cut-off too, and leads that stand alone, are named apart
-      const nb=edge.filter(k=>CONTIG.some(([a,b])=>(a===k&&edge.includes(b))||(b===k&&edge.includes(a)))),lone=edge.filter(k=>!nb.includes(k)),txt=a=>a.map(k=>k+" +"+J(k)+" mm").join(", ");
-      if(nb.length)ev.push({claim:"Exactly at the cut-off in neighbouring leads: "+txt(nb),leads:nb,criterion:"neighbouring leads, but with no margin on a doubtful tracing; a photo can't measure to half a box"});
+      const nb=edge.filter(k=>elevatedBeside(k,J,thr).length),lone=edge.filter(k=>!nb.includes(k)),txt=a=>a.map(k=>k+" +"+J(k)+" mm").join(", ");
+      if(nb.length===1)ev.push({claim:"At the cut-off: "+txt(nb),leads:nb,criterion:"neighbouring elevation in "+txt(elevatedBeside(nb[0],J,thr))+" but insufficient margin for the standard pair"});
+      else if(nb.length)ev.push({claim:"Exactly at the cut-off in neighbouring leads: "+txt(nb),leads:nb,criterion:"neighbouring leads, but with no margin on a doubtful tracing; a photo can't measure to half a box"});
       if(lone.length)ev.push({claim:"Exactly at the cut-off in a lone lead: "+txt(lone),leads:lone,criterion:"no neighbouring lead elevated; a photo can't measure to half a box"});}
     if(sub.length)ev.push({claim:"ST elevation below threshold: "+sub.map(k=>k+" +"+J(k)).join(", "),leads:sub,criterion:"below threshold"});
     if(dep.length)ev.push({claim:"ST depression: "+dep.map(k=>k+" "+J(k)).join(", "),leads:dep,criterion:dep.length>=2?"check reciprocal change / posterior leads":""});
@@ -5097,7 +5099,7 @@ ${dyn}`;}
     wrap.appendChild(g);
     const lg=el("div","legend");
     const items=lb?[["var(--crit)","Concordant ST or ST/S ≥25% (Sgarbossa)"],["#9AA9BA","Discordant: expected with "+(/LBBB/i.test(bbb)?"LBBB":"paced rhythm")],["var(--warn)","Concordant ST depression V1–V3"],["var(--field-b)","Normal / not in photo"]]
-      :[["var(--crit)","Meets threshold"],["#7B3FC4","Elevated, below threshold"],["var(--warn)","ST depression"],["var(--field-b)","Normal / not in photo"]].concat((r.edge||[]).length?[["#FFD79A",(r.edge||[]).some(k=>CONTIG.some(([x,y])=>(x===k&&r.edge.includes(y))||(y===k&&r.edge.includes(x))))?"Exactly at the cut-off (not counted)":"Exactly at the cut-off, lone lead"]]:[]).concat(look&&look.disagree.length?[["#FFE17A","Second look disagrees: check the paper"]]:(lk&&lk.report===d)?[["#FFF6D6","Second look in progress"]]:[]);
+      :[["var(--crit)","Meets threshold"],["#7B3FC4","Elevated, below threshold"],["var(--warn)","ST depression"],["var(--field-b)","Normal / not in photo"]].concat((r.edge||[]).length?[["#FFD79A",(r.edge||[]).some(k=>elevatedBeside(k,J,thr).length)?"Exactly at the cut-off (not counted)":"Exactly at the cut-off, lone lead"]]:[]).concat(look&&look.disagree.length?[["#FFE17A","Second look disagrees: check the paper"]]:(lk&&lk.report===d)?[["#FFF6D6","Second look in progress"]]:[]);
     items.forEach(([c,t])=>{const s=el("span");const i=el("i");i.style.background=c;s.append(i,t);lg.appendChild(s);});
     {const s=el("span");s.append(el("em","tkey","T"),"Blue T label = abnormal T wave");lg.appendChild(s);}
     wrap.appendChild(lg);
@@ -5114,7 +5116,7 @@ ${dyn}`;}
     if(order.some(k=>(L[k]||{}).stj_check))wrap.appendChild(el("p","lbl lnote","⚠ check paper: the printed STJ number may have been misread from the photo. Read it on the paper."));
     if(order.some(k=>(L[k]||{}).stj_unclear))wrap.appendChild(el("p","lbl lnote","STJ unclear: the available printed readings or limb-lead checks disagree for "+order.filter(k=>(L[k]||{}).stj_unclear).join(", ")+", so the photo value is used there. Read the number on the paper."));
     if(r.cutoff)wrap.appendChild(el("p","lbl lnote",(r.cutoff.sig==="RE-ACQUIRE"?"Not activated: the reader rated this tracing as not safely measurable. ":"Not activated: the margin above the cut-off is under "+r.cutoff.need+" mm in "+(r.cutoff.weak||[]).join(", ")+" on a doubtful tracing. ")+r.cutoff.leads.map(k=>k+" "+(J(k)>0?"+":"")+J(k)+" mm (needs ≥"+thr(k)+")").join(", ")+((r.cutoff.photo||[]).length&&r.cutoff.photo.length<r.cutoff.leads.length?". "+r.cutoff.photo.join(", ")+(r.cutoff.photo.length===1?" is a photo measurement with no confirmed printed STJ number behind it, and ":" are photo measurements with no confirmed printed STJ number behind them, and "):" are photo measurements with no printed STJ number behind them, and ")+r.cutoff.why.join("; ")+". Consult UMOC and measure the leads on the paper."));
-    {const lone=(r.wide||r.lvh)?[]:(r.edge||[]).filter(k=>!(r.cutoff&&r.cutoff.leads.includes(k)));if(lone.length)wrap.appendChild(el("p","lbl lnote","At the cut-off: "+lone.map(k=>k+" reads exactly "+(J(k)>0?"+":"")+J(k)+" mm (needs ≥"+thr(k)+")").join(", ")+" with no neighbouring lead elevated. A photo can't measure to half a box, so this is not called ST elevation. Check "+(lone.length>1?"these leads":"this lead")+" on the paper if the patient has symptoms."));}
+    {const lone=(r.wide||r.lvh)?[]:(r.edge||[]).filter(k=>!(r.cutoff&&r.cutoff.leads.includes(k))&&!elevatedBeside(k,J,thr).length);if(lone.length)wrap.appendChild(el("p","lbl lnote","At the cut-off: "+lone.map(k=>k+" reads exactly "+(J(k)>0?"+":"")+J(k)+" mm (needs ≥"+thr(k)+")").join(", ")+" with no neighbouring lead elevated. A photo can't measure to half a box, so this is not called ST elevation. Check "+(lone.length>1?"these leads":"this lead")+" on the paper if the patient has symptoms."));}
     {const lkp=lk&&lk.report===d?lk.leads:[];const mm=v=>(v>0?"+":v<0?"−":"")+Math.abs(v)+" mm";
       if(lkp.length)wrap.appendChild(el("p","lbl lnote","Second look in progress on "+lkp.join(", ")+": these leads are measured again on complete beats only before they are coloured."));
       else if(look){const parts=[];

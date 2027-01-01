@@ -150,3 +150,17 @@ await kase('V711-37', 'zero beats cannot confirm a lead', async a => {
     assert.equal(a.leadMap(d).textContent.includes('Confirmed on complete beats'), enough);
   }
 });
+
+await kase('V711-26', 'edge lead recognises a stronger neighbour', async a => {
+  for (const withExtra of [false, true]) {
+    const raw = F({ L: { V4: withExtra ? 1 : 2, V5: 1 }, fl: [null, 0, 0, 0, 0, 1] });
+    if (withExtra) raw.xl = { V3R: [2, 'u'], V4R: [2, 'u'] };
+    const d = await a.settleReads([raw]);
+    assert.equal(d.stemi.decision, withExtra ? 'met' : 'consult');
+    const evidence = d.evidence.map(x => x.claim + ' ' + x.criterion).join(' ');
+    assert.doesNotMatch(evidence + a.leadMap(d).textContent, /lone lead|no neighbouring lead elevated/);
+    assert.match(evidence, /neighbour/);
+  }
+  const lone = await a.settleReads([F({ L: { V4: 1 } })]);
+  assert.match(a.leadMap(lone).textContent, /lone lead/);
+});

@@ -3997,6 +3997,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(d._rhythmClash){
       set("critical","Rhythm readings disagree",[]);
       r.flags.unshift({lv:"critical",t:"Readers disagree ("+d._rhythmClash+"). Check the rhythm on the monitor now."});}
+    if(d._priorCritical){
+      set("critical","Earlier rhythm alert needs verification",[]);
+      r.flags.unshift({lv:"critical",t:d._priorCritical});}
     if(rateConflict(d))r.notes.unshift(displayRate(d));
     if(d._qrsClash)r.flags.push({lv:"caution",t:displayQrs(d)});
     const order={critical:3,caution:2,none:1};r.flags.forEach(x=>{if(order[x.lv]>order[r.level])r.level=x.lv;});
@@ -4480,6 +4483,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(flag)data.flags=Object.assign({},data.flags,{qtc_ms:flag});
     if(fast._rhythmClash)data._rhythmClash=fast._rhythmClash;
     reconcileRhythm(data,fast,data);
+    const prior=fast._rhythm;
+    if(prior?.level==="critical"&&(data._rhythm?.level!=="critical"||["capture_failure","hyperk"].some(k=>fast.flags?.[k]&&!data.flags?.[k]))){
+      const details=[prior.title,...(prior.flags||[]).filter(f=>f.lv==="critical").map(f=>f.t.split(":")[0]),...(prior.notes||[]).filter(n=>/wide-complex/i.test(n)).map(n=>n.split(":")[0])];
+      data._priorCritical="Earlier read (unconfirmed): "+details.filter(Boolean).join(" · ")+". Check the rhythm on the monitor now.";}
     if(data._qrsClash)data.conduction=Object.assign({},data.conduction,{qrs_ms:data._qrsClash[1]});
     if(data._qrsClash||data._rateClash){decideAgain(data,data._pt);data._conf=computeConfidence(data);}
     data._rhythm=rhythmAssess(data,data._pt);
@@ -5940,7 +5947,7 @@ ${dyn}`;}
     {const IC={met:SV('<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>'),consult:PHONE,not_met:SV('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'),wait:SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')};
       const top=el("div","dz-top"),ic=el("span","dz-ic"),tx=el("div");ic.innerHTML=(pending||checking)?IC.wait:IC[dec];
       const big=checking?"Checking…":pending?"Possible STEMI":dec==="met"?"YES":st.unreadable?"No reading":st.retake?"Retake ECG":dec==="consult"?"Consult UMOC":"NO";
-      const sub=checking?"First reading only. A second check is in progress.":pending?"Confirming with a second read…":dec==="met"?"Activate STEMI pathway"+(d._confirmedYes?" · confirmed by 2 reads":""):st.unreadable?"Retake the photo and analyze again":st.retake?"Record a new 12-lead and analyze again":st.child?"Under 16: call UMOC":dec==="consult"?(st.lvh?"Standard ST thresholds may be misleading":"Criteria not fully met"):st.incomplete?"In the "+(12-(st.missing||[]).length)+" leads shown — incomplete":"";
+      const sub=checking?"First reading only. A second check is in progress.":pending?"Confirming with a second read…":dec==="met"?"Activate STEMI pathway"+(d._confirmedYes?" · 2 reads agree on ST findings":""):st.unreadable?"Retake the photo and analyze again":st.retake?"Record a new 12-lead and analyze again":st.child?"Under 16: call UMOC":dec==="consult"?(st.lvh?"Standard ST thresholds may be misleading":"Criteria not fully met"):st.incomplete?"In the "+(12-(st.missing||[]).length)+" leads shown — incomplete":"";
       tx.appendChild(el("div","a"+(big.length>3?" long":""),big));if(sub)tx.appendChild(el("p","dz-sub",sub));top.append(ic,tx);box.appendChild(top);}
     if(dec!=="met"&&st.incomplete&&!st.unreadable)box.appendChild(el("p","pend","Only "+(12-(st.missing||[]).length)+" of 12 leads are in this photo ("+(st.missing||[]).join(", ")+" missing). Add the missing page and analyze again before ruling out STEMI."));
     if(pending)box.appendChild(el("p","pend",'A second, deeper read is checking this photo (about 45 s). If the monitor\'s own report says STEMI, or the patient is unstable, call UMOC now.'));

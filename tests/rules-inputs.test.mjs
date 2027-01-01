@@ -71,3 +71,13 @@ test('H13 • device rule and alert use the same unambiguous rate',async()=>{
     assert.equal(d.stemi.decision,'met');
   }
 });
+test('H18 • confirming ST findings cannot dismiss a critical rhythm or capture flag',async()=>{
+  const a=app(),block=raw({L,rc:'complete_block',rate:35});block.pa[3]='';
+  for(const [r,what] of [[block,/complete.*block/i],[raw({L,fl:[null,0,0,0,0,0,1,1,0]}),/capture/i]]){
+    const d=await read(a,[r,r],raw({L}));
+    assert.equal(d._rhythm.level,'critical');
+    assert.match(JSON.stringify(d._rhythm),what);
+    assert.match(JSON.stringify(d._rhythm),/disagree|unconfirmed|verify|earlier/i);
+    assert.deepEqual(d._rhythm.actions,[]);
+  }
+});

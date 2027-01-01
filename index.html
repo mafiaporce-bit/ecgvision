@@ -3978,7 +3978,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       quality:{adequate:!no(qa[0])&&!no(c.quality?.adequate),summary:S(qa[1]),limitations:[]},_rot:[90,180,270].includes(Number(c.rot))?Number(c.rot):0,
       calibration:{visible:n(c.cal)!==null,mm_per_mv:n(c.cal)||10,paper_speed:(n(c.speed)||25)+" mm/s"},
       primary:{rhythm:S(c.dx),confidence:{h:"high",m:"moderate",l:"low"}[S(c.conf).toLowerCase()]||"moderate",summary:""},
-      parameters:P,conduction:{qrs_ms:n(c.qrs_ms)||0,bbb:S(c.bbb)||"none",lvh:yes(c.lvh)},
+      parameters:P,conduction:{qrs_ms:qrsMs(c.qrs_ms),bbb:S(c.bbb)||"none",lvh:yes(c.lvh)},
       rhythm_class:S(c.rc)||"undetermined",rate_bpm:n(c.rate),
       flags:{qtc_ms:n(fl[0]),delta_wave:b(1),brugada:b(2),hyperk:b(3),pericarditis:b(4),early_repol:b(5),pacer_spikes:b(6),capture_failure:b(7),diffuse_std_avr:b(8)},
       leads,extra_leads:xl,printed:{interpretation:Array.isArray(pm.interp)?pm.interp:(typeof pm.interp==="string"&&pm.interp.trim()?pm.interp.split(/\r?\n|\s*\|\s*/).map(x=>x.trim()).filter(Boolean):[]),stj:pm.stj&&typeof pm.stj==="object"?pm.stj:{},hr:S(pm.hr),pr:S(pm.pr),qrs:S(pm.qrs),qtc:S(pm.qtc),axes:S(pm.axes),age:S(pm.age),sex:S(pm.sex)},

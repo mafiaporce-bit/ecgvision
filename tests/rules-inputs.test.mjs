@@ -157,3 +157,13 @@ test('H38b • two distinct printed rates above the same cutoff still preserve t
     assert.equal((await read(a,p))._rhythm.level,'critical');
   }
 });
+
+test('C02 • fast QRS values in seconds reach the same device guard as printed widths',async()=>{
+  for(const pacer of ['Pacemaker','ICD'])for(const ms of [90,119,120,125,150,210]){
+    for(const q of [ms,ms+' ms',ms/1000+' s',(ms/1000+' s').replace('.',',')]){
+      const a=app({...verified(t),pacer}),r=raw({L,q,qr:'',pm:{stj:t}}),d=await read(a,[r,r]);
+      assert.equal(d.conduction.qrs_ms,ms,q);
+      assert.equal(d.stemi.decision,ms>=120?'consult':'met',q);
+    }
+  }
+});

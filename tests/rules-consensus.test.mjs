@@ -119,3 +119,13 @@ test("H36 the handover and checks confirm only the shared extra territory",async
   }
   assert.match(a.handoverText(await result(a,both)),/LCx occlusion and right ventricular MI/);
 });
+
+test("C28b conflicting summaries cannot hide a nonnegative complete-beat median",async()=>{
+  const a=app({sex:"Female",age:60});
+  for(const t of ["i","b"]) for(const v of [0,.5]) {
+    const d=await focused(a,{V2:lead(1,t),V3:lead(0,t)},{V2:beats(v,1)});
+    assert.equal(d.stemi.decision,"consult");
+    assert.equal(d._look.leads.V2.b,v);
+    assert.match(d.stemi.reasoning,/Wellens/);
+  }
+});

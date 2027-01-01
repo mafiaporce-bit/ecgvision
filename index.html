@@ -4825,8 +4825,8 @@ ${dyn}`;}
     const lower={},values={};
     leads.forEach(k=>{const r=Lr[k];if(!r||typeof r!=="object")return;const mb=Array.isArray(r.b)?med(r.b.map(nn)):null,rj=nn(r.j);
       const j=mb!==null&&rj!==null?Math.max(mb,rj):(mb!==null?mb:rj);if(j!==null&&isFinite(j))values[k]=halfDown(j*f);
-      if(mb!==null&&rj!==null&&mb<0&&mb<rj)lower[k]=halfDown(mb*f);});
-    // A contradictory positive summary must not hide depression in the complete beats. Keep the existing upward check otherwise.
+      if(mb!==null&&rj!==null&&mb<rj)lower[k]=halfDown(mb*f);});
+    // A higher summary can hide depression or a near-baseline pattern in the complete beats. Keep the upward check otherwise.
     if(st.decision==="not_met"&&Object.keys(lower).length){const c=JSON.parse(JSON.stringify(d));
       Object.entries({...values,...lower}).forEach(([k,j])=>{if(c.leads[k])c.leads[k].j_mm=j/lookF(d);});
       if(evaluate(c,{age:parseInt($("age").value,10),sex:$("sex").value}).decision!=="not_met")Object.assign(values,lower);}

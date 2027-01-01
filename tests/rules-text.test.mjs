@@ -143,3 +143,10 @@ test("M45 posterior explanation preserves each measured T polarity",async()=>{
       assert.match(text,t==="u"?/V1 inverted.*V2 upright/i:/V1, V2 with inverted T/i);
   }
 });
+
+test("H11 same-line unrelated negatives do not suppress a normal statement",async()=>{
+  for(const line of ["Normal ECG, no abnormal ST findings","No abnormal ST findings, Normal ECG","Normal ECG with no abnormal ST findings"])
+    assert.equal(await decision(line,{L:pair}),"consult",line);
+  for(const line of ["Otherwise normal ECG","Borderline ECG, Normal ECG","Normal ECG, abnormal rhythm","Not a normal ECG, no abnormal ST findings"])
+    assert.equal(await decision(line,{L:pair}),"met",line);
+});

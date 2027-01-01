@@ -2733,8 +2733,16 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // the monitor's confirmed STJ numbers, ignore leads that are not in the photo, or apply a cross-check. When the final answer
   // is NO but the wording says ST elevation / STEMI (or the answer is YES and the wording says there is none), the header is
   // written from the final numbers and the reader's wording is shown underneath as what it was. Nothing in the decision changes.
+  function readerText(st,t){
+    // Do not date a block from a single tracing. Leave the source and monitor quotes intact.
+    if(!st||!(st.bifUnchanged||(st.omi||[]).some(x=>x.onsetUnknown)))return S(t);
+    return S(t).replace(/\bnew(?:[- ‐‑–]onset)?\s+bifascicular block\b/gi,(match,i,src)=>{
+      if(/\b(?:no|not|without|negative for|absence of)\s+(?:evidence of |a )?$/i.test(src.slice(0,i)))return match;
+      return st.bifUnchanged?"Bifascicular block (monitor reports unchanged)":"Bifascicular block (onset unknown)";
+    });
+  }
   function headline(d){
-    const raw=S(d&&d.primary&&d.primary.rhythm).trim(),st=d&&d.stemi;
+    const st=d&&d.stemi,raw=readerText(st,d&&d.primary&&d.primary.rhythm).trim();
     if(!raw||!st||typeof st.J!=="function"||typeof st.thr!=="function")return {text:raw,note:""};
     const J=st.J,thr=st.thr,c=d.conduction||{},q=t=>"“"+t+"”",mm=k=>k+" "+(J(k)>0?"+":"")+J(k);
     const STE=/st[- ]?(segment[- ])?elevat\w*|\bste\b|\bstemi\b|\bomi\b|acute[^,;.]{0,25}\b(mi|infarct\w*)|\binjury\b|coronary occlusion/ig;
@@ -5995,13 +6003,9 @@ ${dyn}`;}
       const nMet=st.checks.filter(c=>c.ok===true).length,nChk=st.checks.filter(c=>c.ok!==true&&c.ok!==false).length;
       report.appendChild(fcard("protocol","Protocol check",u,{sub:"ESC 2023 · "+(nMet?nMet+" met":"none met")+(nChk?" · "+nChk+" to check":""),open:nMet>0||nChk>0}));}
 
-    // Qualify standalone timing claims from the reader without editing
-    // the original data, monitor quotations or negated findings.
-    const readerText=t=>(st.omi||[]).some(x=>x.onsetUnknown)
-      ? S(t).replace(/(^|[,;:.]\s*|\n\s*)new(?:[ -]onset)?\s+bifascicular block\b/gi,"$1Bifascicular block (onset unknown)") : S(t);
     const p=d.primary||{};const h=el("div","card head hd2");
-    h.appendChild(el("p","k","Primary interpretation"+(d._mode==="fast"?" · fast read":d._mode==="thorough"?" · thorough read":"")));const hl=headline(d);h.appendChild(el("div","r",readerText(hl.text)||"Interpretation unavailable"));if(hl.note)h.appendChild(el("p","hl-note",hl.note));
-    if(p.summary)h.appendChild(el("p",null,readerText(p.summary)));
+    h.appendChild(el("p","k","Primary interpretation"+(d._mode==="fast"?" · fast read":d._mode==="thorough"?" · thorough read":"")));const hl=headline(d);h.appendChild(el("div","r",hl.text||"Interpretation unavailable"));if(hl.note)h.appendChild(el("p","hl-note",hl.note));
+    if(p.summary)h.appendChild(el("p",null,readerText(st,p.summary)));
     {const g=glanceData(d),sts=el("div","hd-stats");const tile=(l,v,s2)=>{const t=el("div","hd-stat");t.appendChild(el("span","l",l));t.appendChild(el("span","v",v));if(s2)t.appendChild(el("span","s",s2));sts.appendChild(t);};
       tile("Rhythm",g.rhythm,g.rate);tile("Conduction",g.cond,g.qrs);h.appendChild(sts);
       if(g.other.length){const fl=el("div","hd-flags");g.other.forEach(x=>fl.appendChild(el("span",null,x)));h.appendChild(fl);}else h.appendChild(el("p","hd-none","Nothing else flagged"));}

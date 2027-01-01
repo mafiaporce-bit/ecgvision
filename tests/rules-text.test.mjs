@@ -84,3 +84,15 @@ test("H21 only unchanged complete bifascicular block resolves onset review",asyn
   assert.ok(!st.omi.some(x=>x.onsetUnknown));
   assert.ok(st.checks.some(x=>/unchanged from an earlier/.test(x.t)));
 });
+test("H22 headline timing comes from evaluated status even mid-sentence",async()=>{
+  for(const dx of ["Sinus rhythm with new-onset bifascicular block","Sinus rhythm, new-onset bifascicular block","New-onset bifascicular block"]){
+    for(const line of ["","Bifascicular block unchanged"]){
+      const {hl,d,hand}=await read(line,{...bif,dx,omi:["New-onset bifascicular block"]});
+      assert.doesNotMatch(hl.text+hand,/new[- ]onset bifascicular/i);
+      assert.match(hl.text,line?/unchanged/i:/onset unknown/i);
+      assert.equal(d.primary.rhythm,dx);
+    }
+  }
+  const dx="No new-onset bifascicular block";
+  assert.equal((await read("",{...bif,dx})).hl.text,dx);
+});

@@ -4213,8 +4213,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   window.__fpCarry=(from,to)=>{try{FP.set(to,fpOf(from));}catch(e){}};
   async function fpKey(){try{const list=files.slice(0,maxCount);if(!list.length)return null;const hs=await Promise.all(list.map(fpOf));if(hs.some(h=>!h))return null;
     return JSON.stringify({v:APP_VERSION,h:hs,age:$("age").value,sex:$("sex").value,pacer:(window.__cx?window.__cx().pacer:"")||"",lay:store.get("eqg-layout")||"",paper:store.get("eqg-paper")||"",dbl:$("dblChk").checked});}catch(e){return null;}}
-  async function cacheGet(k){try{const a=await idb.get(RC);if(!Array.isArray(a))return null;return a.find(x=>x&&x.k===k&&Date.now()-x.at<RC_AGE)||null;}catch(e){return null;}}
-  function cachePut(d){if(!d||!d._fpKey||d._mode==="thorough"&&!d._from)return;
+  async function cacheGet(k){try{const a=await idb.get(RC);if(!Array.isArray(a))return null;return a.find(x=>x&&x.k===k&&!(x.data&&x.data._late&&x.data._late.length)&&Date.now()-x.at<RC_AGE)||null;}catch(e){return null;}}
+  function cachePut(d){if(!d||!d._fpKey||(d._late&&d._late.length)||d._mode==="thorough"&&!d._from)return;
     // 7.8: never save a result under a key made for other patient details
     try{const k=JSON.parse(d._fpKey);if(d._pt&&!samePt(d._pt,{age:k.age,sex:k.sex,pacer:k.pacer}))return;}catch(e){return;}
     let snap;try{snap=JSON.parse(JSON.stringify(d));}catch(e){return;}
@@ -4283,7 +4283,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       let hit=false;
       if(kind==="stj")hit=!!(v&&v.found&&((v.unclear||[]).length||v.stj&&Object.keys(v.stj).some(k=>typeof v.stj[k]==="number")))&&!(cur._stjv&&cur._stjv.found);
       else{const have=Array.isArray(v)?v.map(normLead).filter(Boolean):[];hit=have.length>0&&LEADS.some(k=>{const o=cur.leads&&cur.leads[k];return o&&o.present!==false&&typeof o.j_mm==="number"&&!have.includes(k);});}
-      if(!hit||lateDone.has(p)){if(!report.hidden&&!busy){const y=window.scrollY;try{render(cur);}catch(e){}window.scrollTo({top:y});}return;}
+      if(!hit||lateDone.has(p)){if(!report.hidden&&!busy){if(!hit&&!cur._late.length)sessReport(cur);const y=window.scrollY;try{render(cur);}catch(e){}window.scrollTo({top:y});}return;}
       lateDone.add(p);
       const k0=cur._fpKey;bgCancel();lookCancel();lastReport=null;report.hidden=true;report.textContent="";sessEdit(o=>{o.report=null;});cacheDrop(k0);
       setStatus(kind==="stj"?"The printed STJ check finished after the result was shown. Reading again with it…":"The lead check finished after the result was shown and does not find every lead that was read. Reading again…",{pulse:true});

@@ -88,3 +88,23 @@ await kase("V711-01", "recovery rejects a replaced photo", async () => {
   assert.equal(x.js("files[0].name"),"B.jpg");
   assert.ok(x.js("!lastReport && report.hidden && !sessGet().report"),"A was published on B");
 });
+
+await kase("V711-02", "pending side checks never enter the cache", async () => {
+  const x=open(), delayed=gate();
+  x.env.stjCheck=()=>delayed.promise;
+  x.env.setTimeout=(f,n)=>setTimeout(f,n===6000?5:n).unref();
+  const read=x.js('sessReady=true;files.push(fa);runRead("fast")');
+  await new Promise(r=>setTimeout(r,25)); await read; await new Promise(r=>setTimeout(r,10));
+  const d=x.js("lastReport"), key=d._fpKey;
+  assert.ok(d._late.includes("stj"));
+  assert.ok(!await x.js("cacheGet(lastReport._fpKey)"), "provisional NO was cached");
+  x.mem.set("readcache",[{k:key,at:Date.now(),data:d}]);
+  assert.ok(!await x.js("cacheGet(lastReport._fpKey)"),"old pending entry was reused");
+  x.js('clearBtn.onclick();$("age").value="55";$("sex").value="Male";files.push(fa);photosChanged()');
+  const t=Object.fromEntries(LEADS.map(k=>[k,["V4","V5"].includes(k)?2:0]));
+  const check={found:true,img:0,stj:t,a:t,b:t,same:false};
+  delayed.release(check); x.env.stjCheck=async()=>check;
+  await x.js('runRead("fast")');
+  assert.equal(x.js("lastReport.stemi.decision"),"met");
+  assert.equal(x.js("lastReport._stjVerified.length"),12);
+});

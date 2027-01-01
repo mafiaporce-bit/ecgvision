@@ -318,3 +318,15 @@ await kase("V712-11", "rotation cannot copy old pixels into a replacement file",
   await wait();
   assert.equal(await x.js("files[0].text()"),"B");
 });
+
+await kase("V712-12","provisional photo YES stays out of the cache after New patient",async()=>{
+  const x=open({raw:answer({L:{II:2,III:2}})}), run=[];
+  x.env.setTimeout=(f,n)=>{if(n===0){run.push(f);return 0;}return setTimeout(f,n).unref();};
+  await x.js('sessReady=true;files.push(fa);runRead("fast")');
+  assert.match(x.js("handoverText(lastReport)"),/POSSIBLE STEMI/);
+  x.js('clearBtn.onclick()');
+  while(run.length)await run.shift()();
+  await x.js('$("age").value="55";$("sex").value="Male";files.push(fa);photosChanged();runRead("fast")');
+  assert.match(x.js("handoverText(lastReport)"),/POSSIBLE STEMI/);
+  assert.equal(x.log.filter(t=>t==="thorough").length,2);
+});

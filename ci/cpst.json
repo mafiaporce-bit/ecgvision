@@ -661,6 +661,716 @@
    "name": "round2-R08",
    "cmd": "node tests/round2.test.mjs . R08",
    "sec": 70
+  },
+  {
+   "name": "part2-H26",
+   "cmd": "node tests/part2.test.mjs . H26",
+   "sec": 60
+  },
+  {
+   "name": "part2-H27",
+   "cmd": "node tests/part2.test.mjs . H27",
+   "sec": 60
+  },
+  {
+   "name": "part2-H28",
+   "cmd": "node tests/part2.test.mjs . H28",
+   "sec": 40
+  },
+  {
+   "name": "part2-H29",
+   "cmd": "node tests/part2.test.mjs . H29",
+   "sec": 40
+  },
+  {
+   "name": "part2-H30",
+   "cmd": "node tests/part2.test.mjs . H30",
+   "sec": 40
+  },
+  {
+   "name": "part2-H31",
+   "cmd": "node tests/part2.test.mjs . H31",
+   "sec": 40
+  },
+  {
+   "name": "part2-H32",
+   "cmd": "node tests/part2.test.mjs . H32",
+   "sec": 60
+  },
+  {
+   "name": "part2-H33",
+   "cmd": "node tests/part2.test.mjs . H33",
+   "sec": 40
+  },
+  {
+   "name": "part2-H34",
+   "cmd": "node tests/part2.test.mjs . H34",
+   "sec": 40
+  },
+  {
+   "name": "part2-H35",
+   "cmd": "node tests/part2.test.mjs . H35",
+   "sec": 40
+  },
+  {
+   "name": "part2-H36",
+   "cmd": "node tests/part2.test.mjs . H36",
+   "sec": 40
+  },
+  {
+   "name": "part2-H37",
+   "cmd": "node tests/part2.test.mjs . H37",
+   "sec": 40
+  },
+  {
+   "name": "part2-H38",
+   "cmd": "node tests/part2.test.mjs . H38",
+   "sec": 40
+  },
+  {
+   "name": "part2-H39",
+   "cmd": "node tests/part2.test.mjs . H39",
+   "sec": 40
+  },
+  {
+   "name": "part2-H40",
+   "cmd": "node tests/part2.test.mjs . H40",
+   "sec": 40
+  },
+  {
+   "name": "part2-H41",
+   "cmd": "node tests/part2.test.mjs . H41",
+   "sec": 40
+  },
+  {
+   "name": "part2-H42",
+   "cmd": "node tests/part2.test.mjs . H42",
+   "sec": 40
+  },
+  {
+   "name": "part2-H43",
+   "cmd": "node tests/part2.test.mjs . H43",
+   "sec": 40
+  },
+  {
+   "name": "part2-H44",
+   "cmd": "node tests/part2.test.mjs . H44",
+   "sec": 40
+  },
+  {
+   "name": "part2-H45",
+   "cmd": "node tests/part2.test.mjs . H45",
+   "sec": 40
+  },
+  {
+   "name": "part2-H46",
+   "cmd": "node tests/part2.test.mjs . H46",
+   "sec": 40
+  },
+  {
+   "name": "part2-H47",
+   "cmd": "node tests/part2.test.mjs . H47",
+   "sec": 40
+  },
+  {
+   "name": "part2-H48",
+   "cmd": "node tests/part2.test.mjs . H48",
+   "sec": 40
+  },
+  {
+   "name": "part2-H49",
+   "cmd": "node tests/part2.test.mjs . H49",
+   "sec": 40
+  },
+  {
+   "name": "part2-H50",
+   "cmd": "node tests/part2.test.mjs . H50",
+   "sec": 40
+  },
+  {
+   "name": "part2-H51",
+   "cmd": "node tests/part2.test.mjs . H51",
+   "sec": 40
+  },
+  {
+   "name": "part2-H52",
+   "cmd": "node tests/part2.test.mjs . H52",
+   "sec": 40
+  },
+  {
+   "name": "part2-H53",
+   "cmd": "node tests/part2.test.mjs . H53",
+   "sec": 40
+  },
+  {
+   "name": "part2-H54",
+   "cmd": "node tests/part2.test.mjs . H54",
+   "sec": 40
+  },
+  {
+   "name": "part2-H55",
+   "cmd": "node tests/part2.test.mjs . H55",
+   "sec": 40
+  },
+  {
+   "name": "part2-H56",
+   "cmd": "node tests/part2.test.mjs . H56",
+   "sec": 40
+  },
+  {
+   "name": "part2-H57",
+   "cmd": "node tests/part2.test.mjs . H57",
+   "sec": 40
+  },
+  {
+   "name": "part2-H58",
+   "cmd": "node tests/part2.test.mjs . H58",
+   "sec": 40
+  },
+  {
+   "name": "part2-H59",
+   "cmd": "node tests/part2.test.mjs . H59",
+   "sec": 40
+  },
+  {
+   "name": "part2-H60",
+   "cmd": "node tests/part2.test.mjs . H60",
+   "sec": 40
+  },
+  {
+   "name": "part2-H61",
+   "cmd": "node tests/part2.test.mjs . H61",
+   "sec": 40
+  },
+  {
+   "name": "part2-H62",
+   "cmd": "node tests/part2.test.mjs . H62",
+   "sec": 40
+  },
+  {
+   "name": "part2-H63",
+   "cmd": "node tests/part2.test.mjs . H63",
+   "sec": 40
+  },
+  {
+   "name": "part2-H64",
+   "cmd": "node tests/part2.test.mjs . H64",
+   "sec": 60
+  },
+  {
+   "name": "part2-H65",
+   "cmd": "node tests/part2.test.mjs . H65",
+   "sec": 40
+  },
+  {
+   "name": "part2-H66",
+   "cmd": "node tests/part2.test.mjs . H66",
+   "sec": 40
+  },
+  {
+   "name": "part2-H70",
+   "cmd": "node tests/part2.test.mjs . H70",
+   "sec": 40
+  },
+  {
+   "name": "part2-H71",
+   "cmd": "node tests/part2.test.mjs . H71",
+   "sec": 60
+  },
+  {
+   "name": "part2-H72",
+   "cmd": "node tests/part2.test.mjs . H72",
+   "sec": 40
+  },
+  {
+   "name": "part2-H73",
+   "cmd": "node tests/part2.test.mjs . H73",
+   "sec": 40
+  },
+  {
+   "name": "part2-H74",
+   "cmd": "node tests/part2.test.mjs . H74",
+   "sec": 40
+  },
+  {
+   "name": "part2-M09",
+   "cmd": "node tests/part2.test.mjs . M09",
+   "sec": 60
+  },
+  {
+   "name": "part2-M10",
+   "cmd": "node tests/part2.test.mjs . M10",
+   "sec": 40
+  },
+  {
+   "name": "part2-M11",
+   "cmd": "node tests/part2.test.mjs . M11",
+   "sec": 40
+  },
+  {
+   "name": "part2-M12",
+   "cmd": "node tests/part2.test.mjs . M12",
+   "sec": 40
+  },
+  {
+   "name": "part2-M13",
+   "cmd": "node tests/part2.test.mjs . M13",
+   "sec": 40
+  },
+  {
+   "name": "part2-M14",
+   "cmd": "node tests/part2.test.mjs . M14",
+   "sec": 40
+  },
+  {
+   "name": "part2-M15",
+   "cmd": "node tests/part2.test.mjs . M15",
+   "sec": 40
+  },
+  {
+   "name": "part2-M16",
+   "cmd": "node tests/part2.test.mjs . M16",
+   "sec": 40
+  },
+  {
+   "name": "part2-M17",
+   "cmd": "node tests/part2.test.mjs . M17",
+   "sec": 40
+  },
+  {
+   "name": "part2-M18",
+   "cmd": "node tests/part2.test.mjs . M18",
+   "sec": 40
+  },
+  {
+   "name": "part2-M19",
+   "cmd": "node tests/part2.test.mjs . M19",
+   "sec": 40
+  },
+  {
+   "name": "part2-M20",
+   "cmd": "node tests/part2.test.mjs . M20",
+   "sec": 40
+  },
+  {
+   "name": "part2-M21",
+   "cmd": "node tests/part2.test.mjs . M21",
+   "sec": 40
+  },
+  {
+   "name": "part2-M22",
+   "cmd": "node tests/part2.test.mjs . M22",
+   "sec": 40
+  },
+  {
+   "name": "part2-M23",
+   "cmd": "node tests/part2.test.mjs . M23",
+   "sec": 40
+  },
+  {
+   "name": "part2-M24",
+   "cmd": "node tests/part2.test.mjs . M24",
+   "sec": 40
+  },
+  {
+   "name": "part2-M25",
+   "cmd": "node tests/part2.test.mjs . M25",
+   "sec": 40
+  },
+  {
+   "name": "part2-M26",
+   "cmd": "node tests/part2.test.mjs . M26",
+   "sec": 40
+  },
+  {
+   "name": "part2-M28",
+   "cmd": "node tests/part2.test.mjs . M28",
+   "sec": 60
+  },
+  {
+   "name": "part2-M29",
+   "cmd": "node tests/part2.test.mjs . M29",
+   "sec": 60
+  },
+  {
+   "name": "part2-M30",
+   "cmd": "node tests/part2.test.mjs . M30",
+   "sec": 60
+  },
+  {
+   "name": "part2-L02",
+   "cmd": "node tests/part2.test.mjs . L02",
+   "sec": 40
+  },
+  {
+   "name": "recheck3-H33",
+   "cmd": "node tests/recheck3.test.mjs . \"H33\"",
+   "sec": 150
+  },
+  {
+   "name": "recheck3-H34",
+   "cmd": "node tests/recheck3.test.mjs . \"H34\"",
+   "sec": 130
+  },
+  {
+   "name": "recheck3-H35",
+   "cmd": "node tests/recheck3.test.mjs . \"H35\"",
+   "sec": 120
+  },
+  {
+   "name": "recheck3-H36",
+   "cmd": "node tests/recheck3.test.mjs . \"H36\"",
+   "sec": 120
+  },
+  {
+   "name": "recheck3-H37",
+   "cmd": "node tests/recheck3.test.mjs . \"H37\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H38",
+   "cmd": "node tests/recheck3.test.mjs . \"H38\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H39",
+   "cmd": "node tests/recheck3.test.mjs . \"H39\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H40",
+   "cmd": "node tests/recheck3.test.mjs . \"H40\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H41",
+   "cmd": "node tests/recheck3.test.mjs . \"H41\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H42",
+   "cmd": "node tests/recheck3.test.mjs . \"H42\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H43",
+   "cmd": "node tests/recheck3.test.mjs . \"H43\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H44",
+   "cmd": "node tests/recheck3.test.mjs . \"H44\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H45",
+   "cmd": "node tests/recheck3.test.mjs . \"H45\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H46",
+   "cmd": "node tests/recheck3.test.mjs . \"H46\"",
+   "sec": 120
+  },
+  {
+   "name": "recheck3-H47",
+   "cmd": "node tests/recheck3.test.mjs . \"H47\"",
+   "sec": 120
+  },
+  {
+   "name": "recheck3-H48",
+   "cmd": "node tests/recheck3.test.mjs . \"H48\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H49",
+   "cmd": "node tests/recheck3.test.mjs . \"H49\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H50",
+   "cmd": "node tests/recheck3.test.mjs . \"H50\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H51",
+   "cmd": "node tests/recheck3.test.mjs . \"H51\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H52",
+   "cmd": "node tests/recheck3.test.mjs . \"H52\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H53",
+   "cmd": "node tests/recheck3.test.mjs . \"H53\"",
+   "sec": 120
+  },
+  {
+   "name": "recheck3-H54",
+   "cmd": "node tests/recheck3.test.mjs . \"H54\"",
+   "sec": 150
+  },
+  {
+   "name": "recheck3-H55",
+   "cmd": "node tests/recheck3.test.mjs . \"H55\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H56",
+   "cmd": "node tests/recheck3.test.mjs . \"H56\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H57",
+   "cmd": "node tests/recheck3.test.mjs . \"H57\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H58",
+   "cmd": "node tests/recheck3.test.mjs . \"H58\"",
+   "sec": 100
+  },
+  {
+   "name": "recheck3-H59",
+   "cmd": "node tests/recheck3.test.mjs . \"H59\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H60",
+   "cmd": "node tests/recheck3.test.mjs . \"H60\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H61",
+   "cmd": "node tests/recheck3.test.mjs . \"H61\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H62",
+   "cmd": "node tests/recheck3.test.mjs . \"H62\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H63",
+   "cmd": "node tests/recheck3.test.mjs . \"H63\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H64",
+   "cmd": "node tests/recheck3.test.mjs . \"H64\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H65",
+   "cmd": "node tests/recheck3.test.mjs . \"H65\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H66",
+   "cmd": "node tests/recheck3.test.mjs . \"H66\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H73",
+   "cmd": "node tests/recheck3.test.mjs . \"H73\"",
+   "sec": 150
+  },
+  {
+   "name": "recheck3-H74",
+   "cmd": "node tests/recheck3.test.mjs . \"H74\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H26",
+   "cmd": "node tests/recheck3.test.mjs . \"H26\"",
+   "sec": 120
+  },
+  {
+   "name": "recheck3-H27",
+   "cmd": "node tests/recheck3.test.mjs . \"H27\"",
+   "sec": 120
+  },
+  {
+   "name": "recheck3-DEL",
+   "cmd": "node tests/recheck3.test.mjs . \"DEL.*\"",
+   "sec": 200
+  },
+  {
+   "name": "recheck3-H32",
+   "cmd": "node tests/recheck3.test.mjs . \"H32\"",
+   "sec": 120
+  },
+  {
+   "name": "recheck3-H70",
+   "cmd": "node tests/recheck3.test.mjs . \"H70\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H71",
+   "cmd": "node tests/recheck3.test.mjs . \"H71\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H72",
+   "cmd": "node tests/recheck3.test.mjs . \"H72\"",
+   "sec": 100
+  },
+  {
+   "name": "recheck3-M28",
+   "cmd": "node tests/recheck3.test.mjs . \"M28\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M29",
+   "cmd": "node tests/recheck3.test.mjs . \"M29\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M30",
+   "cmd": "node tests/recheck3.test.mjs . \"M30\"",
+   "sec": 120
+  },
+  {
+   "name": "recheck3-L02",
+   "cmd": "node tests/recheck3.test.mjs . \"L02\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H28",
+   "cmd": "node tests/recheck3.test.mjs . \"H28\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H29",
+   "cmd": "node tests/recheck3.test.mjs . \"H29\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H30",
+   "cmd": "node tests/recheck3.test.mjs . \"H30\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H31",
+   "cmd": "node tests/recheck3.test.mjs . \"H31\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M09",
+   "cmd": "node tests/recheck3.test.mjs . \"M09\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M10",
+   "cmd": "node tests/recheck3.test.mjs . \"M10\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M11",
+   "cmd": "node tests/recheck3.test.mjs . \"M11\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M12",
+   "cmd": "node tests/recheck3.test.mjs . \"M12\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M13",
+   "cmd": "node tests/recheck3.test.mjs . \"M13\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M14",
+   "cmd": "node tests/recheck3.test.mjs . \"M14\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M15",
+   "cmd": "node tests/recheck3.test.mjs . \"M15\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M19",
+   "cmd": "node tests/recheck3.test.mjs . \"M19\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M20",
+   "cmd": "node tests/recheck3.test.mjs . \"M20\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M21",
+   "cmd": "node tests/recheck3.test.mjs . \"M21\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M24",
+   "cmd": "node tests/recheck3.test.mjs . \"M24\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M25",
+   "cmd": "node tests/recheck3.test.mjs . \"M25\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M26",
+   "cmd": "node tests/recheck3.test.mjs . \"M26\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H67",
+   "cmd": "node tests/recheck3.test.mjs . \"H67\"",
+   "sec": 90
+  },
+  {
+   "name": "recheck3-H68",
+   "cmd": "node tests/recheck3.test.mjs . \"H68\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-H69",
+   "cmd": "node tests/recheck3.test.mjs . \"H69\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M27",
+   "cmd": "node tests/recheck3.test.mjs . \"M27\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M16",
+   "cmd": "node tests/recheck3.test.mjs . \"M16\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M17",
+   "cmd": "node tests/recheck3.test.mjs . \"M17\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M18",
+   "cmd": "node tests/recheck3.test.mjs . \"M18\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-M22",
+   "cmd": "node tests/recheck3.test.mjs . \"M22\"",
+   "sec": 150
+  },
+  {
+   "name": "recheck3-M23",
+   "cmd": "node tests/recheck3.test.mjs . \"M23\"",
+   "sec": 70
+  },
+  {
+   "name": "recheck3-N",
+   "cmd": "node tests/recheck3.test.mjs . \"N.*\"",
+   "sec": 150
   }
  ]
 }

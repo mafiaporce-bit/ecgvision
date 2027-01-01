@@ -76,8 +76,9 @@ function isAppAddress(url) {
 // 7.10: a real page = HTTP 200 and the content type says HTML. An empty 204 or a JSON file is not a page.
 function isPage(res) {
   if (!res || res.status !== 200) return false;
-  let type = "";
-  try { type = (res.headers && res.headers.get("content-type")) || ""; } catch (_) {}
+  let type = "", len = null;
+  try { type = (res.headers && res.headers.get("content-type")) || ""; len = res.headers && res.headers.get("content-length"); } catch (_) {}
+  if (len !== null && len !== undefined && String(len).trim() === "0") return false; // 7.11: "200, HTML, zero bytes" is not a page
   return /^\s*text\/html\s*(;|$)/i.test(type);
 }
 // 7.10: a saved copy that cannot be read counts as "nothing saved", so the network is still asked.
@@ -91,7 +92,9 @@ let pageCount = 0, pageSaved = 0, pageWrites = Promise.resolve();
 // An older request never writes over the page a newer request already saved: the whole page must have
 // arrived first, then the writes take turns, and a request with a lower number than the saved one is skipped.
 function savePage(copy, my) {
-  return copy.clone().arrayBuffer().then(() => {
+  // 7.11: an EMPTY answer (200 and "text/html", but no content) is not saved as the offline app.
+  return copy.clone().arrayBuffer().then((buf) => {
+    if (!buf || !buf.byteLength) return;
     pageWrites = pageWrites.then(async () => {
       if (my < pageSaved) return;
       const c = await caches.open(CACHE);

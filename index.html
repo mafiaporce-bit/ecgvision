@@ -2100,17 +2100,20 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Error "+r.status));return j;
   }
   function reviewCard(d){
-    const logReady=async()=>{try{if(d._logP)await Promise.race([d._logP,new Promise(r=>setTimeout(r,8000))]);}catch(e){}}; // 7.11
+    // 7.11: a review belongs to ONE logged reading. It waits for the log entry (up to 20 s); when the entry could not be stored, the
+    // reading is logged once more; with still no entry the review is NOT sent and the card stays (nothing is shown as "saved").
+    const waitLog=async ms=>{try{if(d._logP)await Promise.race([d._logP,new Promise(r=>setTimeout(r,ms))]);}catch(e){}};
+    const logReady=async()=>{await waitLog(20000);if(!d._logId&&isNetlify){try{logRead(d);}catch(e){}await waitLog(12000);}return !!d._logId;};
     const c=el("div","card review");c.appendChild(el("h3",null,"Review this reading"));
     c.appendChild(el("p","lbl","ACP or physician: was the app's reading correct? Your review teaches future reads."));
     c.appendChild(el("p","lbl","Confirmed answer (from ACP, physician or cath lab). Used for the validation tally:"));
     const refw=el("div","opts");[["stemi","STEMI – activate"],["omi","OMI – UMOC decision"],["not_stemi","Not STEMI"]].forEach(([v,t])=>{const b=el("button","opt",t);b.type="button";b.setAttribute("aria-pressed","false");
-      b.onclick=async()=>{await logReady();if(!d._logId){toast("The reading is not in the log yet (no connection?). Try again in a moment.");return;}try{await api("POST",{verdict:"reference",id:d._logId,ref:v});refw.querySelectorAll(".opt").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));toast("Confirmed answer saved.");}catch(e){toast(e.message);}};refw.appendChild(b);});
+      b.onclick=async()=>{if(!(await logReady())){toast("The reading is not in the log yet (no connection?). Try again in a moment.");return;}try{await api("POST",{verdict:"reference",id:d._logId,ref:v});refw.querySelectorAll(".opt").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));toast("Confirmed answer saved.");}catch(e){toast(e.message);}};refw.appendChild(b);});
     c.appendChild(refw);c.appendChild(el("p","lbl","Was the app's lead-by-lead reading correct?"));
     const btns=el("div","rv-btns");const ok=el("button","btn","✓ Correct");const no=el("button","btn ghost","✎ Needs correction");btns.append(ok,no);c.appendChild(btns);
     const reading=(S(d.primary&&d.primary.rhythm)+" | decision: "+S(d.stemi&&d.stemi.decision)+" "+S(d.stemi&&d.stemi.criterion)).slice(0,240);
     const done=msg=>{c.textContent="";c.appendChild(el("h3",null,"Review saved"));c.appendChild(el("p",null,msg));};
-    ok.onclick=async()=>{ok.disabled=true;try{await logReady();await api("POST",{verdict:"correct",reading,logId:d._logId});done("Thanks. Marked as correct.");}catch(e){ok.disabled=false;toast(e.message);}};
+    ok.onclick=async()=>{ok.disabled=true;try{if(!(await logReady()))throw new Error("The reading is not in the log yet (no connection?). Your review was NOT saved: try again in a moment.");await api("POST",{verdict:"correct",reading,logId:d._logId});done("Thanks. Marked as correct.");}catch(e){ok.disabled=false;toast(e.message);}};
     no.onclick=()=>{
       btns.remove();const f=el("div","rv-form");
       f.appendChild(el("label","lbl","Which leads were misread? (tap all that apply)"));
@@ -2127,7 +2130,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         if(t1.value.trim().length<5){toast("Describe what was wrong.");return;}
         if(!cb.checked){toast("Tick the ACP / physician review box.");return;}
         sv.disabled=true;
-        try{await logReady();await api("POST",{verdict:"corrected",reading,logId:d._logId,lesson:{text:t1.value.trim(),final:t2.value.trim(),leads:[...picked],role:sel.value,reviewed:true}}).then(j=>done(j&&j.pending?"Saved. An admin must approve this lesson (Learning page) before future reads use it.":"Saved. Future reads will use this lesson."));}
+        try{if(!(await logReady()))throw new Error("The reading is not in the log yet (no connection?). Your correction was NOT saved: try again in a moment.");await api("POST",{verdict:"corrected",reading,logId:d._logId,lesson:{text:t1.value.trim(),final:t2.value.trim(),leads:[...picked],role:sel.value,reviewed:true}}).then(j=>done(j&&j.pending?"Saved. An admin must approve this lesson (Learning page) before future reads use it.":"Saved. Future reads will use this lesson."));}
         catch(e){sv.disabled=false;toast(e.message);}
       };
       c.appendChild(f);
@@ -2185,7 +2188,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     }else ub.appendChild(el("p","lbl","No readings logged yet."));
   }
   $("csvBtn").onclick=()=>{if(!logCache.length){toast("No readings logged yet.");return;}
-    const cols=["date","decision","criterion","conf","omi","double","secs","missing","review","ref"];
+    const cols=["date","decision","kind","criterion","conf","omi","double","secs","missing","review","ref"]; // 7.11: kind = no_reading / retake (not a real "consult")
     const q=v=>'"'+String(v==null?"":Array.isArray(v)?v.join("; "):v).replace(/"/g,'""')+'"';
     const csv=[cols.join(",")].concat(logCache.map(x=>cols.map(c=>q(x[c])).join(","))).join("\n");
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="ecg-guide-log.csv";document.body.appendChild(a);a.click();a.remove();};
@@ -2897,7 +2900,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     if(pairOK)return false;
     // 7.11: the standard pair is too close to its cut-off, but ANOTHER criterion is met on its own (extra leads, posterior, left
     // main): that criterion stands. The weak pair is marked, it does not cancel the other finding.
-    {const alt=sig!=="RE-ACQUIRE"?(st.metAll||[]).find(x=>x&&!/^\(i\)/.test(S(x.crit))):null;
+    {const XV=typeof st.X==="function"?st.X:(()=>null),xcut=k=>/^V[789]$/.test(k)?0.5:1;
+      const firm=k=>{const o=L[k]||{},j=J(k);return j!==null&&(o.stj_exact||(j>=0?j>=thr(k)+need:-j>=1+need));};
+      const survives=a=>{const b=(a&&a.basis)||{},ls=b.leads||[],ex=b.extra||[];return ex.length>0&&!/^\(iv\)/.test(S(a.crit))&&ls.every(firm)&&ex.every(k=>{const v=XV(k);return v!==null&&v>=xcut(k)+need;});};
+      const alt=sig!=="RE-ACQUIRE"?(st.metAll||[]).find(x=>x&&!/^\(i\)/.test(S(x.crit))&&survives(x)):null;
       if(alt){(st.checks||[]).forEach(x=>{if(x&&x.ok===true&&/^\(i\) Standard STEMI MET/.test(S(x.t))){x.ok=null;x.t=S(x.t).replace("(i) Standard STEMI MET:","(i) Standard STEMI at the cut-off, not counted on a doubtful tracing:");}});
         st.warnings=["The standard leads "+met.join(", ")+" are only at their cut-off on a doubtful tracing and were not counted. The YES rests on "+S(alt.crit)+"."].concat(st.warnings||[]);
         st.edge=[...new Set([...(st.edge||[]),...met.filter(k=>!solid(k))])];
@@ -4015,11 +4021,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const R=[]; // {n:name, hit:boolean, why:string, look:boolean(named but not confirmed), block:reason}
       // Wellens A / B
       {const inv=k=>tv(k)==="inverted",bi=k=>tv(k)==="biphasic";const pat=(inv("V2")||bi("V2"))&&(inv("V3")||bi("V3"));
-        // 7.11: Wellens ST is isoelectric or slightly elevated, as the rule says (−0.5 mm is depression)
-        const stOk=has("V2",x=>x<1&&x>-0.5)&&has("V3",x=>x<1&&x>-0.5);const qs=/qs/i.test(S(L.V2&&L.V2.q))||/qs/i.test(S(L.V3&&L.V3.q));
+        // Wellens ST is isoelectric or slightly elevated. Half a millimetre is one step of a photo reading, so −0.5 mm still counts as
+        // "at the baseline" (7.11 keeps this: a Wellens picture must not become a plain NO over half a millimetre); −1 mm or lower does not.
+        const stOk=has("V2",x=>x<1&&x>-1)&&has("V3",x=>x<1&&x>-1);const qs=/qs/i.test(S(L.V2&&L.V2.q))||/qs/i.test(S(L.V3&&L.V3.q));
         // 7.11: Wellens "A" only when BOTH leads are biphasic
         const nm=(bi("V2")&&bi("V3"))?"Wellens pattern A":(inv("V2")&&inv("V3"))?"Wellens pattern B":"Wellens pattern (A and B mixed)";
-        R.push({n:nm,hit:pat&&stOk&&!qs,why:"V2 "+tv("V2")+", V3 "+tv("V3")+" T, ST below 1 mm"+(qs?"; QS present":""),look:named("wellens"),block:rbbb?"RBBB":null});}
+        R.push({n:nm,hit:pat&&stOk&&!qs,why:"V2 "+tv("V2")+", V3 "+tv("V3")+" T, ST at the baseline (V2 "+J("V2")+", V3 "+J("V3")+" mm)"+(qs?"; QS present":""),look:named("wellens"),block:rbbb?"RBBB":null});}
       // De Winter
       {const dw=k=>has(k,x=>x<=-1&&x>=-3.5)&&(tv(k)==="hyperacute"||tv(k)==="upright")&&/upslop/i.test(S(L[k]&&L[k].st_shape));
         R.push({n:"De Winter T wave",hit:pairs(PRE,dw),why:"upsloping ST depression "+PRE.filter(dw).map(k=>k+" "+J(k)).join(", ")+" mm with "+(PRE.filter(dw).every(k=>tv(k)==="hyperacute")?"tall (hyperacute)":"upright")+" T",look:named("winter"),block:rbbb?"RBBB":null});}
@@ -4035,7 +4042,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         small:{keys:["I","aVL","V2","III"],strong:Math.max(J("I")??0,J("aVL")??0)>=1,need:"I or aVL ≥1 mm"}});
       // New-onset bifascicular block
       {const bif=/bifascicular/i.test(bbb)||(/RBBB/i.test(bbb)&&/LAFB/i.test(bbb));
-        const oldB=interpLines((d.printed||{}).interpretation).some(l=>/\b(unchanged|no (significant |interval )?change|previously (seen|noted|present)|old)\b/i.test(l)&&/bifascicular|fascicular|bundle branch|\bblock\b/i.test(l));
+        const oldB=interpLines((d.printed||{}).interpretation).some(l=>{const t=S(l).toLowerCase();
+          if(!/bifascicular|fascicular|bundle branch|\bblock\b|\brbbb\b|\blafb\b/.test(t))return false;
+          if(/\bnew\b|\bnot (previously|seen|present|noted|known)|\bno (previous|prior|old)\b/.test(t))return false; // "not previously seen" = new
+          return /\bunchanged\b|\bno (significant |interval )?change\b|\bpreviously (seen|noted|present|documented)\b|\b(old|known|chronic|pre-?existing)\s+(bifascicular|fascicular|right bundle|rbbb|bundle branch|lafb|block)|(block|rbbb|lafb)\s*[,(]?\s*(is\s+)?(old|known|chronic|pre-?existing)\b(?!\s+[a-z])/.test(t);});
         if(bif&&oldB)r.checks.push({ok:null,t:"(OMI) Bifascicular block is present, but the monitor printed that it is unchanged from an earlier ECG: not counted as NEW-onset."});
         R.push({n:"New-onset bifascicular block",hit:bif&&!oldB,why:"RBBB with left anterior fascicular block is present. One ECG cannot show that it is NEW: confirm there is no older ECG with it",look:oldB?false:named("bifascicular"),noBlock:true,tag:"✔ PRESENT · onset not known"});}
       // Posterior OMI
@@ -4150,6 +4160,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       st.reasoning="The second, deeper read found ST elevation meeting criteria"+(tl?" in "+tl:"")+", but the first read of the same photo did not. Check these leads on the paper yourself and call UMOC to discuss.";
       st.warnings=["Two reads of this photo disagree about ST elevation"+(tl?" in "+tl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);pinDecision(st);}}
   function tailFast(data,fast){data._from=Object.assign({},data._from,{decision:fast.stemi&&fast.stemi.decision});vsFast(data,fast.stemi||{},fast);
+    // 7.11: the first read (or one of the two Double-check reads) rated the tracing "not safely measurable" and this read did not
+    try{if(fast.quality&&fast.quality.adequate===false&&!(data.quality&&data.quality.adequate===false)&&data.stemi){const w="An earlier read of this photo rated the tracing as not safely measurable"+(S(fast.quality.summary)?" ("+S(fast.quality.summary).slice(0,80)+")":"")+". Check the leads on the paper before acting.";
+      if(!(data.stemi.warnings||[]).includes(w))data.stemi.warnings=[w].concat(data.stemi.warnings||[]);data._confirmedYes=false;}}catch(e){}
     try{if(lookFromReads(data,fast,data,"thorough"))data._conf=computeConfidence(data);}catch(e){}
     if(applyCutoffRule(data))data._conf=computeConfidence(data);
     safestOfTwo(data,fast.stemi||{},"The quick read");}
@@ -4261,6 +4274,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     p.then(v=>{let tries=0;const fire=()=>{if(ep!==fileEpoch)return;
       // the reading this belongs to is still being worked out (or another read runs): look again when that is done
       if(busy||!d._rid){if(tries++<60)setTimeout(fire,700);return;}
+      // 7.11: age or sex is missing right now (the result is held off screen): wait until they are entered again, so the crew is
+      // not left with a result that was taken down and nothing in its place
+      if(!patientOK()){if(tries++<400)setTimeout(fire,1500);return;}
       const cur=lastReport;if(!cur||cur._rid!==d._rid)return;
       cur._late=(cur._late||[]).filter(x=>x!==kind);d._late=(d._late||[]).filter(x=>x!==kind);
       let hit=false;
@@ -4749,6 +4765,7 @@ ${dyn}`;}
       if(!blocked(d)&&!samePt(d._pt,ptNow())){reEvalHook&&reEvalHook();if(lastReport!==d||report.hidden)render(d);}else render(d);
       setStatus("Your last result is back (the app was closed). Tap New patient to start a new one.");return;}
     if(files.length&&patientOK())setStatus("Your patient is back (the app was closed). Tap Analyze ECG.");
+    else if(!files.length&&patientOK()&&!busy)setStatus("Age and sex are back (the app was closed). Add an ECG image."); // 7.11
   }
   stopBtn.onclick=()=>ctl?.abort();
 
@@ -4976,8 +4993,8 @@ ${dyn}`;}
       sum.appendChild(el("span","c-unit","J-point, mm at 10 mm/mV"));wrap.appendChild(sum);}
     wrap.appendChild(g);
     const lg=el("div","legend");
-    const items=lb?[["var(--crit)","Concordant ST or ST/S ≥25% (Sgarbossa)"],["#9AA9BA","Discordant: expected with "+(/paced/i.test(bbb)?"paced rhythm":"LBBB")],["var(--warn)","Concordant ST depression V1–V3"],["var(--field-b)","Normal / not in photo"]]
-      :[["var(--crit)","Meets threshold"],["#7B3FC4","Elevated, below threshold"],["var(--warn)","ST depression"],["var(--field-b)","Normal / not in photo"]].concat((r.edge||[]).length?[["#FFD79A","Exactly at the cut-off, lone lead"]]:[]).concat(look&&look.disagree.length?[["#FFE17A","Second look disagrees: check the paper"]]:(lk&&lk.report===d)?[["#FFF6D6","Second look in progress"]]:[]);
+    const items=lb?[["var(--crit)","Concordant ST or ST/S ≥25% (Sgarbossa)"],["#9AA9BA","Discordant: expected with "+(/LBBB/i.test(bbb)?"LBBB":"paced rhythm")],["var(--warn)","Concordant ST depression V1–V3"],["var(--field-b)","Normal / not in photo"]]
+      :[["var(--crit)","Meets threshold"],["#7B3FC4","Elevated, below threshold"],["var(--warn)","ST depression"],["var(--field-b)","Normal / not in photo"]].concat((r.edge||[]).length?[["#FFD79A",(r.edge||[]).some(k=>CONTIG.some(([x,y])=>(x===k&&r.edge.includes(y))||(y===k&&r.edge.includes(x))))?"Exactly at the cut-off (not counted)":"Exactly at the cut-off, lone lead"]]:[]).concat(look&&look.disagree.length?[["#FFE17A","Second look disagrees: check the paper"]]:(lk&&lk.report===d)?[["#FFF6D6","Second look in progress"]]:[]);
     items.forEach(([c,t])=>{const s=el("span");const i=el("i");i.style.background=c;s.append(i,t);lg.appendChild(s);});
     {const s=el("span");s.append(el("em","tkey","T"),"Blue T label = abnormal T wave");lg.appendChild(s);}
     wrap.appendChild(lg);
@@ -5058,7 +5075,7 @@ ${dyn}`;}
       "Confidence: 'the two reads agreed' is only said for leads both measured, and not when they sit on different sides of a cut-off.",
       "The answer and its text agree: the monitor's 'Normal ECG' no longer overrules leads that two readers confirmed from the printed table; a second criterion that is met on its own (right-sided or posterior leads) stands when the standard pair is only at its cut-off; 'No STEMI' / 'criteria not met' printed by the monitor counts as the monitor saying NO.",
       "Handover text: 'NO READING' and 'RETAKE ECG' are written as such (not as 'consult'), and extra leads (V3R, V4R, V7–V9) are listed. The usage log counts them apart from 'Consult'.",
-      "Patterns: Wellens A only when V2 and V3 are both biphasic, B when both are inverted, otherwise 'mixed', and not with ST depression; De Winter text shows the measured values; a bifascicular block is 'present, onset not known' and is not counted when the monitor prints 'unchanged'; a printed axis with a real minus sign (−110) is read as negative; an S wave, J wave or QRS direction the reader did not report stays unknown.",
+      "Patterns: Wellens A only when V2 and V3 are both biphasic, B when both are inverted, otherwise 'mixed', and the finding shows the ST values it was made from; De Winter text shows the measured values; a bifascicular block is 'present, onset not known' and is not counted when the monitor prints 'unchanged'; a printed axis with a real minus sign (−110) is read as negative; an S wave, J wave or QRS direction the reader did not report stays unknown.",
       "Rhythm alerts: one message for amiodarone and a long QTc; no 'No critical EMS alert' card under a critical rhythm alert; failure to capture is critical also when the rhythm was not named; atrial fibrillation without a rate is not called 'rate controlled'; the monitor's printed rate and QTc are used when the reader's field is empty.",
       "Calculators: when the reader's rate and the monitor's printed rate differ by more than 10, no rate is filled in; LAFB counts as a conduction block in HEART; a paced rhythm is called paced, not LBBB.",
       "Double-check and closing the app: the first finished read stays on the server until both are in, so the reading can be picked up after reopening.",
@@ -5069,6 +5086,19 @@ ${dyn}`;}
       "Learning page: a review waits until the reading is in the log and counts once per reading; the confirmed-answer numbers cover all stored readings, not only the newest 2,000; '100 confirmed' also needs 20 real STEMIs; each lesson says whether it is sent to the reader (the newest 25 approved).",
       "A reading opened again from the same-photo memory keeps its age (12 hours from the read). A start request that is sent twice makes one reading on the server.",
       "Offline file: only a real app page is saved; a full phone memory or a failing cache no longer blocks the app; a slow older answer cannot replace a newer saved page.",
+      "After a fresh independent re-check of these fixes (1 Jan 2027):",
+      "Double-check: a YES read from the photo needs BOTH readers. If neither reader found a qualifying pair on its own (it only appears when the two are mixed), or one reader measured the same leads and did not find it, the answer is 'Consult: reads disagree'. This is worked out again when age or sex is edited.",
+      "A separate criterion (right-sided or posterior leads) replaces a weak standard pair only when its own leads are clear of their cut-off by the same margin; left main (iv) does not replace it.",
+      "Heart rate: the monitor's printed rate is read also when written as 'HR 120 bpm'. If the reader's rate, its own parameter line, the monitor's print or the two Double-check readers differ by more than 10/min, the alerts use the higher rate and the calculators are left empty, with the reason.",
+      "QTc: 'QT 400 QTc 501', 'QTc: 0.501 s' and a QT/QTc in the parameter line are understood; a long QT with a normal QTc ('QT 520, QTc 430') no longer gives a long-QTc alert.",
+      "Printed axes: '10 - 60 - 110' uses the dashes as separators (all positive); a dash directly before a number is a minus, whatever kind of dash it is.",
+      "Pacing statements: 'V-paced', 'Ventricular paced complexes' and a line naming atrial and ventricular pacing are ventricular pacing. Only atrial-only wording is left out.",
+      "'Bifascicular block, not previously seen' and 'Bifascicular block, old inferior infarct' no longer count as 'the block is old'.",
+      "Header line under a YES: written from the numbers whenever the reader's wording does not state the ST elevation ('Normal sinus rhythm', 'Negative for STEMI', 'STEMI ruled out').",
+      "A 'not safely measurable' rating of an earlier read stays as a warning after the second read. The tracing-quality text of two readers no longer depends on which reply came first.",
+      "Finished reads are always removed from the server: also after an error, and at the next opening when the app was closed right after the result. A new read asks a failed lead check or printed-table check again. No read starts without age and sex.",
+      "A review is not shown as saved when the reading could not be stored in the log. The export (CSV) has a column for 'no reading / retake'. An empty page from the server is never kept as the offline app.",
+      "Wellens: ST −0.5 mm (one step of a photo reading) still counts as 'at the baseline', so such a reading stays 'consult' instead of becoming a NO; ST −1 mm or lower does not count. (Protocol owner to confirm.)",
     ]},
     {v:"7.10",d:"1 Jan 2027",t:"Second independent check, part 1: 22 critical fixes",i:[
       "Still a testing version until the app has been checked again.",

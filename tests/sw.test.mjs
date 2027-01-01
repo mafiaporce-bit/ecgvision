@@ -71,6 +71,13 @@ check("the cache name is eqg-shell-v4", /const CACHE = "eqg-shell-v4";/.test(cod
 { const w = world(async () => page("", 204), "SAVED"); const r = await w.go(URL0); await done(r);
   check("H68 '/' answers 204 (empty): the saved app page is shown instead", r.res && r.res.body === "SAVED", JSON.stringify(r.res));
   check("H68   and the empty answer did NOT replace the saved app page", body(w) === "SAVED", body(w)); }
+// 7.11 (re-check of H68): "200, text/html" with NO content is not a page either.
+{ const empty = () => { const p = page("", 200); p.headers = { get: (h) => (String(h).toLowerCase() === "content-type" ? HTML : String(h).toLowerCase() === "content-length" ? "0" : null) }; p.clone = empty; return p; };
+  const w = world(async () => empty(), "SAVED"); const r = await w.go(URL0); await done(r);
+  check("H68 '/' answers 200 text/html with zero bytes: the saved app page is shown instead", r.res && r.res.body === "SAVED", JSON.stringify(r.res));
+  check("H68   and the empty page did NOT replace the saved app page", body(w) === "SAVED", body(w)); }
+{ const w = world(async () => page("", 200), "SAVED"); const r = await w.go(URL0); await done(r);
+  check("H68 an empty 200 page that does not say its length is never SAVED as the app page", body(w) === "SAVED", body(w)); }
 { const w = world(async () => page(MANIFEST, 200, "application/json"), "SAVED"); const r = await w.go(URL0); await done(r);
   check("H68 '/' answers 200 but not HTML: saved page shown and kept", r.res && r.res.body === "SAVED" && body(w) === "SAVED", JSON.stringify(r.res) + " " + body(w)); }
 { const w = world(async () => page("OTHER PAGE"), "SAVED"); const r = await w.go("https://app.test/qa/other.html"); await done(r);

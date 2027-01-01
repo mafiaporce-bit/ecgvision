@@ -2058,7 +2058,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         try{const g=await fetch(q,{headers:H,cache:"no-store",signal});
           if(g.status===401){store.set("eqg-code","");throw{code:"bad_code"};}
           s=await g.json();fails=0;}
-        catch(e){if(e&&e.code)throw e;if(signal&&signal.aborted)throw{code:"cancelled"};
+        catch(e){if(signal&&signal.aborted)throw{code:"cancelled"};if(e&&e.code==="bad_code")throw e;
           // No signal right now: keep waiting, the server is still working on it.
           if(++fails>40&&Date.now()-t0>180000)throw{code:"network"};continue;}
         if(s.status==="running"&&s.phase==="writing"&&!wrote){wrote=true;onText&&onText({text:"",delta:""});}
@@ -4870,7 +4870,7 @@ ${dyn}`;}
   async function pollJob(id,code,signal){const H={"x-access-code":code},q="/api/read?id="+encodeURIComponent(id);let fails=0;const t0=Date.now();
     for(;;){await sleep(1000,signal);if(signal&&signal.aborted)throw{code:"cancelled"};if(document.visibilityState!=="visible")continue;
       let st;try{const g=await fetch(q,{headers:H,cache:"no-store",signal});if(g.status===401)throw{code:"bad_code"};st=await g.json();fails=0;}
-      catch(e){if(e&&e.code)throw e;if(signal&&signal.aborted)throw{code:"cancelled"};if(++fails>60)throw{code:"network"};continue;}
+      catch(e){if(signal&&signal.aborted)throw{code:"cancelled"};if(e&&e.code==="bad_code")throw e;if(++fails>60)throw{code:"network"};continue;}
       if(st.status==="done"){jobTrash(id);return withSrv(parseReport(st.text||""),st);}
       if(st.status==="error")jobTrash(id);
       if(st.status==="lost"||st.status==="error")throw{code:"resume_failed"};

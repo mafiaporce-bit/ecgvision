@@ -4096,7 +4096,13 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const up=(dec,crit,why,basis)=>{const rank={not_met:0,consult:1,met:2};if(dec==="met")(r.metAll=r.metAll||[]).push({crit,why,basis:basis||{leads:[],extra:[]}});if(rank[dec]>rank[r.decision]){r.decision=dec;r.criterion=crit;r.reasoning=why;if(dec==="met")r.basis=basis||{leads:[],extra:[]};}else if(rank[dec]===rank[r.decision]&&!r.criterion){r.criterion=crit;r.reasoning=why;}};
 
     // (i) Standard STEMI
-    if(lbbb){r.checks.push({ok:null,t:"(i) Standard STEMI: not applicable with LBBB / paced rhythm."});}
+    // A verified ST table settles J values only. An earlier exclusion still needs review.
+    const earlier=!lbbb&&!lvh&&d._priorExclusion;
+    if(earlier){r.standardDisputed=true;
+      r.warnings.push("The earlier read reported "+earlier+". Verify conduction and LVH on the paper before applying standard thresholds.");
+      up("consult","Reads disagree on standard criteria","The earlier read reported "+earlier+". A printed J value cannot resolve that disagreement. Check the paper and call UMOC.");
+      r.checks.push({ok:null,t:"(i) Standard STEMI requires review because of the earlier "+earlier+" finding."});}
+    else if(lbbb){r.checks.push({ok:null,t:"(i) Standard STEMI: not applicable with LBBB / paced rhythm."});}
     else if(lvh){r.checks.push({ok:null,t:"(i) Standard STEMI: not valid with LV hypertrophy. Discuss with UMOC if symptomatic."});up("consult","LVH: standard criteria not valid","LV hypertrophy makes the standard ST thresholds unreliable. If symptoms suggest ischaemia, discuss with UMOC.");}
     else{
       const hit=CONTIG.filter(([a,b])=>meets(a)&&meets(b));
@@ -4155,7 +4161,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // (iv) Multivessel / left main
     const dep=LEADS.filter(k=>k!=="aVR"&&J(k)!==null&&J(k)<=-1);
     const aVRe=Math.max(J("aVR")??-9,J("V1")??-9);
-    if(dep.length>=6&&aVRe>=1&&(lbbb||lvh)){
+    if(dep.length>=6&&aVRe>=1&&earlier){
+      r.checks.push({ok:null,t:"(iv) Left main / multivessel requires review because of the earlier "+earlier+" finding."});}
+    else if(dep.length>=6&&aVRe>=1&&(lbbb||lvh)){
       // 7.5: with LBBB, a paced rhythm or LVH the ST segments are shifted by the conduction / the strain itself,
       // so this picture cannot activate by the numbers (same as criterion i). It goes to UMOC.
       const wy=lbbb?"LBBB / paced rhythm":"LV hypertrophy";
@@ -4373,7 +4381,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       st.decision="consult";st.criterion="Reads disagree on ST elevation";
       st.reasoning="The second, deeper read found ST elevation meeting criteria"+(tl?" in "+tl:"")+", but the first read of the same photo did not. Check these leads on the paper yourself and call UMOC to discuss.";
       st.warnings=["Two reads of this photo disagree about ST elevation"+(tl?" in "+tl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);pinDecision(st);}}
-  function tailFast(data,fast){data._from=Object.assign({},data._from,{decision:fast.stemi&&fast.stemi.decision});vsFast(data,fast.stemi||{},fast);
+  function tailFast(data,fast){
+    const fs=fast.stemi||{},prior=fs.wide?"LBBB / paced rhythm":fs.lvh?"LVH":"";
+    if((data._priorExclusion||"")!==prior){
+      data._priorExclusion=prior;decideAgain(data,ptNow());data._conf=computeConfidence(data);}
+    data._from=Object.assign({},data._from,{decision:fast.stemi&&fast.stemi.decision});vsFast(data,fast.stemi||{},fast);
     // 7.11: the first read (or one of the two Double-check reads) rated the tracing "not safely measurable" and this read did not
     try{if(fast.quality&&fast.quality.adequate===false&&!(data.quality&&data.quality.adequate===false)&&data.stemi){const w="An earlier read of this photo rated the tracing as not safely measurable"+(S(fast.quality.summary)?" ("+S(fast.quality.summary).slice(0,80)+")":"")+". Check the leads on the paper before acting.";
       if(!(data.stemi.warnings||[]).includes(w))data.stemi.warnings=[w].concat(data.stemi.warnings||[]);data._confirmedYes=false;}}catch(e){}
@@ -5235,7 +5247,7 @@ ${dyn}`;}
     const bbb=S((d.conduction||{}).bbb);
     // LBBB / paced: the standard mm thresholds don't apply. ST normally goes the OPPOSITE way to the QRS
     // ("discordant", expected). Only concordant ST, or ST/S ≥25%, is highlighted (modified Sgarbossa).
-    const lb=typeof r.wide==="boolean"?r.wide:/LBBB|paced/i.test(bbb);const lvhNA=r.lvh===true;
+    const lb=typeof r.wide==="boolean"?r.wide:/LBBB|paced/i.test(bbb);const lvhNA=r.lvh===true||r.standardDisputed;
     const wrap=el("div");const g=el("div","leadmap");const cnt={ste:0,sub:0,std:0,chk:0};
     order.forEach(k=>{
       const o=L[k]||{},j=J(k),t=S(o.t).toLowerCase(),qp=S(o.qrs).toLowerCase(),qm=Number(o.qrs_mm)||0;
@@ -5252,7 +5264,7 @@ ${dyn}`;}
         }else{
           // 7.5: with LVH the standard cut-offs are not valid, so a lead over the cut-off is amber "check", not red "meets".
           if(j>=thr(k))cls+=((r.edge||[]).includes(k)||lvhNA)?" edge":" ste";else if(j<=-0.5)cls+=" std";else if(j>=0.5)cls+=" sub";
-          if(k==="V2"||k==="V3"||j>=0.5)badge=(lvhNA&&j>=thr(k))?"LVH: not valid":"needs ≥"+thr(k);
+          if(k==="V2"||k==="V3"||j>=0.5)badge=(lvhNA&&j>=thr(k))?(r.standardDisputed?"Check eligibility":"LVH: not valid"):"needs ≥"+thr(k);
           if(o.stj_exact&&j<thr(k)&&j>=thr(k)-0.1){badge="just below ≥"+thr(k);bcls="need nearb";}
         }}
       const tx=tExpected(d,k);const tAbn=j!==null&&["inverted","biphasic","hyperacute"].includes(t)&&!tx;

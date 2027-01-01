@@ -1,0 +1,24 @@
+// Offline reproductions from the two v7.13.3 reading audits. Pass a source directory to check an older build.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {app,F,lead,LEADS} from './probe711.mjs';
+const fill=p=>Object.fromEntries(LEADS.map(k=>[k,p[k]??0]));
+const S={V4:2,V5:2},T=fill(S);
+const table=(a,b=a,img=0)=>({stj:{found:true,img,a,b,stj:Object.fromEntries(Object.entries(a).filter(([k,v])=>b[k]===v))}});
+const read=(L={},o={},extra={})=>F({L,dx:'Sinus rhythm',...o},extra);
+const run=async(A,B=A,C=A,env={})=>{
+  const api=app({...env}),fast=await api.settleReads(structuredClone(B?[A,B]:[A]));
+  const full=api.expandCompact(structuredClone(C));delete full._fast;
+  const d=api.needsThorough(fast)?await api.confirm(fast,full):fast;
+  return {api,fast,d,s:d.stemi,dec:d.stemi.decision,tri:api.omniTriage(d),hand:api.handoverText(d)};
+};
+const eq=assert.equal;
+test('C03 Verified STJ values do not resolve a block disagreement',async()=>{
+  const f=read(T,{bbb:'LBBB',pm:{stj:T,interp:['Left bundle branch block']},omi:['Modified Sgarbossa'],qrs_ms:144});
+  const t=read(T,{bbb:'IVCD',pm:{stj:T},qrs_ms:144});
+  for(const env of [table(T),{}]){
+    const x=await run(f,null,t,env);eq(x.fast.stemi.decision,'consult');eq(x.dec,'consult');
+    assert.doesNotMatch(x.hand,/met \(YES\)/i);
+  }
+  eq((await run(t,t,t,table(T))).dec,'met');
+});

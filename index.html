@@ -3773,7 +3773,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   const TC={u:"upright",i:"inverted",b:"biphasic",h:"hyperacute",f:"flat"},SH={i:"isoelectric",c:"concave",s:"straight",x:"convex",d:"downsloping",u:"upsloping",z:"horizontal"},QC={n:"none",q:"q",Q:"QS"};
   function expandCompact(c){
     if(!c||typeof c!=="object"||!("L" in c))return c;
-    const n=x=>(typeof x==="number"&&isFinite(x))?x:(x===null||x===undefined||x===""?null:(isFinite(parseFloat(x))?parseFloat(x):null));
+    const n=x=>{if(typeof x==="string")x=x.replace(/^\s*[−–—-]\s*/,"-");
+      const v=parseFloat(x);return Number.isFinite(v)?v:null;};
     // 7.10: lead names in the measurement list are accepted in any letter case ("ii", "avf", "v2")
     const Lc={};try{Object.keys(c.L||{}).forEach(x=>{const k=LEADS.find(n=>n.toLowerCase()===String(x).trim().toLowerCase());if(k&&!(k in Lc))Lc[k]=c.L[x];});}catch(e){}
     const leads={};LEADS.forEach(k=>{const a=Lc[k];

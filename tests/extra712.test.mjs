@@ -35,3 +35,14 @@ await kase("V712-32","explicit negative safety flags survive compact decoding",a
   assert.equal((await a.settleReads([F({},{qa:["0","not measurable"]})])).stemi.retake,true);
   assert.equal((await a.settleReads([raw({same:"u",lvh:"0",qa:["1",""]})])).stemi.decision,"met");
 });
+
+await kase("V712-33","minus signs survive compact J-point parsing",async()=>{
+  const a=app({age:55});
+  for(const v of ["−1","–1.0","− 1","-1",-1]){
+    const d=await a.settleReads([F({L:{V1:lead(v),V2:lead(v)}})]);
+    assert.equal(d.stemi.J("V1"),-1);
+    assert.equal(d.stemi.J("V2"),-1);
+    assert.equal(d.stemi.decision,"consult");
+  }
+  assert.equal((await a.settleReads([F()])).stemi.decision,"not_met");
+});

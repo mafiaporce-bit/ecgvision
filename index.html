@@ -3783,15 +3783,17 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const pw=S(pol0).trim().toLowerCase(),pol=/^(-|\u2212|neg(ative)?|down(ward)?|below)$/.test(pw)?"-":/^(\+|pos(itive)?|up(right|ward)?|above)$/.test(pw)?"+":/^(0|iso(electric)?|flat|equiphasic|biphasic)$/.test(pw)?"0":"";
       leads[k]={present:true,j_mm:n(j),t:TC[t]||"unclear",st_shape:SH[sh]||"",q:QC[q]||"none",s_wave:(sw===1||sw===true)?true:(sw===0||sw===false)?false:null,j_wave:(jw===1||jw===true)?true:(jw===0||jw===false)?false:null,qrs:pol==="-"?"negative":pol==="0"?"isoelectric":pol==="+"?"positive":"",qrs_mm:n(qm)||0,note:""};});
     const xl={};["V7","V8","V9","V3R","V4R"].forEach(k=>{const a=c.xl&&typeof c.xl==="object"&&c.xl[k in c.xl?k:Object.keys(c.xl).find(x=>x.trim().toUpperCase()===k)];xl[k]=Array.isArray(a)?{present:true,j_mm:n(a[0]),t:TC[a[1]]||"unclear"}:null;});
-    const fl=Array.isArray(c.fl)?c.fl:[];const b=i=>fl[i]===1||fl[i]===true;
+    const yes=v=>v===true||v===1||typeof v==="string"&&/^(1|true)$/i.test(v.trim());
+    const no=v=>v===false||v===0||typeof v==="string"&&/^(0|false)$/i.test(v.trim());
+    const fl=Array.isArray(c.fl)?c.fl:[];const b=i=>yes(fl[i]);
     const pa=Array.isArray(c.pa)?c.pa:[];const P={};[["rate",0],["regularity",1],["p_waves",2],["pr",3],["qrs",4],["qt",5],["axis",6]].forEach(([k,i])=>{P[k]={value:S(pa[i]),note:""};});
     const al=Array.isArray(c.al)?c.al:[];const qa=Array.isArray(c.qa)?c.qa:[1,""];
     const pm=c.pm&&typeof c.pm==="object"?c.pm:{};
-    return {_srv:c._srv||null,visible_leads:Array.isArray(c.vis)?c.vis:null,is_ecg:c.ok!==0&&c.ok!==false,same_patient:c.same===0||c.same===false?false:(c.same==="u"?"unconfirmed":true),same_patient_reason:S(c.same_why),images_used:S(c.used),measured_image:Number.isInteger(c.mi)?c.mi:null,serial_changes:Array.isArray(c.ser)?c.ser:[],
-      quality:{adequate:!(qa[0]===0||qa[0]===false),summary:S(qa[1]),limitations:[]},_rot:[90,180,270].includes(Number(c.rot))?Number(c.rot):0,
+    return {_srv:c._srv||null,visible_leads:Array.isArray(c.vis)?c.vis:null,is_ecg:!no(c.ok)&&!no(c.is_ecg),same_patient:no(c.same)||no(c.same_patient)?false:(c.same==="u"?"unconfirmed":true),same_patient_reason:S(c.same_why),images_used:S(c.used),measured_image:Number.isInteger(c.mi)?c.mi:null,serial_changes:Array.isArray(c.ser)?c.ser:[],
+      quality:{adequate:!no(qa[0])&&!no(c.quality?.adequate),summary:S(qa[1]),limitations:[]},_rot:[90,180,270].includes(Number(c.rot))?Number(c.rot):0,
       calibration:{visible:n(c.cal)!==null,mm_per_mv:n(c.cal)||10,paper_speed:(n(c.speed)||25)+" mm/s"},
       primary:{rhythm:S(c.dx),confidence:{h:"high",m:"moderate",l:"low"}[S(c.conf).toLowerCase()]||"moderate",summary:""},
-      parameters:P,conduction:{qrs_ms:n(c.qrs_ms)||0,bbb:S(c.bbb)||"none",lvh:c.lvh===1||c.lvh===true},
+      parameters:P,conduction:{qrs_ms:n(c.qrs_ms)||0,bbb:S(c.bbb)||"none",lvh:yes(c.lvh)},
       rhythm_class:S(c.rc)||"undetermined",rate_bpm:n(c.rate),
       flags:{qtc_ms:n(fl[0]),delta_wave:b(1),brugada:b(2),hyperk:b(3),pericarditis:b(4),early_repol:b(5),pacer_spikes:b(6),capture_failure:b(7),diffuse_std_avr:b(8)},
       leads,extra_leads:xl,printed:{interpretation:Array.isArray(pm.interp)?pm.interp:(typeof pm.interp==="string"&&pm.interp.trim()?pm.interp.split(/\r?\n|\s*\|\s*/).map(x=>x.trim()).filter(Boolean):[]),stj:pm.stj&&typeof pm.stj==="object"?pm.stj:{},hr:S(pm.hr),pr:S(pm.pr),qrs:S(pm.qrs),qtc:S(pm.qtc),axes:S(pm.axes),age:S(pm.age),sex:S(pm.sex)},

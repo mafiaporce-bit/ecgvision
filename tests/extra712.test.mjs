@@ -19,3 +19,19 @@ await kase("V712-31","hyphenation preserves the monitor warning",async()=>{
   assert.equal((await result("Left bundle-branch block",{V4:2,V5:2})).stemi.wide,true);
   assert.equal((await result("Incomplete right bundle-branch block")).stemi.decision,"not_met");
 });
+
+await kase("V712-32","explicit negative safety flags survive compact decoding",async()=>{
+  const a=app({age:55,nPhotos:2}), raw=extra=>F({L:{V4:2,V5:2}},extra);
+  for(const extra of [{same:"0"},{same:"false"},{same:0},{same_patient:false}]){
+    const d=await a.settleReads([raw(extra)]);
+    assert.equal(d.stemi.blocked,true);
+    assert.equal(a.needsThorough(d),false);
+    assert.equal(a.calcPrefill(d).read,false);
+  }
+  for(const extra of [{qa:["0","not measurable"]},{lvh:"1"},{qrs_ms:140,fl:[null,0,0,0,0,0,"1"]}]){
+    const d=await a.settleReads([raw(extra)]);
+    assert.equal(d.stemi.decision,"consult");
+  }
+  assert.equal((await a.settleReads([F({},{qa:["0","not measurable"]})])).stemi.retake,true);
+  assert.equal((await a.settleReads([raw({same:"u",lvh:"0",qa:["1",""]})])).stemi.decision,"met");
+});

@@ -52,3 +52,13 @@ test('C02 • QRS seconds, milliseconds and decimals agree',async()=>{
   }
   assert.equal((await read(a,[raw({q:null,qr:'0.09 s'})])).conduction.qrs_ms,90);
 });
+test('C29 • conflicting widths survive all copies and reader order',async()=>{
+  const a=app(device), wide=raw({L,q:90,qr:'140 ms',pm:{qrs:'140 ms',stj:t}}),narrow=raw({L,q:90,pm:{stj:t}});
+  for(const p of [[wide,wide],...pair(wide,narrow)]){
+    const d=await read(a,p);
+    assert.equal(d.stemi.decision,'consult');
+    assert.equal(d.conduction.qrs_ms,140);
+    assert.match(a.handoverText(d),/QRS.*disagree.*90.*140/i);
+  }
+  assert.equal((await read(a,[narrow,narrow])).stemi.decision,'met');
+});

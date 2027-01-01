@@ -2772,7 +2772,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function glanceData(d){const rc=S(d.rhythm_class).toLowerCase();
     const c=d.conduction||{},q=Number(c.qrs_ms)||null,bbb=S(c.bbb),bb=bbb&&!/^none$/i.test(bbb)?bbb:"";
     const f=d.flags||{},o=[];if(c.lvh)o.push("LVH voltage");if(f.delta_wave)o.push("delta wave (pre-excitation)");if(f.brugada)o.push("Brugada pattern");if(f.hyperk)o.push("hyperkalaemia signs");if(f.pericarditis)o.push("pericarditis pattern");if(f.early_repol)o.push("early repolarisation");if(f.pacer_spikes)o.push("pacing spikes");if(f.capture_failure)o.push("failure to capture");if(f.diffuse_std_avr)o.push("diffuse ST depression with STE in aVR");const qtc=Math.max(Number(f.qtc_ms)||0,printedQtc(d));if(qtc>=500)o.push("QTc "+qtc+" ms (long)");if(d._lowv)o.push("low voltage");
-    return {rhythm:d._rhythmClash?"Readers disagree":RC_TXT[rc]||S(d.rhythm_class)||"—",rate:displayRate(d),cond:bb||(q?(q>=120?"Wide QRS":"Narrow QRS"):"—"),qrs:q?"QRS "+q+" ms":"",other:o.map(x=>x.replace(/^./,y=>y.toUpperCase()))};}
+    return {rhythm:d._rhythmClash?"Readers disagree":RC_TXT[rc]||S(d.rhythm_class)||"—",rate:displayRate(d),cond:bb||(q?(q>=120?"Wide QRS":"Narrow QRS"):"—"),qrs:displayQrs(d),other:o.map(x=>x.replace(/^./,y=>y.toUpperCase()))};}
   const RID_CH="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   function ensureRid(d){if(!d._rid){const a=new Uint8Array(4);try{crypto.getRandomValues(a);}catch(e){for(let i=0;i<4;i++)a[i]=Math.floor(Math.random()*256);}let s="";a.forEach(b=>{s+=RID_CH[b%RID_CH.length];});d._rid=s;}if(!d._at)d._at=Date.now();}
   function fmtAt(t){const x=new Date(t);return x.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+x.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});}
@@ -2785,7 +2785,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const xs=typeof st.X==="function"?["V3R","V4R","V7","V8","V9"].map(k=>[k,st.X(k)]).filter(([k,v])=>v!==null).map(([k,v])=>k+" "+(v>0?"+":"")+v).join(", "):""; // 7.11
     const c=d.conduction||{},rate=displayRate(d),rc=d._rhythmClash?"Readers disagree ("+d._rhythmClash+")":RC_TXT[S(d.rhythm_class).toLowerCase()]||S(d.rhythm_class)||"";const nv=(d._stjVerified||[]).length;
     const stj=nv?"printed STJ verified "+nv+"/12":(d.printed&&d.printed.stj&&Object.keys(d.printed.stj).length?"printed STJ copied, not verified":"photo measurement");
-    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+((d._pt?d._pt.age:$("age").value)||"?")+" "+((d._pt?d._pt.sex:$("sex").value)||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(!checkingNo(d)&&st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate:"")+(c.qrs_ms?", QRS "+c.qrs_ms+" ms":"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+(xs?" · Extra leads: "+xs:"")+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
+    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+((d._pt?d._pt.age:$("age").value)||"?")+" "+((d._pt?d._pt.sex:$("sex").value)||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(!checkingNo(d)&&st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate:"")+(displayQrs(d)?", "+displayQrs(d):"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+(xs?" · Extra leads: "+xs:"")+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
   // 6.5: list prices in US$ per million tokens (input, output), November 2026. Only for the "about $ for this read" hint.
   const PRICE={"claude-fable-5-2":[8,40],"claude-opus-5-5":[4,20],"claude-sonnet-5-5":[2,10],"claude-sonnet-5":[2,10]};
   function srvText(d){const a=[d._srv,d._srv2].filter(x=>x&&x.model);if(!a.length)return "";const tok=n=>n>=1000?(Math.round(n/100)/10)+"k":String(n);
@@ -2811,6 +2811,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const n=Number(m[1]),unit=S(m[2]).toLowerCase();
     const ms=(unit==="s"||(!unit&&n<1))?Math.round(n*1000):n;
     return ms>=40&&ms<=300?ms:0;}
+  function qrsRange(...reads){
+    const widths=reads.flatMap(d=>[qrsMs(d.conduction?.qrs_ms),qrsMs(d.printed?.qrs),qrsMs(d.parameters?.qrs?.value),...(d._qrsClash||[])]).filter(Boolean);
+    return widths.length?[Math.min(...widths),Math.max(...widths)]:[0,0];}
+  function displayQrs(d){return d._qrsClash?"QRS widths disagree ("+d._qrsClash.join(" and ")+" ms). Check the printout.":d.conduction?.qrs_ms?"QRS "+d.conduction.qrs_ms+" ms":"";}
   function printedRate(d){return rateNum(d&&d.printed&&d.printed.hr);}
   function paRate(d){return rateNum(d&&d.parameters&&d.parameters.rate&&d.parameters.rate.value);}
   function rateConflict(...reads){
@@ -3706,6 +3710,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       (st.checks=st.checks||[]).push({ok:null,t:"(Printed STJ) Not confirmed in "+ks.join(", ")+", and the answer depends on them: the result is 'consult' until the table is read on the paper."});return true;}catch(e){return false;}}
   // Double-check: merge two independent reads; disagreements lower confidence and are shown.
   function reconcileRhythm(out,a,b){
+    const [lo,hi]=qrsRange(a,b);
+    if(lo<120&&hi>=120)out._qrsClash=[lo,hi];
     out._rateClash=rateConflict(a,b);
   }
   function mergeReads(a,b){
@@ -3992,6 +3998,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       set("critical","Rhythm readings disagree",[]);
       r.flags.unshift({lv:"critical",t:"Readers disagree ("+d._rhythmClash+"). Check the rhythm on the monitor now."});}
     if(rateConflict(d))r.notes.unshift(displayRate(d));
+    if(d._qrsClash)r.flags.push({lv:"caution",t:displayQrs(d)});
     const order={critical:3,caution:2,none:1};r.flags.forEach(x=>{if(order[x.lv]>order[r.level])r.level=x.lv;});
     return r;
   }
@@ -4473,7 +4480,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(flag)data.flags=Object.assign({},data.flags,{qtc_ms:flag});
     if(fast._rhythmClash)data._rhythmClash=fast._rhythmClash;
     reconcileRhythm(data,fast,data);
-    if(data._rateClash){decideAgain(data,data._pt);data._conf=computeConfidence(data);}
+    if(data._qrsClash)data.conduction=Object.assign({},data.conduction,{qrs_ms:data._qrsClash[1]});
+    if(data._qrsClash||data._rateClash){decideAgain(data,data._pt);data._conf=computeConfidence(data);}
     data._rhythm=rhythmAssess(data,data._pt);
     const a=slim(fast);data._alts=a?[a]:[];data._altKind="fast";tailFast(data,fast);}
   // 7.11: what one reader found on its own
@@ -4646,10 +4654,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   }
   // 7.8: the same steps for the main read and for each single read of a Double-check, before the criteria run.
   function prep(c){if(!c)return c;c.measured_image=recordingIndex(c.measured_image);
-    const cd=c.conduction=c.conduction||{};
-    if(!qrsMs(cd.qrs_ms)){
-      cd.qrs_ms=Math.max(qrsMs(c.printed?.qrs),qrsMs(c.parameters?.qrs?.value));
-      if(cd.qrs_ms)cd.qrs_from="printed";}
+    // Resolve all width sources before deciding if the narrow-QRS rules can apply.
+    const cd=c.conduction=c.conduction||{},[lo,hi]=qrsRange(c);
+    if(lo<120&&hi>=120)c._qrsClash=[lo,hi];
+    if(hi>qrsMs(cd.qrs_ms))cd.qrs_from="printed";
+    cd.qrs_ms=hi;
     if(c.printed&&typeof c.printed==="object")c.printed.interpretation=interpLines(c.printed.interpretation);
     // With several photos, the printed STJ table must come from the SAME recording that was measured. The reader says which
     // photo it measured ("measured_image": 0 = pages of one recording, N = photo N). A table on another photo, or a

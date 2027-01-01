@@ -3082,7 +3082,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         p.rateClash=d._rateClash?[...conflict,"two"]:conflict.includes(ph)?[other,ph,"monitor"]:[...conflict,"reader"];p.rate=null;}
       else if(!p.rate)p.rate=ph||pr2||null;}
     const conc1=LEADS.some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="positive"&&J(k)>=1;}),conc2=["V1","V2","V3"].some(k=>{const o=L[k]||{};return S(o.qrs).toLowerCase()==="negative"&&J(k)<=-1;});
-    let exc=null;LEADS.forEach(k=>{const o=L[k]||{},j=J(k),qm=Number(o.qrs_mm)||0;if(S(o.qrs).toLowerCase()==="negative"&&j>=1&&qm>0){const sN=Math.round(qm*gf*10)/10,r=j/sN;if(!exc||r>exc.r)exc={k,j,s:sN,r};}});
+    let exc=null;LEADS.forEach(k=>{const o=L[k]||{},j=J(k),qm=Number(o.qrs_mm)||0;if(S(o.qrs).toLowerCase()==="negative"&&j>=1&&qm>0){const sN=qm*gf,r=j/sN;if(!exc||r>exc.r)exc={k,j,s:sN,r};}});
     p.sg=[conc1,conc2,!!(exc&&exc.r>=0.25)];p.exc=exc;p.v4=S((L.V4||{}).qrs).toLowerCase()==="positive"?(Number((L.V4||{}).qrs_mm)?Math.round(Number(L.V4.qrs_mm)*gf*10)/10:null):null;return p;}
   function calcHeart(p){const c=cCard("HEART score (chest pain)","6-week risk of a major adverse cardiac event in undifferentiated chest pain. Without a troponin it becomes the HEAR score.");
     const v={h:null,e:p.read&&p.ecg!=null?p.ecg:null,a:p.age==null?null:p.age>=65?2:p.age>=45?1:0,r:null,t:-1};let show=null;

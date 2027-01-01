@@ -87,3 +87,13 @@ await kase('V711-22', 'rejected ECG cannot prefill scores', async a => {
   assert.equal(p.age, 60);
   assert.equal(p.sex, 'Male');
 });
+
+await kase('V711-23', 'S depth retains precision', async a => {
+  for (const depth of [4.04, 4]) {
+    const d = await a.settleReads([F({ bbb: 'LBBB', qrs_ms: 150, L: { V1: lead(1, 'u', '-', depth) } })]);
+    const p = a.calcPrefill(d);
+    assert.equal(p.exc.s, depth);
+    assert.equal(p.sg[2], depth === 4);
+    assert.equal(p.exc.r, 1 / depth);
+  }
+});

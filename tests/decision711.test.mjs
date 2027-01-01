@@ -135,3 +135,25 @@ await kase("V711-09", "serial readings must refer to one recording", async () =>
   check(await api.confirm(fast, { ...A, mi: 2 }));
   assert.equal((await api.confirm(fast, A))._confirmedYes, true);
 });
+
+await kase("V711-10", "normal statement needs criterion-specific proof", async () => {
+  const pm = { interp: ["Normal ECG"] };
+  const iv = { I: -1, II: -1, III: -1, V4: -1, V5: -1, V6: -1, aVR: 1 };
+  const extra = { V3R: [2, "u"], V4R: [2, "u"] };
+  for (const [raw, stj] of [
+    [F({ L: iv, pm }), close({ II: -1, III: -1 })],
+    [F({ pm }, { xl: extra }), null],
+    [F({ L: { V1: -1, V2: -1 }, pm }, { xl: { V7: [1, "u"], V8: [1, "u"] } }), close({ V1: -1, V2: -1 })]
+  ]) {
+    const api = app({ stj });
+    const d = await api.settleReads([raw]);
+    assert.equal(d.stemi.decision, "consult");
+    assert.match(d.stemi.criterion, /Normal ECG/);
+  }
+  const full = table({ I: -1, II: -2, III: -1, aVR: 1.5, aVL: 0, aVF: -1.5, V4: -1, V5: -1 });
+  for (const [L, confirmed] of [[{ ...pair(1), II: 2, III: 2 }, pair(1)], [full, full]]) {
+    const d = await app({ stj: close(confirmed) }).settleReads([F({ L, pm })]);
+    assert.equal(d.stemi.decision, "met");
+    assert.ok(d.stemi.warnings.some(x => /Normal ECG/.test(x)));
+  }
+});

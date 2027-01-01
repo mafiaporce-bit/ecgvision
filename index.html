@@ -2623,6 +2623,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     t.reasoning=who+" found "+(st?"ST elevation meeting criteria"+(fl?" in "+fl:""):"a borderline result ("+S(other.criterion)+")")+"; the other read of the same photo found no criterion met. When two reads of one photo disagree, the app keeps the safer one: measure "+(fl||"the leads")+" on the paper (photo viewer → Measure) and call UMOC to discuss.";
     t.warnings=["Two reads of this photo disagree"+(fl?" about "+fl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(t.warnings||[]);
     pinDecision(t);d._conf=computeConfidence(d);return true;}
+  function extraFinding(a,ls,post,rv){
+    const crit=ls.length||post.length&&rv.length?a.crit:post.length?"(iii) LCx occlusion":"(iii) Right ventricular MI";
+    const why=(ls.length?"ST depression in "+ls.join(", ")+" with ":"")+
+      [post.length?"STE ≥0.5 mm in "+post.join(", "):"",rv.length?"STE ≥1 mm in "+rv.join(", "):""].filter(Boolean).join(" and ")+".";
+    return {crit,why,basis:{leads:ls,extra:post.concat(rv)}};}
   function extraWarning(st,alt){
     const msg="The standard leads "+st.metLeads.join(", ")+" are only at their cut-off on a doubtful tracing and were not counted. The YES rests on ";
     st.warnings=[msg+S(alt.crit)+"."].concat((st.warnings||[]).filter(w=>!S(w).startsWith(msg)));}
@@ -2668,10 +2673,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         const rv=clear("V3R")&&clear("V4R")?["V3R","V4R"]:[];
         if(!post.length&&!rv.length)return null;
         if(post.length+rv.length===ex.length&&ls.length===b.leads.length)return a;
-        const crit=ls.length||post.length&&rv.length?a.crit:post.length?"(iii) LCx occlusion":"(iii) Right ventricular MI";
-        const why=(ls.length?"ST depression in "+ls.join(", ")+" with ":"")+
-          [post.length?"STE ≥0.5 mm in "+post.join(", "):"",rv.length?"STE ≥1 mm in "+rv.join(", "):""].filter(Boolean).join(" and ")+".";
-        return {crit,why,basis:{leads:ls,extra:post.concat(rv)}};};
+        return extraFinding(a,ls,post,rv);};
       const valid=sig!=="RE-ACQUIRE"?(st._sharedExtra?[st._sharedExtra]:st.metAll||[]).map(surviving).filter(Boolean):[],alt=valid[0];
       if(alt){(st.checks||[]).forEach(x=>{if(x&&x.ok===true&&/^\(i\) Standard STEMI MET/.test(S(x.t))){x.ok=null;x.t=S(x.t).replace("(i) Standard STEMI MET:","(i) Standard STEMI at the cut-off, not counted on a doubtful tracing:");}});
         st._validExtra=valid;
@@ -4466,13 +4468,26 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         if(found){common=common.filter(k=>found.keys.includes(k));return 1;}
         const measured=k=>{const o=(c.leads||{})[k]||(c.extra_leads||{})[k];return o&&o.present!==false&&Number.isFinite(o.j_mm);};
         return (!up||measured(up))&&keys.filter(measured).length>=need?-1:0;});
-      return {hit,votes,shared:common.length>=need};});
+      return {hit,keys,votes,shared:common.length>=need};});
   }
-  function useShared(st,match){
-    if(!match)return;
-    if(match.hit.basis.extra.length){st._sharedExtra=match.hit;if(st._validExtra)extraWarning(st,match.hit);}
-    if(st.basis===match.hit.basis)return;
-    st.criterion=match.hit.crit;st.reasoning=match.hit.why;st.basis=match.hit.basis;st.territory="";
+  function useShared(st,matches){
+    if(!matches.length)return;
+    let {hit}=matches[0];
+    // A match on one pair does not confirm every extra territory named in the same result.
+    const shared=new Set(matches.flatMap(m=>m.keys));
+    const omitted=(st._validExtra||st.metAll||[]).flatMap(h=>h.basis.extra).filter(k=>!shared.has(k));
+    if(omitted.length){
+      const post=["V7","V8","V9"].filter(k=>hit.basis.extra.includes(k)&&shared.has(k));
+      const rv=["V3R","V4R"].filter(k=>hit.basis.extra.includes(k)&&shared.has(k));
+      if(post.length||rv.length)hit=extraFinding(hit,hit.basis.leads,post,rv);
+      const note=omitted.join(", ")+" not confirmed across reads";
+      hit={...hit,crit:hit.crit+" · "+note,why:hit.why+" "+note+". Check the paper."};
+      (st.checks||[]).forEach(x=>{if(x.ok===true&&(/^(?:\(ii\) Posterior|\(iii\) LCx)/.test(x.t)&&!shared.has("V8")||/^\(iii\) RV/.test(x.t)&&!shared.has("V3R"))){
+        x.ok=null;x.t=x.t.replace(" MET."," not confirmed across reads.");}});
+    }
+    if(hit.basis.extra.length){st._sharedExtra=hit;if(st._validExtra)extraWarning(st,hit);}
+    if(st.basis===hit.basis&&!omitted.length)return;
+    st.criterion=hit.crit;st.reasoning=hit.why;st.basis=hit.basis;st.territory="";
   }
   // Thorough read against the fast read before it: a YES that only one of them sees is "consult".
   function vsFast(data,fs,src){const st=data.stemi;data._confirmedYes=false;if(!fs||!st)return;
@@ -4482,8 +4497,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(solo&&fs.decision!=="not_met"&&!solo.some(x=>x&&(x.decision==="met"||x.met>=2||x.extra>=2)))fs={decision:"not_met",metLeads:[],basis:{}};
     const initial=src&&(src._dbl||(src._altKind==="double"&&src._alts));
     const photo=src&&yesFromPhoto(data);
-    const match=photo&&compareGroups(st,[src,...(initial||[])]).find(x=>x.shared&&x.votes[0]===1&&!x.votes.includes(-1)&&(!initial||x.votes.slice(1).includes(1)));
-    if(photo&&(src._dblSplit||!match)){
+    const matches=photo?compareGroups(st,[src,...(initial||[])]).filter(x=>x.shared&&x.votes[0]===1&&!x.votes.includes(-1)&&(!initial||x.votes.slice(1).includes(1))):[];
+    if(photo&&(src._dblSplit||!matches.length)){
       st.decision="consult";st.criterion="Reads disagree on ST elevation";
       st.reasoning="The readings do not agree on the leads supporting activation. Check the measurements on the paper and call UMOC to discuss.";
       st.warnings=["The later read cannot confirm the same finding across these readings."].concat(st.warnings||[]);pinDecision(st);return;}
@@ -4491,7 +4506,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       st.decision="consult";st.criterion="Reads disagree on ST elevation";
       st.reasoning="The fast read found ST elevation meeting criteria"+(fl?" in "+fl:"")+", but a second, deeper read of the same photo did not. Check these leads on the paper yourself and call UMOC to discuss.";
       st.warnings=["Two reads of this photo disagree about ST elevation"+(fl?" in "+fl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(st.warnings||[]);pinDecision(st);}
-    else if(fs.decision==="met"&&st.decision==="met"){useShared(st,match);data._confirmedYes=true;}
+    else if(fs.decision==="met"&&st.decision==="met"){useShared(st,matches);data._confirmedYes=true;}
     // 7.10: the other direction. The deeper read says YES from the photo, but the first read found no lead over its cut-off:
     // the two reads do not agree on activation, so it is "consult", never a plain YES.
     else if(st.decision==="met"&&fs.decision!=="met"&&yesFromPhoto(data)&&!((fs.metLeads||[]).length>=2||((fs.basis&&fs.basis.extra)||[]).length>=2)){const tl=[...new Set((st.metLeads||[]).concat((st.basis&&st.basis.extra)||[]))].join(", ");
@@ -4551,9 +4566,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // A reader that simply did not record those leads (no extra leads in its reply) does not contradict; that YES goes to the second read as usual.
   function dblRule(out,c1,c2){try{out._dblSplit=false;const st=out&&out.stemi;if(!st||st.decision!=="met"||!yesFromPhoto(out))return false;
       const b=st.basis||{},basis=[...new Set((b.leads||[]).concat(b.extra||[]))],on=basis.length?basis:(st.metLeads||[]);
-      const votes=compareGroups(st,[c1,c2]),match=votes.find(x=>x.shared&&x.votes.every(v=>v===1));
+      const votes=compareGroups(st,[c1,c2]),matches=votes.filter(x=>x.shared&&x.votes.every(v=>v===1));
       const none=!votes.some(x=>x.votes.includes(1));
-      if(match){useShared(st,match);return false;}
+      if(matches.length){useShared(st,matches);return false;}
       if(!none&&votes.every(x=>x.shared&&!x.votes.includes(-1)))return false;
       const tl=on.join(", ");out._dblSplit=none?"none":"one";st.decision="consult";st.criterion="Reads disagree on ST elevation";
       st.reasoning=(none?"ST elevation meeting criteria"+(tl?" in "+tl:"")+" appears only when the two reads are put together: neither read found it on its own.":"The two reads disagree on which leads meet the criteria"+(tl?" ("+tl+")":"")+".")+" Check these leads on the paper yourself and call UMOC to discuss.";

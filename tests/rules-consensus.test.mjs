@@ -106,3 +106,16 @@ test("H35 a third depression cannot disqualify two that pass the margin",async()
   for(const r of [read({...weak,V2:-1,V3:-1},post,true),read(weak,{V7:.5,V8:2},true)])
     assert.equal((await result(a,r)).stemi.decision,"consult");
 });
+
+test("H36 the handover and checks confirm only the shared extra territory",async()=>{
+  const a=app(),both=read({},{...rv,...post});
+  for(const [extra,want,other] of [[{...rv,V7:0,V8:0},rv,/LCx/],[{...post,V3R:0,V4R:0},post,/RV MI|right ventricular/i]]) {
+    const f=read({},extra),d=await result(a,f,f,both);
+    assert.equal(d._confirmedYes,true);
+    assert.deepEqual(d.stemi.basis.extra,Object.keys(want));
+    assert.doesNotMatch(a.handoverText(d),other);
+    assert.match(a.handoverText(d),/unconfirmed|not confirmed/i);
+    assert.ok(!d.stemi.checks.some(x=>x.ok===true&&other.test(x.t)));
+  }
+  assert.match(a.handoverText(await result(a,both)),/LCx occlusion and right ventricular MI/);
+});

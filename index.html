@@ -3684,8 +3684,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       // (c) 7.8: the separate checks read DIFFERENT numbers for a lead. If any of these readings would change the answer, it is "consult".
       let altC=was,hitC=false;
       if(kc.length)["m","m2","a","b"].forEach(sk=>{const ks=kc.filter(k=>typeof L[k].stj_cands[sk]==="number");if(!ks.length)return;
-        const dec=run(c=>ks.forEach(k=>{c.leads[k]=Object.assign({},c.leads[k],{present:true,j_mm:L[k].stj_cands[sk]/f,stj_val:true,stj_exact:false});}));
-        if(rank[dec]!==rank[was]){if(!hitC||rank[dec]>rank[altC])altC=dec;hitC=true;}});
+        // A disputed close-up must also be checked against the original trace, without a different reader's substitutions.
+        const replay=trace=>run(c=>{
+          if(trace)kb.forEach(k=>{c.leads[k].j_mm=L[k].stj_trace/f;c.leads[k].stj_val=false;});
+          ks.forEach(k=>{c.leads[k]=Object.assign({},c.leads[k],{present:true,j_mm:L[k].stj_cands[sk]/f,stj_val:true,stj_exact:false});});});
+        const results=[replay(false)];if(kb.length&&(sk==="a"||sk==="b"))results.push(replay(true));
+        for(const dec of results)if(rank[dec]!==rank[was]){if(!hitC||rank[dec]>rank[altC])altC=dec;hitC=true;}});
       const hitA=rank[altA]!==rank[was],hitB=rank[altB]!==rank[was];if(!hitA&&!hitB&&!hitC)return false;
       const mm=x=>(x>0?"+":"")+x+" mm",D=x=>DEC_TXT[x]||x,parts=[];
       if(hitC)parts.push("the printed numbers for "+kc.map(k=>k+" ("+["m","m2","a","b"].map(x=>L[k].stj_cands[x]).filter(x=>typeof x==="number").map(mm).join(" / ")+")").join(", ")+" were read differently by the separate checks: with the photo values the result would be "+D(was)+", with one of the printed readings, "+D(altC));
@@ -3694,7 +3698,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const flip=kb.filter(k=>{const t=typeof st.thr==="function"?st.thr(k):1,j=st.J(k);return j!==null&&(j>=t)!==(L[k].stj_trace>=t);}),far=kb.filter(k=>st.J(k)!==null&&Math.abs(st.J(k)-L[k].stj_trace)>=0.25);
       const lb=flip.length?flip:far.length?far:kb;
       if(hitB)parts.push("the answer depends on the printed numbers used for "+lb.map(k=>k+" ("+mm(st.J(k))+" as read, trace looks about "+mm(L[k].stj_trace)+")").join(", ")+": with the numbers as read the result would be "+D(was)+", with the trace values, "+D(altB));
-      const ks=[...new Set([...(hitA?ka:[]),...(hitB?lb:[]),...(hitC?kc:[])])];st._stjAlt={leads:ks,alt:hitA?altA:hitB?altB:altC,was};
+      const ks=[...new Set([...(hitA?ka:[]),...(hitB?lb:[]),...(hitC?kc.concat(kb):[])])];st._stjAlt={leads:ks,alt:hitA?altA:hitB?altB:altC,was};
       const why="The close-up check could not confirm the printed STJ numbers, and "+parts.join("; also ")+". Read the STJ table on the paper yourself and call UMOC to discuss.";
       // A result that is already "consult" keeps its own reason; the note and the check line are added to it.
       if(st.decision!=="consult"){st.decision="consult";st.criterion="Printed STJ numbers not confirmed";st.reasoning=why.replace(/^The close-up check could not confirm the printed STJ numbers, and t/,"The close-up check could not confirm the printed STJ numbers. T");}

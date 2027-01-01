@@ -35,3 +35,7 @@ test('C25 One recording over 2 or 3 pages accepts numeric and text zero equally'
   }
   for(const pair of [[a,read()],[read(),a]])assert.ok((await app({nPhotos:2}).settleReads(pair)).stemi.blocked);
 });
+test('C27 Compare disputed rows against the original photo as well as defaults',async()=>{
+  const env=table({V5:1},{V5:0}),a=read({V4:1},{pm:{stj:{V4:.4}}});
+  for(const b of [a,null]){const r=await run(a,b,a,env);eq(r.dec,'consult');eq(r.s._stjAlt.alt,'met');assert.notEqual(r.tri.lv,'green');}
+});

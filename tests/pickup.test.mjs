@@ -263,3 +263,28 @@ await kase("V711-17", "manual rotation invalidates the old reading", async () =>
     assert.equal(x.js("lastReport.stemi.decision"),"met");
   }
 });
+
+await kase("V711-18", "patient details required at dispatch", async () => {
+  for(const upload of [false,true]){
+    const x=open(), entered=gate(), held=gate();
+    const pause=()=>{entered.release();return held.promise;};
+    if(upload){
+      Object.assign(x.env.document,{addEventListener(){},removeEventListener(){}});
+      x.env.fetch=async()=>{x.log.push("read");return {status:503,ok:false,json:async()=>({})};};
+      x.env.up=pause;
+      x.js(block("raceAbort")+";shrinkCached=async img=>img;uploadImgs=up;sample=netlifySample();");
+    }else x.env.zoomFor=pause;
+    const read=x.js('sessReady=true;files.push(fa);runRead("fast")');
+    await entered.promise;
+    x.$("age").value="";held.release(upload?"uploadA":{imgs:[]});await read;
+    assert.ok(!x.log.includes("read"),"read dispatched with no age");
+  }
+  const x=await pending({raw:answer({L:{II:2,III:2}})});
+  await x.js("restoreSession()");
+  x.js('sessPut({...sessGet(),age:""})');
+  const y=open({...x,age:"",sex:""});
+  await y.js("restoreSession()");
+  assert.ok(!y.log.includes("thorough") && y.$("report").hidden);
+  y.js('$("age").value="55";reEvalHook()');
+  assert.ok(y.log.includes("thorough"),"check did not resume when age returned");
+});

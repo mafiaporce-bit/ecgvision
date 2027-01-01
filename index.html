@@ -2028,6 +2028,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     // 2) Start the read (a small request: the photos are already on the server).
     let r;const rq=(()=>{try{const a=new Uint8Array(12);crypto.getRandomValues(a);return "r"+Date.now().toString(36)+[...a].map(x=>x.toString(16).padStart(2,"0")).join("");}catch(e){return "r"+Date.now().toString(36)+Math.random().toString(36).slice(2,12)+Math.random().toString(36).slice(2,8);}})(); // 7.11
     for(let tries=0;;tries++){
+      if(!patientOK())throw{code:"nopatient"};
       const body=JSON.stringify(key?{prompt,img:key,effort:effort||"",rq}:{prompt,images:imgs,effort:effort||"",rq});
       try{r=await fetch("/api/read",{method:"POST",headers:H,body,signal});}
       catch(e){if(signal&&signal.aborted)throw{code:"cancelled"};if(tries>=1)throw{code:"network"};await whenVisible(signal);await sleep(600,signal);if(signal&&signal.aborted)throw{code:"cancelled"};continue;}
@@ -3315,6 +3316,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const newYes=d.stemi.decision==="met"&&wasDec!=="met"&&yesFromPhoto(d)&&!d._confirmedYes,canRead=isNetlify&&files.length>0&&d._mode==="fast";let started=false;
     if(canRead&&(newYes||(ptChanged&&needsThorough(d)&&!(bg&&bg.fast===d)))){d._changedYes=false;bgThorough(d);started=true;}
     else if(newYes)d._changedYes=true;
+    if(wasHeld&&d._resumeSide){delete d._resumeSide;resumeSide(d);}
     if(wasHeld&&!started)started=resumeChecks(d); // the checks that were stopped while age / sex were missing
     else if(d.stemi.decision!=="met")d._changedYes=false;
     if(d._changedYes&&applyCutoffRule(d))d._conf=computeConfidence(d);
@@ -4655,7 +4657,7 @@ ${dyn}`;}
   // Warm the analysis server and prepare the photos before Analyze is tapped.
   let warmed=false;
   function prewarm(){
-    if(!isNetlify||!files.length||!files.every(f=>window.__cleared(f)))return;
+    if(!isNetlify||!patientOK()||!files.length||!files.every(f=>window.__cleared(f)))return;
     if(files.some(f=>orienting.has(f))||!$("rotOv").hidden||rotFile)return; // wait until every photo is the right way up, then upload once
     if(!warmed){warmed=true;fetch("/api/read",{method:"GET",cache:"no-store"}).catch(()=>{});}
     const cur=files.slice(0,maxCount);const code0=store.get("eqg-code"),ep=fileEpoch;
@@ -4702,6 +4704,7 @@ ${dyn}`;}
       const zz=await zoomFor(files.slice(0,maxCount));
       const dbl=$("dblChk").checked;
       if(dbl&&isNetlify&&!store.get("eqg-code")){const c0=await askCode();if(!c0)throw{code:"cancelled"};}
+      if(!patientOK())throw{code:"nopatient"};
       if(dbl){phase="Running two independent reads";tick();}
       const tim=[];
       // 7.10: every analysis gets its own id. A job id is saved only for the analysis that started it, together with the
@@ -4804,6 +4807,7 @@ ${dyn}`;}
       if(st.status==="error")jobTrash(id);
       if(st.status==="lost"||st.status==="error")throw{code:"resume_failed"};
       if(Date.now()-t0>420000)throw{code:"timeout"};}}
+  function resumeSide(d){const was=d._late||[];d._late=[];try{const fl=files.slice(0,maxCount);if(isNetlify&&fl.length&&store.get("eqg-code")){if(was.includes("stj"))lateSide(d,stjCheck(fl),"stj");if(was.includes("inv"))lateSide(d,leadInventory(fl,0),"inv");}}catch(e){}}
   async function restoreSession(){
     const o=sessGet();if(!o.at||Date.now()-o.at>SESS_MAX){try{localStorage.removeItem(SESS);}catch(e){}idb.del("photos");return;}
     const prevOwner=o.photoOwner||o.owner||null;o.photoOwner=prevOwner||TAB;o.owner=TAB;sessPut(o); // keep the photo owner stable across repeated pickups
@@ -4854,13 +4858,13 @@ ${dyn}`;}
       // 7.9: the whole saved decision comes back (checks, cut-off notes, patterns), not only its headline; the fresh
       // evaluate() only supplies the measuring functions that cannot be saved.
       if(d.stemi&&typeof d.stemi.J!=="function"){try{const saved=d.stemi;d.stemi=Object.assign(evaluate(d,{age:parseInt($("age").value,10),sex:$("sex").value}),saved);}catch(e){}}
+      if(!patientOK()){d._held=true;d._resumeSide=true;report.hidden=true;setStatus("Your last photos are back (the app was closed). Enter age and sex to see the result.",{err:true});refresh();return;} // 7.10
       // 7.9: a second check that was still running, or had not started yet, when the app closed is started again.
       if(d._mode==="fast"&&!blocked(d)&&!d._bgFailed&&needsThorough(d)){if(files.length&&isNetlify)bgThorough(d);else if(yesFromPhoto(d))unverified(d);}
       else if(d._mode==="fast"&&!blocked(d)&&!d._double&&!d._bgFailed&&(!d._look||d._look.pending)){let need=[];try{need=lookLeads(d);}catch(e){}
         if(files.length&&isNetlify&&need.length)lookStart(d);else if(d._look&&d._look.pending){d._look.pending=false;d._look.failed=true;d._conf=computeConfidence(d);}}
       // the saved patient details (age, sex, pacemaker) differ from the ones this result was worked out for: work it out again
-      {const was=d._late||[];d._late=[];try{const fl=files.slice(0,maxCount);if(isNetlify&&fl.length&&store.get("eqg-code")){if(was.includes("stj"))lateSide(d,stjCheck(fl),"stj");if(was.includes("inv"))lateSide(d,leadInventory(fl,0),"inv");}}catch(e){}}
-      if(!patientOK()){d._held=true;report.hidden=true;setStatus("Your last photos are back (the app was closed). Enter age and sex to see the result.",{err:true});refresh();return;} // 7.10
+      resumeSide(d);
       if(!blocked(d)&&!samePt(d._pt,ptNow())){reEvalHook&&reEvalHook();if(lastReport!==d||report.hidden)render(d);}else render(d);
       setStatus("Your last result is back (the app was closed). Tap New patient to start a new one.");return;}
     if(files.length&&patientOK())setStatus("Your patient is back (the app was closed). Tap Analyze ECG.");

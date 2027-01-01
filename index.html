@@ -3744,7 +3744,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       // 7.11: the QRS direction is accepted as a sign or as a word ("-", "−", "neg", "negative", "down"); anything else stays unknown
       const pw=S(pol0).trim().toLowerCase(),pol=/^(-|\u2212|neg(ative)?|down(ward)?|below)$/.test(pw)?"-":/^(\+|pos(itive)?|up(right|ward)?|above)$/.test(pw)?"+":/^(0|iso(electric)?|flat|equiphasic|biphasic)$/.test(pw)?"0":"";
       leads[k]={present:true,j_mm:n(j),t:TC[t]||"unclear",st_shape:SH[sh]||"",q:QC[q]||"none",s_wave:(sw===1||sw===true)?true:(sw===0||sw===false)?false:null,j_wave:(jw===1||jw===true)?true:(jw===0||jw===false)?false:null,qrs:pol==="-"?"negative":pol==="0"?"isoelectric":pol==="+"?"positive":"",qrs_mm:n(qm)||0,note:""};});
-    const xl={};["V7","V8","V9","V3R","V4R"].forEach(k=>{const a=c.xl&&c.xl[k];xl[k]=Array.isArray(a)?{present:true,j_mm:n(a[0]),t:TC[a[1]]||"unclear"}:null;});
+    const xl={};["V7","V8","V9","V3R","V4R"].forEach(k=>{const a=c.xl&&typeof c.xl==="object"&&c.xl[k in c.xl?k:Object.keys(c.xl).find(x=>x.trim().toUpperCase()===k)];xl[k]=Array.isArray(a)?{present:true,j_mm:n(a[0]),t:TC[a[1]]||"unclear"}:null;});
     const fl=Array.isArray(c.fl)?c.fl:[];const b=i=>fl[i]===1||fl[i]===true;
     const pa=Array.isArray(c.pa)?c.pa:[];const P={};[["rate",0],["regularity",1],["p_waves",2],["pr",3],["qrs",4],["qt",5],["axis",6]].forEach(([k,i])=>{P[k]={value:S(pa[i]),note:""};});
     const al=Array.isArray(c.al)?c.al:[];const qa=Array.isArray(c.qa)?c.qa:[1,""];
@@ -4414,7 +4414,8 @@ ${dyn}`;}
   // The second look's own answer (API) compared with the first read.
   function applyLook(d,leads,res){const st=d.stemi||{},J=st.J;
     // 7.8: the second look reports its own calibration pulse. Its values are converted with ITS gain, not with the first read's.
-    const c1=Number(d.calibration&&d.calibration.mm_per_mv),c2=Number(res&&res.cal),ok1=c1>=3&&c1<=25,ok2=c2>=3&&c2<=25;const f=ok2?10/c2:lookF(d);const Lr=(res&&res.L&&typeof res.L==="object")?res.L:{};
+    const c1=Number(d.calibration&&d.calibration.mm_per_mv),c2=Number(res&&res.cal),ok1=c1>=3&&c1<=25,ok2=c2>=3&&c2<=25;const f=ok2?10/c2:lookF(d);const raw=(res&&res.L&&typeof res.L==="object")?res.L:{},Lr={};
+    Object.keys(raw).forEach(x=>{const k=LEADS.find(n=>n.toLowerCase()===x.trim().toLowerCase());if(k&&(x===k||!(k in Lr)))Lr[k]=raw[x];});
     const med=a=>{const v=a.filter(x=>typeof x==="number"&&isFinite(x)).sort((x,y)=>x-y);if(!v.length)return null;const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2;};
     // 7.10: when the beats are listed, the median is worked out from them (a reported median that contradicts its own beats is not used)
     const nn=x=>typeof x==="number"?x:(typeof x==="string"&&x.trim()!==""&&isFinite(Number(x))?Number(x):null);

@@ -40,3 +40,19 @@ await kase("V711-04", "late strips cannot overwrite the current photo", async ()
   assert.deepEqual(drawn, ["B"]);
 });
 
+
+await kase("V711-11", "lead keys ignore letter case", async () => {
+  const {app, F} = await import("./probe711.mjs");
+  const a=app(), extra=F({}, {xl:{v3r:[2,"u"],v4r:[2,"u"]}});
+  const fast = await a.settleReads([extra]);
+  assert.equal(a.needsThorough(fast), true);
+  assert.equal((await a.confirm(fast, extra)).stemi.decision, "met");
+  const x = {n:2, b:[1,1], j:1, q:"c"};
+  const d = await a.settleReads([F({L:{V4:0.5,V5:0.5}})]);
+  a.applyLook(d, a.lookLeads(d), {cal:10, L:{v4:x, v5:x}});
+  a.lookDecide(d);
+  assert.equal(d.stemi.decision, "consult");
+  const c=await a.settleReads([F({}, {xl:{v3r:[2,"u"],V3R:[0,"u"],V4R:[0,"u"]}})]);
+  assert.equal(c.stemi.X("V3R"), 0);
+});
+

@@ -82,3 +82,10 @@ test('H24 LVH measurements are neither a borderline nor an eligible standard pai
   assert.doesNotMatch(r.api.leadMap(r.d).textContent,/at cut-off/);
   assert.ok(!r.d.evidence.some(x=>x.criterion==="meets this patient's threshold"));
 });
+test('H44 A flat and upright T wave disagree despite confirmed J measurements',async()=>{
+  const t=fill({I:-1,III:1,aVR:.5,aVL:-1,aVF:.5,V2:-.5,V4:-1});
+  const mk=p=>read({...t,V4:lead(-1,p)},{omi:p==='u'?['Aslanger pattern']:[]},{xl:{V3R:[1,'u']}});
+  for(const [x,y] of [['u','f'],['f','u']]){
+    const r=await run(mk(x),mk(y),mk('f'),table(t));eq(r.tri.lv,'amber');assert.match(r.d._disagree.join(' '),/V4 T/);
+    assert.ok(!r.d._conf.why.some(x=>x.includes('agreed on every lead')));}
+});

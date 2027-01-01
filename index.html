@@ -2573,7 +2573,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       e.style.left=(c.x0*100)+"%";e.style.top=(c.y0*100)+"%";e.style.width=((c.x1-c.x0)*100)+"%";e.style.height=((c.y1-c.y0)*100)+"%";
       const s=document.createElement("span");s.textContent=(c.neg?"−aVR = ":"")+c.k+(t&&t.val?" · "+t.val:"");e.appendChild(s);h.appendChild(e);});}
   function lvPageOf(k){const cur=Math.max(0,Math.min(LV.fi||0,files.length-1));const lay=LV.lay;if(!lay||lay.pages<2)return cur;const pi=lay.pg.findIndex(g=>g.cols.flat().some(x=>x.replace("-aVR","aVR")===k));return pi>=0?Math.min(pi,files.length-1):cur;}
-  function lvLoad(fi){return new Promise(res=>{LV.fi=fi;if(LV.meas&&LV.meas.calMode){LV.meas.calMode=0;LV.meas.calY=null;try{$("lvCalib").setAttribute("aria-pressed","false");toast("Calibration stopped: the photo changed. Tap Calibrate again on this photo.");}catch(e){}}const f=files[fi];if(!f){res();return;}if(LV.url){try{URL.revokeObjectURL(LV.url);}catch(e){}}const u=URL.createObjectURL(f);LV.url=u;const im=$("lvImg");
+  function lvLoad(fi){LV.stripDraw=null;return new Promise(res=>{LV.fi=fi;if(LV.meas&&LV.meas.calMode){LV.meas.calMode=0;LV.meas.calY=null;try{$("lvCalib").setAttribute("aria-pressed","false");toast("Calibration stopped: the photo changed. Tap Calibrate again on this photo.");}catch(e){}}const f=files[fi];if(!f){res();return;}if(LV.url){try{URL.revokeObjectURL(LV.url);}catch(e){}}const u=URL.createObjectURL(f);LV.url=u;const im=$("lvImg");
     im.onload=()=>{LV.iw=im.naturalWidth;LV.ih=im.naturalHeight;const st=$("lvStage"),W=st.clientWidth||300,H=st.clientHeight||300;LV.fit=Math.min(W/LV.iw,H/LV.ih);im.style.width=(LV.iw*LV.fit)+"px";im.style.height=(LV.ih*LV.fit)+"px";
       const canBox=!LV.rotNote&&LV.lay&&LV.lay.pages;LV.cells=canBox?lvCells(LV.lay,fi,paperArea(im)):[];lvDrawCells();$("lvPhoto").textContent="Photo "+(fi+1)+" of "+files.length;
       const note=$("lvNote");note.hidden=false;
@@ -2601,11 +2601,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     stripsImgs={};if(LV.meas){LV.meas.on=false;LV.meas.calMode=0;LV.meas.drag=null;LV.meas.base=null;LV.meas.jp=null;$("lvMeasure").setAttribute("aria-pressed","false");$("lvCalib").setAttribute("aria-pressed","false");$("lvBase").hidden=true;$("lvJ").hidden=true;}lvView("photo");
     await lvLoad(k?lvPageOf(k):0);lvChips();if(k)lvGo(k);}
   window.__lvOpen=lvOpen;
-  function lvClose(){LV.on=false;stripsImgs={};$("lvOv").hidden=true;if(LV.url){try{URL.revokeObjectURL(LV.url);}catch(e){}LV.url=null;}$("lvImg").removeAttribute("src");LV.ptrs.clear();}
+  function lvClose(){LV.stripDraw=null;LV.on=false;stripsImgs={};$("lvOv").hidden=true;if(LV.url){try{URL.revokeObjectURL(LV.url);}catch(e){}LV.url=null;}$("lvImg").removeAttribute("src");LV.ptrs.clear();}
   $("lvClose").onclick=lvClose;
   $("lvGrid").onclick=()=>{LV.grid=!LV.grid;$("lvGrid").setAttribute("aria-pressed",String(LV.grid));$("lvCells").hidden=!LV.grid;};
   $("lvFit").onclick=lvFitView;
-  $("lvPhoto").onclick=()=>{LV.sel=null;lvLoad((LV.fi+1)%files.length).then(()=>{lvChips();if(LV.view==="strips")lvStripsDraw();});};
+  $("lvPhoto").onclick=()=>{LV.sel=null;$("lvStripsCv").hidden=true;LV.stripRects=[];lvLoad((LV.fi+1)%files.length).then(()=>{lvChips();if(LV.view==="strips")lvStripsDraw();});};
   {const st=$("lvStage");let lastTap=0;
     st.addEventListener("pointerdown",e=>{if(LV.meas&&LV.meas.calMode){lvCalTap(e.clientY);return;}const hit=lvHitLine(e.clientY);try{st.setPointerCapture(e.pointerId);}catch(x){}LV.ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
       if(hit&&LV.ptrs.size===1){LV.meas.drag=hit;return;}
@@ -2683,13 +2683,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function lvLoadImg(fi){return new Promise(res=>{const f=files[fi];if(!f){res(null);return;}if(stripsImgs[fi]&&stripsImgs[fi].file===f){res(stripsImgs[fi]);return;}
     const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);const pa=paperArea(im);stripsImgs[fi]={file:f,img:im,pa};res(stripsImgs[fi]);};im.onerror=()=>{URL.revokeObjectURL(u);res(null);};im.src=u;});}
   async function lvStripsDraw(){const lay=LV.lay,cv=$("lvStripsCv"),note=$("lvStripsNote"),wrap=$("lvStrips");
+    const draw=LV.stripDraw={};cv.hidden=true;LV.stripRects=[];
     if(!lay||!lay.pages){cv.hidden=true;note.hidden=false;note.textContent=lay?"Lead strips need a page layout (1, 2 or 4 pages). For a strip printout, photograph one page per photo with the 4-page layout, or use Measure on the photo.":"Choose your printout layout on the Analyze page to cut the photo into leads.";return;}
     // 7.11: a photo the reader had to turn is not cut into leads (the boxes would sit on the wrong places)
     if(LV.rotNote){cv.hidden=true;note.hidden=false;note.textContent="The reader turned this photo to read it, so it is not cut into lead strips (the boxes would be in the wrong places). Use the Photo view and pinch to zoom.";LV.stripRects=[];return;}
     // 7.11: a one-page layout with several photos (serial ECGs): the strips are cut from the photo that is selected, and say so
     const one=lay.pg.length===1,cur=Math.max(0,Math.min(LV.fi||0,files.length-1));
     const pages=one?1:Math.min(lay.pg.length,files.length);const cells=[];
-    for(let p=0;p<pages;p++){const fi=one?cur:p;const it=await lvLoadImg(fi);if(!it)continue;lvCells(lay,p,it.pa).forEach(c=>cells.push(Object.assign({p:fi,img:it.img},c)));}
+    for(let p=0;p<pages;p++){const fi=one?cur:p;const it=await lvLoadImg(fi);if(draw!==LV.stripDraw||!LV.on||LV.view!=="strips")return;if(!it)continue;lvCells(lay,p,it.pa).forEach(c=>cells.push(Object.assign({p:fi,img:it.img},c)));}
     if(!cells.length){cv.hidden=true;note.hidden=false;note.textContent="No lead boxes could be placed on this photo.";return;}
     note.hidden=true;cv.hidden=false;const dpr=Math.min(2,window.devicePixelRatio||1),Wc=wrap.clientWidth-16,gap=6,cols=Wc>=700?4:2,GRID=cols===4?ORDER34:ORDER2,colW=(Wc-gap*(cols-1))/cols;
     // uniform scale: every strip drawn at the same px/mm so heights can be compared by eye
@@ -2707,7 +2708,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       LV.stripRects.push({k,X,Y,W:colW,H:rowH});}));
     x.fillStyle="rgba(255,255,255,.7)";x.font="11px Inter,system-ui,sans-serif";x.fillText((files.length>1&&one?"Photo "+(cur+1)+" of "+files.length+" · ":"")+"Real photo pixels · tap a lead to measure it",4,Hc-8);
     note.hidden=false;note.textContent=(files.length>1?(one?"These strips are cut from photo "+(cur+1)+" of "+files.length+" (use the photo button to switch). ":"Page 1 is cut from photo 1, page 2 from photo 2, and so on. "):"")+"Real photo pixels, cut by the layout you chose, same scale in every box."+(cells.some(c=>c.neg)?" This printout shows −aVR: it is aVR printed upside down, and the app's value is for aVR.":"");}
-  function lvView(mode){LV.view=mode;const strips=mode==="strips";$("lvStrips").hidden=!strips;$("lvStage").hidden=strips;$("lvViewPhoto").setAttribute("aria-pressed",String(!strips));$("lvViewStrips").setAttribute("aria-pressed",String(strips));if(strips)lvStripsDraw();}
+  function lvView(mode){LV.stripDraw=null;LV.view=mode;const strips=mode==="strips";$("lvStrips").hidden=!strips;$("lvStage").hidden=strips;$("lvViewPhoto").setAttribute("aria-pressed",String(!strips));$("lvViewStrips").setAttribute("aria-pressed",String(strips));if(strips)lvStripsDraw();}
   $("lvViewPhoto").onclick=()=>lvView("photo");$("lvViewStrips").onclick=()=>lvView("strips");
   $("lvStripsCv").addEventListener("click",e=>{const r=$("lvStripsCv").getBoundingClientRect();const px=e.clientX-r.left,py=e.clientY-r.top;const hit=(LV.stripRects||[]).find(c=>px>=c.X&&px<=c.X+c.W&&py>=c.Y&&py<=c.Y+c.H);if(!hit)return;
     lvView("photo");const fi=lvPageOf(hit.k);const go=()=>{lvChips();lvGo(hit.k);LV.meas.base=null;LV.meas.jp=null;lvMeasOn(true);};if(fi!==LV.fi){LV.sel=hit.k;lvLoad(fi).then(go);}else go();});

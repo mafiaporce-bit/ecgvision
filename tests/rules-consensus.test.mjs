@@ -81,3 +81,16 @@ test("C31 two standard leads give no reading and preserve the measured elevation
   const d=await result(a,read({...missing,V4:2,V5:2,V6:0}));
   assert.equal(d.stemi.decision,"met");
 });
+
+const rv={V3R:2,V4R:2},post={V7:2,V8:2},weak={V1:-2,V2:-2,V4:1,V5:1};
+test("H34 every alternative passing its own margin reaches the comparison",async()=>{
+  const a=app(),x=read(weak,{...rv,...post},true),y=read(weak,{...rv,V7:0,V8:0},true);
+  for(const [p,q] of [[x,y],[y,x]]) {
+    const d=await result(a,p,q,x);
+    assert.equal(d.stemi.decision,"met");
+    assert.equal(d._confirmedYes,true);
+    assert.deepEqual(d.stemi.basis.extra,["V3R","V4R"]);
+    assert.match(d.stemi.criterion,/right ventricular/i);
+    assert.ok(!d.stemi.warnings.some(w=>/YES rests on .*Posterior/.test(w)));
+  }
+});

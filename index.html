@@ -2623,6 +2623,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     t.reasoning=who+" found "+(st?"ST elevation meeting criteria"+(fl?" in "+fl:""):"a borderline result ("+S(other.criterion)+")")+"; the other read of the same photo found no criterion met. When two reads of one photo disagree, the app keeps the safer one: measure "+(fl||"the leads")+" on the paper (photo viewer → Measure) and call UMOC to discuss.";
     t.warnings=["Two reads of this photo disagree"+(fl?" about "+fl:"")+". Look at the paper: if you see ST elevation, treat it as STEMI and call UMOC."].concat(t.warnings||[]);
     pinDecision(t);d._conf=computeConfidence(d);return true;}
+  function extraWarning(st,alt){
+    const msg="The standard leads "+st.metLeads.join(", ")+" are only at their cut-off on a doubtful tracing and were not counted. The YES rests on ";
+    st.warnings=[msg+S(alt.crit)+"."].concat((st.warnings||[]).filter(w=>!S(w).startsWith(msg)));}
   function applyCutoffRule(d){const st=d&&d.stemi;if(!st||st.decision!=="met"||typeof st.J!=="function"||typeof st.thr!=="function")return false;
     const L=d.leads||{},met=st.metLeads||[];const J=st.J,thr=st.thr;
     if(!met.length){ // 7.8: a YES by criteria (ii)–(iv) has no "met leads" of criterion (i); it needs a measurable tracing all the same
@@ -2668,9 +2671,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         const why=(ls.length?"ST depression in "+ls.join(", ")+" with ":"")+
           [post.length?"STE ≥0.5 mm in "+post.join(", "):"",rv.length?"STE ≥1 mm in "+rv.join(", "):""].filter(Boolean).join(" and ")+".";
         return {crit,why,basis:{leads:ls,extra:post.concat(rv)}};};
-      const valid=sig!=="RE-ACQUIRE"?(st.metAll||[]).map(surviving).filter(Boolean):[],alt=valid[0];
+      const valid=sig!=="RE-ACQUIRE"?(st._sharedExtra?[st._sharedExtra]:st.metAll||[]).map(surviving).filter(Boolean):[],alt=valid[0];
       if(alt){(st.checks||[]).forEach(x=>{if(x&&x.ok===true&&/^\(i\) Standard STEMI MET/.test(S(x.t))){x.ok=null;x.t=S(x.t).replace("(i) Standard STEMI MET:","(i) Standard STEMI at the cut-off, not counted on a doubtful tracing:");}});
-        st.warnings=["The standard leads "+met.join(", ")+" are only at their cut-off on a doubtful tracing and were not counted. The YES rests on "+S(alt.crit)+"."].concat(st.warnings||[]);
+        st._validExtra=valid;
+        extraWarning(st,alt);
         st.edge=[...new Set([...(st.edge||[]),...met.filter(k=>!solid(k))])];
         const kept=k=>valid.some(v=>v.basis.extra.includes(k));
         (st.checks||[]).forEach(x=>{if(x.ok===true&&(/^\(ii\) Posterior|^\(iii\) LCx/.test(x.t)&&!kept("V8")||/^\(iii\) RV/.test(x.t)&&!kept("V3R"))){
@@ -4443,9 +4447,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // 7.12: compare the actual qualifying pairs, not the union of all the leads above threshold.
   function decidingGroups(st){
     if(st.cutoff||st._stjAlt||st._mon==="normal")return [];
-    // When a weak standard pair was replaced, only the surviving basis can support a YES.
-    const narrowed=st.metLeads&&st.basis&&st.basis.extra.length;
-    const eligible=narrowed?[{crit:st.criterion,why:st.reasoning,basis:st.basis}]:(st.metAll||[]);
+    // Each independent alternative must pass its own margin before it can support a YES.
+    const eligible=st._validExtra||st.metAll||[];
     return eligible.flatMap(hit=>{const b=hit.basis;
       if(b.raised)return b.raised.map(up=>({hit,up,keys:[up,...b.leads.filter(k=>!b.raised.includes(k))]}));
       const pairs=b.extra.length?[["V3R","V4R"],["V7","V8"],["V8","V9"]]:CONTIG;
@@ -4465,7 +4468,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       return {hit,votes,shared:common.length>=need};});
   }
   function useShared(st,match){
-    if(!match||st.basis===match.hit.basis||st.criterion===match.hit.crit)return;
+    if(!match)return;
+    if(match.hit.basis.extra.length){st._sharedExtra=match.hit;if(st._validExtra)extraWarning(st,match.hit);}
+    if(st.basis===match.hit.basis)return;
     st.criterion=match.hit.crit;st.reasoning=match.hit.why;st.basis=match.hit.basis;st.territory="";
   }
   // Thorough read against the fast read before it: a YES that only one of them sees is "consult".

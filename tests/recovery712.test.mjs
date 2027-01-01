@@ -103,4 +103,21 @@ try {
     });
     assert.deepEqual(state,[true,false,"NO",false]);
   });
+  await check("V712-40","an explicit cancellation survives reopening",async ({page,sc,log,kind})=>{
+    sc.hold={[kind]:true};
+    let starts=0;
+    const started=page.waitForRequest(req=>req.method()==="POST" && new URL(req.url()).pathname==="/api/read" &&
+      req.postDataJSON()?.prompt && ++starts===2,{timeout:40000});
+    await Promise.all([h.analyze(page),started]);
+    await page.locator("#bgCard button").click();
+    await page.waitForFunction(()=>window.__last()?._look?.failed || window.__last()?._bgFailed);
+    await page.reload({waitUntil:"load"});
+    await page.waitForSelector("#report .stemi .a");
+    const state=await page.evaluate(()=>{
+      const d=window.__last();
+      return [!!(d._look?.failed||d._bgFailed),!!document.querySelector("#lkSecs,#bgSecs")];
+    });
+    assert.deepEqual(state,[true,false]);
+    assert.deepEqual(log.posts.filter(x=>x.kind).map(x=>x.kind),["fast",kind]);
+  });
 } finally { await h.close(); }

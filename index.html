@@ -5881,7 +5881,8 @@ ${dyn}`;}
       tc.appendChild(el("h3",null,"Second look at "+lk.leads.join(", ")+"…"));
       const mm=makeMonitor(true);const sec=mm.querySelector(".rm-secs");sec.id="lkSecs";sec.textContent=Math.round((Date.now()-lk.t0)/1000)+" s";sec.dataset.sub="second look";mm.querySelector(".rm-live").textContent="SECOND LOOK";mm.querySelector(".rm-phase").textContent="Complete beats only";tc.appendChild(mm);
       tc.appendChild(el("p","lbl","These leads are at or near their threshold, so they are being measured again on complete beats only, without seeing the first values. The report updates by itself (usually 20–40 s)."));
-      const cb=el("button","btn ghost","Cancel second look");cb.type="button";cb.onclick=()=>{lookCancel();if(d._look&&d._look.pending){d._look.pending=false;d._look.failed=true;d._conf=computeConfidence(d);}render(d);};tc.appendChild(cb);report.appendChild(tc);}
+      const cb=el("button","btn ghost","Cancel second look");cb.type="button";cb.onclick=()=>{lookCancel();if(d._look&&d._look.pending){d._look.pending=false;d._look.failed=true;d._conf=computeConfidence(d);
+        sessEdit(o=>{const r=o.report&&o.report.data;if(r&&r._rid===d._rid){r._look=d._look;r._conf=d._conf;}});}render(d);};tc.appendChild(cb);report.appendChild(tc);}
     {const bc=document.getElementById("bgCard");const sb=report.querySelector(".stemi");if(bc&&sb)sb.after(bc);else if(bc&&report.children.length>1)report.insertBefore(bc,report.children[1]);}
     if(isNetlify)report.appendChild(reviewCard(d));
     applySections(d);

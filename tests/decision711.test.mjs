@@ -108,3 +108,30 @@ await kase("V711-08", "limb fit cannot round up a disputed pair", async () => {
   assert.equal(control.stemi.decision, "met");
   assert.equal(control._stjVerified.length, 6);
 });
+
+await kase("V711-09", "serial readings must refer to one recording", async () => {
+  const env = { nPhotos: 2, stj: close(table(pair(2))) }, api = app(env);
+  const A = F({ L: pair(2) }, { mi: 1 }), B = F({}, { mi: 2 });
+  const check = d => {
+    assert.equal(d.stemi.blocked, true);
+    assert.equal(api.needsThorough(d), false);
+    assert.equal(api.calcPrefill(d).read, false);
+    assert.match(d.stemi.criterion, /recording/i);
+    assert.doesNotMatch(api.handoverText(d), /activate|different patients|criteria MET/i);
+    const saved = JSON.parse(JSON.stringify(d));
+    api.decideAgain(saved, { age: 33, sex: "Female" });
+    assert.equal(saved.stemi.blocked, true);
+    assert.equal(api.calcPrefill(saved).read, false);
+  };
+  for (const reads of [[A, B], [B, A]]) check(await api.settleReads(reads));
+  const mixed = await api.settleReads([A, { ...B, same: 0 }]);
+  assert.equal(mixed.stemi.blocked, true);
+  assert.match(mixed.stemi.criterion, /mixed patients/i);
+  const pages = await api.settleReads([{ ...A, mi: 0 }, { ...A, mi: 0 }]);
+  assert.equal(pages.stemi.decision, "met");
+  env.stj = null;
+  const fast = await api.settleReads([A]);
+  assert.equal(api.needsThorough(fast), true);
+  check(await api.confirm(fast, { ...A, mi: 2 }));
+  assert.equal((await api.confirm(fast, A))._confirmedYes, true);
+});

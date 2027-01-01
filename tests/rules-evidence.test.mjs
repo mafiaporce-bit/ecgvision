@@ -77,3 +77,8 @@ test('H23 The map and evaluation use the same minimum QRS depth',async()=>{
     const a=read({V2:lead(2,'u','-',q,'s')},{bbb:'LBBB',omi:['Modified Sgarbossa'],qrs_ms:150});
     const r=await run(a);eq(/1 lead Sgarbossa-positive/.test(r.api.leadMap(r.d).textContent),q===3);eq(r.s.omi.some(x=>x.confirmed),q===3);}
 });
+test('H24 LVH measurements are neither a borderline nor an eligible standard pair',async()=>{
+  const r=await run(read({V4:3,V5:4},{lvh:true}));eq(r.dec,'consult');assert.deepEqual(r.s.edge,[]);
+  assert.doesNotMatch(r.api.leadMap(r.d).textContent,/at cut-off/);
+  assert.ok(!r.d.evidence.some(x=>x.criterion==="meets this patient's threshold"));
+});

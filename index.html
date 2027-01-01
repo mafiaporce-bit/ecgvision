@@ -3956,8 +3956,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function buildEvidence(d){
     const st=d.stemi||{},J=st.J||(()=>null),thr=st.thr||(()=>1),L=d.leads||{},ev=[];
     const edge=st.edge||[];const ste=LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)&&!edge.includes(k)),sub=LEADS.filter(k=>J(k)!==null&&J(k)>=0.5&&J(k)<thr(k)),dep=LEADS.filter(k=>J(k)!==null&&J(k)<=-0.5);
-    if(ste.length)ev.push({claim:"ST elevation at threshold: "+ste.map(k=>k+" +"+J(k)+" mm").join(", "),leads:ste,criterion:"meets this patient's threshold"});
-    if(edge.length&&!st.wide&&!st.lvh){ // 7.11: leads that have a neighbour at the cut-off too, and leads that stand alone, are named apart
+    const standard=!st.wide&&!st.lvh&&!st.standardDisputed;
+    if(!standard&&ste.length)ev.push({claim:"ST measurements: "+ste.map(k=>k+" +"+J(k)+" mm").join(", "),leads:ste,criterion:"standard thresholds not applied"});
+    if(standard&&ste.length)ev.push({claim:"ST elevation at threshold: "+ste.map(k=>k+" +"+J(k)+" mm").join(", "),leads:ste,criterion:"meets this patient's threshold"});
+    if(edge.length&&standard){ // 7.11: leads that have a neighbour at the cut-off too, and leads that stand alone, are named apart
       const nb=edge.filter(k=>elevatedBeside(k,J,thr).length),lone=edge.filter(k=>!nb.includes(k)),txt=a=>a.map(k=>k+" +"+J(k)+" mm").join(", ");
       if(nb.length===1)ev.push({claim:"At the cut-off: "+txt(nb),leads:nb,criterion:"neighbouring elevation in "+txt(elevatedBeside(nb[0],J,thr))+" but insufficient margin for the standard pair"});
       else if(nb.length)ev.push({claim:"Exactly at the cut-off in neighbouring leads: "+txt(nb),leads:nb,criterion:"neighbouring leads, but with no margin on a doubtful tracing; a photo can't measure to half a box"});
@@ -5428,7 +5430,7 @@ ${dyn}`;}
       const box=el("div",cls);box.appendChild(el("b",null,k));
       if(j===null)box.appendChild(el("span",null,line));else{const jv=el("span","jv",line.replace(" mm",""));jv.appendChild(el("small",null," mm"));box.appendChild(jv);}
       if(badge)box.appendChild(el("span",bcls,badge));
-      if(cls.includes(" edge"))box.appendChild(el("span","chkline","at cut-off"));
+      if(cls.includes(" edge")&&!lvhNA&&(r.edge||[]).includes(k))box.appendChild(el("span","chkline","at cut-off"));
       if(lkPend)box.appendChild(el("span","lk2","2nd look…"));
       else if(lkx){const x=look.leads[k];const mm=v=>(v>0?"+":v<0?"−":"")+Math.abs(v)+" mm";box.appendChild(el("span","lk2",(look.src==="look"?"2nd look ":"reads ")+(look.src==="look"?mm(x.b):mm(x.a)+" / "+mm(x.b))));box.appendChild(el("span","chkline","check this lead"));}
       else if(lkok)box.appendChild(el("span","lk2",look.src==="look"?"✓ 2 looks":"✓ 2 reads"));

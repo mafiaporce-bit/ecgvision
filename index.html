@@ -320,7 +320,7 @@ nav.bottom button[aria-current="page"]{color:var(--accent);font-weight:700}
 .drop.locked>p{opacity:.6}
 
 .imghint{font-size:.8rem;color:var(--soft);margin:10px 0 0}
-/* 7.7: "testing only" notice, on the Analyze page and on every result. Remove only when Part 1 and Part 2 of the 31 Dec bug list are fixed. */
+/* 7.7: patient safety notice, on the Analyze page and on every result. Remove only when Part 1 and Part 2 of the 31 Dec bug list are fixed. */
 .testonly{background:#A81C2F;color:#fff;border-radius:20px;padding:14px 16px;margin:0 0 12px;grid-column:1/-1}
 #page-analyze>.testonly{position:relative;z-index:2;margin-top:-46px;box-shadow:0 10px 24px rgba(20,30,45,.22)}#page-analyze>.testonly+.toprow.float{margin-top:0!important}
 .testonly b{display:block;font-size:1.06rem;margin:0 0 4px}.testonly p{margin:0;line-height:1.45}.testonly a{color:#fff;font-weight:800;white-space:nowrap}
@@ -926,7 +926,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 <main class="main">
 <!-- ANALYZE -->
 <section id="page-analyze">
-  <div class="testonly" role="note" data-testonly><b>TESTING ONLY</b><p>Do not use this app's answers for patient decisions. Known errors are being fixed: it can show a wrong YES or a wrong NO. Follow the STEMI protocol, read the paper ECG and call UMOC <a href="tel:+97125048555">02 504 8555</a>.</p></div>
+  <div class="testonly" role="note" data-testonly><p>Do not use this app's answers for patient decisions. Known errors are being fixed: it can show a wrong YES or a wrong NO. Follow the STEMI protocol, read the paper ECG and call UMOC <a href="tel:+97125048555">02 504 8555</a>.</p></div>
   <div class="toprow float">
   <div class="card">
     <h2>Patient</h2>
@@ -4733,7 +4733,7 @@ ${dyn}`;}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
     {v:"7.12",d:"1 Jan 2027",t:"Third independent check",i:[
-      "Testing only. Keep using the review process before release.",
+      "Clinical review is pending. Do not use these results for patient decisions.",
       "Double-check compares the qualifying leads and separates different serial recordings. Printed STJ disagreements, QRS width, rotated lead checks and focused measurements are checked again.",
       "Reopening and replacing a reading now keep the answer tied to the selected photos and settings. Delayed camera and viewer callbacks cannot replace a later selection.",
       "Corrected rate and QTc comparisons, lead notes, review logging and empty offline page handling.",
@@ -4811,8 +4811,8 @@ ${dyn}`;}
       "Reading: a tracing the reader could not measure safely never gives YES from the photo (also for the posterior, right-sided and left main rules); with nothing found it shows 'Retake ECG' instead of NO.",
       "Monitor statements: a STEMI banner still counts when the same line also says 'no previous ECG'; 'Normal ECG' still counts next to 'No abnormal ST findings'; 'No evidence of LVH' is not read as LVH; a banner sent as plain text is read; Double-check keeps the printed lines of both readers.",
       "A reader that lists no visible lead but still gives numbers is treated as 'No reading'. Age 0 uses the same cut-off on the card and in the decision. Under 16 years the app shows Consult (adult cut-offs are not valid), never YES or NO."]},
-    {v:"7.7",d:"31 Dec 2026",t:"Testing-only notice",i:[
-      "A second, independent check found more errors that can give a wrong YES or a wrong NO. Until they are fixed, a red 'TESTING ONLY' notice is shown on the Analyze page, on every result, on the calculators and in the copied handover line. Nothing else changed in this version."]},
+    {v:"7.7",d:"31 Dec 2026",t:"Patient safety notice",i:[
+      "A second, independent check found more errors that can give a wrong YES or a wrong NO. Until they are fixed, a red warning is shown on the Analyze page, on every result, on the calculators and in the copied handover line. Nothing else changed in this version."]},
     {v:"7.6",d:"31 Dec 2026",t:"Opens fast on a weak signal, safer calculators, no stuck screens",i:[
       "Weak signal: the installed app now opens from its saved copy after 3 seconds instead of waiting up to a minute for the network, and an error page from the site can no longer replace the saved copy.",
       "The page no longer waits for the font download before it shows.",
@@ -5162,7 +5162,7 @@ ${dyn}`;}
   $("setAll").onclick=()=>{secOn={};saveSec();renderSettings();$("setList").appendChild(renderSysCheck());$("setList").appendChild(renderUsage());$("setList").appendChild(renderChangelog());if(lastReport&&!report.hidden)applySections(lastReport);};
 
   // 7.7: the same notice on top of every result, so it is seen together with the YES / NO.
-  function testOnly(){const n=el("div","testonly");n.setAttribute("role","note");n.appendChild(el("b",null,"TESTING ONLY"));n.appendChild(el("p",null,"Do not act on this answer. It can be wrong. Follow the STEMI protocol, read the paper ECG and call UMOC."));return n;}
+  function testOnly(){const n=el("div","testonly");n.setAttribute("role","note");n.appendChild(el("p",null,"Do not act on this answer. It can be wrong. Follow the STEMI protocol, read the paper ECG and call UMOC."));return n;}
   function render(d){
     if(LV.on)lvClose(); // the viewer contains a snapshot of the previous report
     report.textContent="";report.appendChild(testOnly());

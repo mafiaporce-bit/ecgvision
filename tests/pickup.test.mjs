@@ -410,3 +410,66 @@ await kase("V712-14", "a cache hit retains the original log entry",async()=>{
   await done;
   assert.equal(z.js("logRead.pending.size"),0);
 });
+
+await kase("V712-36", "a completed table survives a long hold without age", async () => {
+  const t=Object.fromEntries(LEADS.map(k=>[k,["V4","V5"].includes(k)?2:0]));
+  const table={found:true, img:0, stj:t, a:t, b:t, same:false};
+  for (const replaced of [false,true]) {
+    const x=open(), late=gate(), due=[];
+    x.env.stjCheck=()=>late.promise;
+    x.env.setTimeout=(fn,ms)=>{
+      if(ms===6000)return setImmediate(fn);
+      if(ms===1500){due.push(fn);return 0;}
+      return setTimeout(fn,ms).unref();
+    };
+    await x.js('sessReady=true;files.push(fa);runRead("fast")');
+    assert.equal(x.js('lastReport.stemi.decision'),'not_met');
+    assert.ok(x.js('lastReport._late.includes("stj")'));
+    x.js('$("age").value="";reEvalHook()');
+    late.release(table);
+    await wait();
+    for(let i=0;i<400&&due.length;i++)due.shift()();
+    assert.ok(x.js("report.hidden"));
+    assert.equal(x.log.filter(v=>v==="read").length,1);
+    if(replaced)x.js('files.splice(0,1,fb);photosChanged()');
+    x.js('$("age").value="55";reEvalHook()');
+    for(const fn of due.splice(0))fn();
+    for(let i=0;i<50;i++){
+      await wait();
+      if(!x.js("busy")&&(replaced||x.js("lastReport?.stemi.decision")==="met"))break;
+    }
+    if(replaced){
+      assert.equal(x.log.filter(v=>v==="read").length,1);
+      assert.ok(x.js("report.hidden && !lastReport"));
+    }else{
+      assert.equal(x.js("lastReport?.stemi.decision"),"met");
+      assert.equal(x.js("lastReport._stjVerified.length"),12);
+      assert.equal(x.log.filter(v=>v==="read").length,2);
+    }
+  }
+  // A failed replacement may restore the earlier report after over 42 seconds.
+  const y=open(), late=gate(), due=[], waitRetry=gate(), started=gate();
+  y.env.stjCheck=()=>late.promise;
+  y.env.setTimeout=(fn,ms)=>{
+    if(ms===6000)return setImmediate(fn);
+    if(ms===700){due.push(fn);return 0;}
+    return setTimeout(fn,ms).unref();
+  };
+  await y.js('sessReady=true;files.push(fa);runRead("fast")');
+  assert.equal(y.js("lastReport.stemi.decision"),"not_met");
+  y.env.interrupt=async()=>{started.release();await waitRetry.promise;throw {code:"cancelled"};};
+  const retry=y.js('const first=sample;sample={json:interrupt};forceRead=true;runRead("fast")');
+  await started.promise;
+  late.release(table);await wait();
+  for(let i=0;i<60&&due.length;i++)due.shift()();
+  assert.ok(y.js("busy && report.hidden"));
+  y.js("sample=first");
+  waitRetry.release();await retry;
+  for(const fn of due.splice(0))fn();
+  for(let i=0;i<50;i++){
+    await wait();
+    if(!y.js("busy")&&y.js("lastReport?.stemi.decision")==="met")break;
+  }
+  assert.equal(y.js("lastReport?.stemi.decision"),"met");
+  assert.equal(y.js("lastReport._stjVerified.length"),12);
+});

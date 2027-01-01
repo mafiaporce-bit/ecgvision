@@ -4399,11 +4399,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function lateSide(d,p,kind){if(!d||!p||typeof p.then!=="function")return;const ep=fileEpoch;d._late=[...new Set((d._late||[]).concat([kind]))];
     p.then(v=>{let tries=0;const fire=()=>{if(ep!==fileEpoch)return;
       // the reading this belongs to is still being worked out (or another read runs): look again when that is done
-      if(busy||!d._rid){if(tries++<60)setTimeout(fire,700);return;}
-      // 7.11: age or sex is missing right now (the result is held off screen): wait until they are entered again, so the crew is
-      // not left with a result that was taken down and nothing in its place
-      if(!patientOK()){if(tries++<400)setTimeout(fire,1500);return;}
+      if(busy){setTimeout(fire,700);return;}
+      if(!d._rid){if(tries++<60)setTimeout(fire,700);return;}
       const cur=lastReport;if(!cur||cur._rid!==d._rid)return;
+      // The held report resumes its cached checks when age and sex are back.
+      if(!patientOK()){cur._resumeSide=true;return;}
       cur._late=(cur._late||[]).filter(x=>x!==kind);d._late=(d._late||[]).filter(x=>x!==kind);
       let hit=false;
       if(kind==="stj")hit=!!(v&&v.found&&((v.unclear||[]).length||v.stj&&Object.keys(v.stj).some(k=>typeof v.stj[k]==="number")))&&!(cur._stjv&&cur._stjv.found);

@@ -113,3 +113,19 @@ await check('V712-25', 'automatic confirmation keeps earlier QTc conflict', asyn
   const control = await a.confirm(await a.settleReads([one]),one);
   assert.equal(a.calcPrefill(control).qtcPrinted, 510);
 });
+
+await check('V712-27', 'a lead from one reader retains its QRS data', async a => {
+  const base = {bbb:'LBBB',qrs_ms:150};
+  for (const gain of [10,20]) {
+    const f = gain / 10;
+    const one = F({...base,L:{V1:null,V4:null}});
+    const two = F({...base,L:{V1:lead(f,'u','-',3*f),V4:lead(0,'u','+',11*f)}},{cal:gain});
+    for (const pair of [[one,two],[two,one]]) {
+      const d = await a.settleReads(pair);
+      assert.equal(a.calcPrefill(d).sg[2], true);
+      assert.equal(a.calcPrefill(d).v4, 11);
+      assert.ok(d.stemi.omi.some(x => /Sgarbossa/.test(x.n) && !x.confirmed));
+      assert.equal(d.stemi.decision, 'consult');
+    }
+  }
+});

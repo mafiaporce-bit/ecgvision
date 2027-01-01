@@ -3609,7 +3609,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         const wx=Math.abs(xj*fa)>20,wy=Math.abs(yj*fb)>20;
         if(wx||wy){o.j_mm=wx?xj:yj*fb/fa;m._disagree.push(k+" J "+xj+" vs "+yj);}
         else{o.j_mm=(xj*fa+yj*fb)/2/fa;if(Math.abs(xj*fa-yj*fb)>0.5)m._disagree.push(k+" J "+xj+" vs "+yj);}}
-      else if(xj===null&&yj!==null){o.j_mm=yj*fb/fa;o.present=y.present;}
+      else if(xj===null&&yj!==null){o.j_mm=yj*fb/fa;o.present=y.present;
+        if(x.present===false||!x.qrs){o.qrs=y.qrs;o.qrs_mm=Number(y.qrs_mm)>0?Number(y.qrs_mm)*fb/fa:0;}}
       const xt=S(x.t).toLowerCase(),yt=S(y.t).toLowerCase();
       if(xt&&yt&&xt!==yt&&!((xt==="flat"||yt==="flat")&&(xt==="upright"||yt==="upright"))){m._disagree.push(k+" T "+xt+" vs "+yt);o.t="unclear";o.note=((o.note?S(o.note)+"; ":"")+"reads disagree on T").slice(0,160);}});
     {const ra=S(a.rhythm_class),rb=S(b.rhythm_class);if(ra&&rb&&ra!==rb){m._disagree.push("rhythm "+ra+" vs "+rb);if(ra==="undetermined")m.rhythm_class=rb;}

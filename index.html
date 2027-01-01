@@ -4401,7 +4401,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const votes=reads.map((c,i)=>{
         const found=groups[i].find(g=>g.up===up&&keys.filter(k=>g.keys.includes(k)).length>=need);
         if(found){common=common.filter(k=>found.keys.includes(k));return 1;}
-        return keys.every(k=>{const o=(c.leads||{})[k]||(c.extra_leads||{})[k];return o&&o.present!==false&&Number.isFinite(o.j_mm);})?-1:0;});
+        const measured=k=>{const o=(c.leads||{})[k]||(c.extra_leads||{})[k];return o&&o.present!==false&&Number.isFinite(o.j_mm);};
+        return (!up||measured(up))&&keys.filter(measured).length>=need?-1:0;});
       return {hit,votes,shared:common.length>=need};});
   }
   function useShared(st,match){

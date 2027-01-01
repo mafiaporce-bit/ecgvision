@@ -35,3 +35,19 @@ test("C05 compares complete beats together when one summary conflicts",async()=>
     assert.match(a.handoverText(d),/consult UMOC/);
   }
 });
+
+test("C26 a missing seventh depression cannot hide disagreement on aVR or V1",async()=>{
+  const a=app();
+  for(const up of ["aVR","V1"]) {
+    const L={I:-1,II:-1,III:-1,aVL:-1,aVF:-1,V5:-1,V6:-1,[up]:2};
+    for(const v of [null,-1]) for(const swap of [false,true]) {
+      const x=read(L),y=read({...L,[up]:0,V6:v});
+      const d=await result(a,swap?y:x,swap?x:y,x);
+      assert.equal(d.stemi.decision,"consult");
+      assert.ok(!d._confirmedYes);
+    }
+    const d=await result(a,read(L),read({...L,V6:null}));
+    assert.equal(d.stemi.decision,"met");
+    assert.equal(d._confirmedYes,true);
+  }
+});

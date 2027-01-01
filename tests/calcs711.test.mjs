@@ -66,3 +66,14 @@ await kase('V711-20', 'higher QTc survives mixed sources', async a => {
   assert.equal(a.calcPrefill(both).qtc, 510);
   assert.ok(!a.calcPrefill(both).qt);
 });
+
+await kase('V711-21', 'unit-labelled QT stays uncorrected', async a => {
+  for (const qtc of ['QT (ms) 520', 'QT 520 ms', 'QT [ms]: 520']) {
+    const raw = F({ pm: { qtc } });
+    raw.pa[5] = '';
+    const d = await a.settleReads([raw]);
+    assert.deepEqual(a.printedQt(d), { qt: 520, qtc: 0 });
+    assert.equal(d._rhythm.flags.some(x => x.t.includes('Prolonged QTc')), false);
+  }
+  assert.deepEqual(a.qtParse('QT (ms) 400 QTc (ms) 501'), { qt: 400, qtc: 501 });
+});

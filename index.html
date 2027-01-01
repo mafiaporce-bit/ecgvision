@@ -3052,7 +3052,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // "400/501", "QT/QTc 400/501 ms", "QT 400 QTc 501", "QTc: 0.501 s", "501" -> {qt, qtc}. A lone "QT 520 ms" is a QT, not a QTc.
   function qtParse(x){const t=S(x);const ms=v=>{v=parseFloat(v);if(v>0&&v<2)v=Math.round(v*1000);return v>=200&&v<=800?Math.round(v):0;};let m;
     if((m=/(\d*\.?\d+)\s*(?:ms|s)?\s*\/\s*(\d*\.?\d+)/i.exec(t)))return {qt:ms(m[1]),qtc:ms(m[2])};
-    const c=/qtc[a-z]*\s*[:=]?\s*(\d*\.?\d+)/i.exec(t),q=/\bqt\b\s*[:=]?\s*(\d*\.?\d+)/i.exec(t);
+    const labelled=t.replace(/\b(qtc[a-z]*|qt)\s*(?:\(\s*m?s\s*\)|\[\s*m?s\s*\])/ig,"$1 ");
+    const c=/qtc[a-z]*\s*[:=]?\s*(\d*\.?\d+)/i.exec(labelled),q=/\bqt\b\s*[:=]?\s*(\d*\.?\d+)/i.exec(labelled);
     if(c||q)return {qt:q?ms(q[1]):0,qtc:c?ms(c[1]):0};
     m=/(\d*\.?\d+)/.exec(t);return {qt:0,qtc:m?ms(m[1]):0};}
   function qtCopies(d){const pr=(d&&d.printed)||{},pa=(d&&d.parameters)||{};return [qtParse(pr.qtc),qtParse(pa.qt&&pa.qt.value)];}

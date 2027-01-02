@@ -2847,7 +2847,15 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     // Small differences still matter when an alert, wide-QRS confidence or device rule changes.
     // The printed field is blanked when two copies differ. Keep its range even on the same side of a cutoff.
     const disputed=reads.some(d=>d._rateClash)||new Set(reads.map(printedRate).filter(Boolean)).size>1;
-    return disputed||hi-lo>10||(lo<40&&hi>=40)||(lo<=100&&hi>100)||(lo<=120&&hi>120)||(lo<=130&&hi>130)||(lo<150&&hi>=150)?[lo,hi]:null;}
+    // 7.14: two rates are a disagreement when they differ by MORE than 10/min. A smaller difference counts only when it changes
+    // an alert or a rule for the rhythm that was read (40 for sinus bradycardia, 120 for AF / flutter, 130 for sinus
+    // tachycardia, 150 for SVT, a wide QRS or a reported device, 100 for LBBB / paced): 116 and 126 in sinus rhythm, or 98
+    // counted and 102 printed, is no disagreement, and nothing is withheld.
+    const rcs=reads.map(d=>S(d.rhythm_class).toLowerCase()),has=re=>rcs.some(x=>re.test(x));
+    const wideQ=reads.some(d=>(Number(d.conduction&&d.conduction.qrs_ms)||0)>=120),wideB=reads.some(d=>/LBBB|paced/i.test(S(d.conduction&&d.conduction.bbb)));
+    let dev=false;try{const pc=window.__cx?window.__cx().pacer:"";dev=pc==="Pacemaker"||pc==="ICD";}catch(e){}
+    const cross=(lo<40&&hi>=40&&has(/^sinus_brady$/))||(lo<=100&&hi>100&&wideB)||(lo<=120&&hi>120&&has(/^(afib|aflutter)$/))||(lo<=130&&hi>130&&has(/^sinus_tach$/))||(lo<150&&hi>=150&&(has(/^svt$/)||wideQ||dev));
+    return disputed||hi-lo>10||cross?[lo,hi]:null;}
   function alertRate(d){
     const clash=rateConflict(d);
     if(!clash)return Number(d.rate_bpm)||printedRate(d)||paRate(d)||null;
@@ -3779,7 +3787,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       (st.checks=st.checks||[]).push({ok:null,t:"(Printed STJ) Not confirmed in "+ks.join(", ")+", and the answer depends on them: the result is 'consult' until the table is read on the paper."});return true;}catch(e){return false;}}
   // Double-check: merge two independent reads; disagreements lower confidence and are shown.
   function reconcileRhythm(out,a,b){
-    const names=[...new Set([a,b].flatMap(d=>d._rhythmClash?d._rhythmClash.split(" / "):[RC_TXT[d.rhythm_class]||S(d.rhythm_class)]).filter(Boolean))].sort();
+    // 7.14: "sinus" and "sinus_tach" are the same rhythm at another rate: not a rhythm disagreement (unless one of the two
+    // reads is critical by itself). The higher rate names it, as in 7.11; a rate difference is handled by the rate rule.
+    const sinusPair=!a._rhythmClash&&!b._rhythmClash&&[a,b].map(d=>S(d.rhythm_class).toLowerCase()).sort().join("|")==="sinus|sinus_tach"&&
+      ![a,b].some(d=>{try{return rhythmAssess(d).own.level==="critical";}catch(e){return true;}});
+    const names=sinusPair?[]:[...new Set([a,b].flatMap(d=>d._rhythmClash?d._rhythmClash.split(" / "):[RC_TXT[d.rhythm_class]||S(d.rhythm_class)]).filter(Boolean))].sort();
     if(names.length>1){
       out._rhythmClash=names.join(" / ");
       out._criticalRhythmClash=[a,b].some(d=>(d._rhythm||rhythmAssess(d)).level==="critical");
@@ -3800,6 +3812,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const [lo,hi]=qrsRange(a,b);
     if(lo<120&&hi>=120)out._qrsClash=[lo,hi];
     out._rateClash=rateConflict(a,b);
+    if(sinusPair){const ra=Number(a.rate_bpm)||0,rb=Number(b.rate_bpm)||0,hi=out._rateClash?out._rateClash[1]:Math.max(ra,rb);
+      if(hi){out.rhythm_class=hi>100?"sinus_tach":"sinus";
+        if(!out._rateClash&&ra&&rb)out.rate_bpm=Math.max(ra,rb);}}
   }
   function mergeReads(a,b){
     const m=JSON.parse(JSON.stringify(a));m._double=true;m._disagree=[];m._srv2=b._srv||null;m._overlap=0; // _overlap: leads measured by BOTH readers

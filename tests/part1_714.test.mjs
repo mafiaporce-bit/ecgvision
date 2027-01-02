@@ -5,7 +5,8 @@
 // Made-up data only: the synthetic picture and scripted AI answers. No real patient, no key, no internet.
 //
 // Usage: node tests/part1_714.test.mjs [app dir|.] [C1,A1,... | group]
-//   groups: monitor (C1, C2), value (A1), pages (A3, A4), agree (A5), extra (C3), rhythm (C4), review (B1, B2), tap (D1)
+//   groups: monitor (C1, C2), value (A1), pages (A3, A4), agree (A5), extra (C3), rhythm (C4), review (B1, B2), tap (D1),
+//   rate (H07: sinus rhythm / sinus tachycardia and the 10/min rule), block (H38: is the bifascicular block called old)
 //   One case at a time, at most 2 pages open at once (PAR=2 runs two cases at a time, PAGES=4 allows four pages per case).
 //   Exit code 1 when a check fails.
 import fs from "node:fs"; import path from "node:path";
@@ -507,6 +508,41 @@ kase("D1", "tap", "double tap on 'Confirm & analyze': the second tap no longer l
   const o2 = await h.open({ fast: F({}), viewport: { width: 390, height: 844 }, context: { hasTouch: true, isMobile: true } }); await patient(o2.page, 55, "Male"); await o2.page.setInputFiles("#fileInput", PHOTO); await ready(o2.page);
   await tap2(o2.page, "#analyzeBtn", 200); await done(o2.page); await quiet(o2.page); const r2 = await see(o2.page), n2 = reads(o2.log), pg2 = await shownPage(o2.page); await o2.ctx.close();
   ok("control: double tap on 'Analyze ECG' (one photo, no review pop-up): one reading, answer on the Analyze page", n2 === 1 && isNo(r2) && pg2 === "analyze", n2 + " read · " + s(r2));
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// H07 (high.test.mjs) · sinus rhythm 72/min then sinus tachycardia 126/min was shown as "Rhythm readings disagree"
+// ---------------------------------------------------------------------------------------------------------------------
+kase("H07", "rate", "sinus rhythm and sinus tachycardia are one rhythm at another rate; rates disagree only when they differ by more than 10/min", async (ok) => {
+  const RT = (o = {}, x = {}) => { const f = F(o, x); f.pa = f.pa.slice(); if (!x.pa) { f.pa[0] = f.rate ? String(f.rate) : ""; f.pa[4] = String(f.qrs_ms); } return f; };
+  const L = { V2: lead(0, "i"), V3: lead(0, "i") };   // T inversion V2–V3: the first read asks for a second read
+  const rh = (page) => page.evaluate(() => { const d = window.__last(), r = d._rhythm || {}; const c = document.querySelector("#report .rhythm"); return { title: r.title || "", level: r.level || "", clash: d._rateClash || null, rc: d._rhythmClash || "", card: c ? c.innerText.replace(/\n+/g, " | ") : "", all: document.getElementById("report").innerText, hand: window.__handover() }; });
+  const go = (sc) => quick(sc, 60, "Male", rh);
+  const SIN = (r) => RT({ L, rate: r }), TACH = (r) => RT({ L, rc: "sinus_tach", rate: r });
+  const [a, b, c, d] = await all(
+    () => go({ fast: SIN(72), thorough: TACH(126) }), () => go({ fast: TACH(126), thorough: SIN(72) }),
+    () => go({ fast: SIN(116), thorough: TACH(126) }), () => go({ fast: TACH(126), thorough: SIN(116) }));
+  ok("first read sinus 72/min, second read sinus tachycardia 126/min: the alert is 'Sinus tachycardia at ~126/min', not 'Rhythm readings disagree'", a.posts === "fast,thorough" && a.x.title === "Sinus tachycardia at ~126/min" && !a.x.rc && !/Rhythm readings disagree|Readers disagree/.test(a.x.all), a.x.title + " | reads " + a.posts);
+  ok("the two rates (more than 10/min apart) are still named: 'Rates disagree (72 and 126/min). Check rate.'", /Rates disagree \(72 and 126\/min\)/.test(a.x.all) && JSON.stringify(a.x.clash) === "[72,126]", JSON.stringify(a.x.clash));
+  ok("other reply order (126 first, 72 second): the same alert with the higher rate", b.x.title === "Sinus tachycardia at ~126/min" && !b.x.rc && /Rates disagree \(72 and 126\/min\)/.test(b.x.all), b.x.title);
+  ok("116 then 126 (exactly 10/min apart): no disagreement, nothing withheld, alert 'Sinus tachycardia at ~126/min', handover 'Sinus tachycardia 126/min'", c.x.clash === null && !c.x.rc && !/Rates disagree|Rhythm readings disagree/.test(c.x.all) && c.x.title === "Sinus tachycardia at ~126/min" && /Rhythm: Sinus tachycardia 126\/min/.test(c.x.hand), c.x.title + " | " + (c.x.hand.match(/Rhythm: [^·]*/) || [""])[0]);
+  ok("other reply order (126 then 116): the same, the higher rate is used", d.x.clash === null && !d.x.rc && !/Rates disagree|Rhythm readings disagree/.test(d.x.all) && d.x.title === "Sinus tachycardia at ~126/min", d.x.title);
+  const [e, f, g, k] = await all(
+    () => go(dbl(SIN(116), TACH(126), SIN(116))), () => go(dbl(TACH(126), SIN(116), SIN(116))),
+    () => go(one(RT({ rate: 98, pm: { hr: "102" } }))),
+    () => go({ fast: SIN(115), thorough: TACH(126) }));
+  ok("Double-check, 116 and 126 in both reply orders: no disagreement, 'Sinus tachycardia at ~126/min'", [e, f].every((r) => !r.x.rc && r.x.clash === null && !/Rates disagree|Rhythm readings disagree/.test(r.x.all) && /126\/min/.test(r.x.title)), e.x.title + " / " + f.x.title);
+  ok("inside ONE reply: 98/min counted, 102 printed by the monitor: no 'Rates disagree' text", g.x.clash === null && !/Rates disagree/.test(g.x.all + g.x.hand) && /98\/min/.test(g.x.hand), (g.x.hand.match(/Rhythm: [^·]*/) || [""])[0]);
+  ok("control: 115 then 126 (11/min apart) is still a rate disagreement: 'Rates disagree (115 and 126/min)'", /Rates disagree \(115 and 126\/min\)/.test(k.x.all) && /126/.test(k.x.title) && !k.x.rc, k.x.title);
+  const [m, n2, p, q] = await all(
+    () => go(dbl(RT({ rate: 72 }), RT({ rc: "afib", rate: 140 }), RT({ rate: 72 }))),
+    () => go({ fast: RT({ L, rate: 72 }), thorough: RT({ L, rc: "vt_mono", rate: 180, qrs_ms: 160 }) }),
+    () => go(dbl(RT({ rc: "svt", rate: 148 }), RT({ rc: "svt", rate: 152 }), RT({ rc: "svt", rate: 150 }))),
+    () => go(dbl(RT({ rate: 72 }), RT({ rc: "complete_block", rate: 35 }), RT({ rate: 72 }))));
+  ok("control: sinus rhythm against atrial fibrillation 140/min is still 'Rhythm readings disagree'", m.x.title === "Rhythm readings disagree" && /Atrial fibrillation \/ Sinus rhythm/.test(m.x.rc), m.x.title + " (" + m.x.rc + ")");
+  ok("control: sinus rhythm against VT (a critical rhythm) is still 'Rhythm readings disagree', critical", n2.x.title === "Rhythm readings disagree" && n2.x.level === "critical", n2.x.title + " " + n2.x.level);
+  ok("control: a small difference that changes the alert is kept: SVT 148 and 152/min (150 is the limit) stays critical with 'Rates disagree (148 and 152/min)'", p.x.level === "critical" && /Rates disagree \(148 and 152\/min\)/.test(p.x.all), p.x.title + " " + p.x.level);
+  ok("control: sinus rhythm against complete AV block: 'Rhythm readings disagree', with the block's treatment lines", q.x.title === "Rhythm readings disagree" && /If it is Complete \(third-degree\) AV block/.test(q.x.card), short(q.x.card, 120));
 });
 
 // CASES-END

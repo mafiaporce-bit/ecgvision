@@ -454,6 +454,48 @@ kase("B2", "review", "glare / unreadable from the online check is a warning with
   ok("control: a photo the check calls ok has no 'Use this photo anyway' button", d.any === 0 && d.tools.includes("Retake"), d.tools.join(", "));
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// D1 · a double tap on "Confirm & analyze" landed on the bottom bar: the Pathway page "STEMI PPCI criteria met" opened
+// ---------------------------------------------------------------------------------------------------------------------
+const shownPage = (page) => page.evaluate(() => { const sec = [...document.querySelectorAll("section[id^='page-']")].find((x) => !x.hidden); return sec ? sec.id.replace("page-", "") : ""; });
+// two real touch taps on the same spot, gap ms apart; gives the spot
+const tap2 = async (page, sel, gap) => { await page.locator(sel).scrollIntoViewIfNeeded(); const bx = await page.locator(sel).boundingBox(), x = Math.round(bx.x + bx.width / 2), y = Math.round(bx.y + bx.height / 2); await page.touchscreen.tap(x, y); await page.waitForTimeout(gap); await page.touchscreen.tap(x, y); return [x, y]; };
+const touchPage = async (vp, answer, fast) => { const o = await h.open({ fast: fast || F({}), viewport: vp, storage: AUTO, context: { hasTouch: true, isMobile: true } }); const page = o.page; page.setDefaultTimeout(25000);
+  await reviewRoute(page, answer || { checked: 2, patient: "same", photos: [FULL] }); await patient(page, 55, "Male"); await page.setInputFiles("#fileInput", PHOTO); await ready(page); return o; };
+kase("D1", "tap", "double tap on 'Confirm & analyze': the second tap no longer lands on the bottom bar; one reading, the answer on screen", async (ok) => {
+  const one2 = async (vp, gap) => { const o = await touchPage(vp); const page = o.page;
+    await page.tap("#analyzeBtn"); await sheetOpen(page); await page.locator("#prList .pr-photo").first().waitFor(); await page.check("#prCheck");
+    const under = await page.evaluate(() => { const b = document.getElementById("prUse").getBoundingClientRect(); document.getElementById("prSheet").style.visibility = "hidden"; document.getElementById("scrim").style.visibility = "hidden"; const e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); document.getElementById("prSheet").style.visibility = ""; document.getElementById("scrim").style.visibility = ""; const n = e && e.closest("[data-go]"); return n ? n.getAttribute("data-go") : (e ? e.tagName : ""); });
+    await tap2(page, "#prUse", gap); await page.waitForTimeout(700); const soon = await shownPage(page);
+    await page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi && document.getElementById("stopBtn").hidden; }, null, { timeout: 40000 }); await quiet(page);
+    const r = await see(page), pg = await shownPage(page), n = reads(o.log);
+    // the first tap of a NEW action after the 600 ms works
+    await page.waitForTimeout(700); await page.tap('nav [data-go="criteria"]'); await page.waitForTimeout(300); const nav = await shownPage(page);
+    await o.ctx.close(); return { under, soon, pg, r, n, nav }; };
+  const [a, b] = await all(() => one2({ width: 360, height: 780 }, 250), () => one2({ width: 412, height: 915 }, 150));
+  ok("360 px, two taps 250 ms apart on 'Confirm & analyze' (a bottom-bar button lies under it): the Analyze page stays, not the Pathway page", a.soon === "analyze" && a.pg === "analyze", "under the button: " + a.under + " · page shown: " + a.soon + " / " + a.pg);
+  ok("one reading was started, and its answer (NO) is on screen", a.n === 1 && isNo(a.r) && a.r.shown, a.n + " read · " + s(a.r));
+  ok("412 px, two taps 150 ms apart: the Analyze page stays, one reading, the answer on screen", b.soon === "analyze" && b.pg === "analyze" && b.n === 1 && isNo(b.r), "page: " + b.pg + " · " + b.n + " read · " + s(b.r));
+  ok("the first tap of a new action after that works (bottom bar: Criteria opens)", a.nav === "criteria" && b.nav === "criteria", a.nav + " / " + b.nav);
+  // other pop-ups: the sex sheet (second tap would hit what is under the option), and the 600 ms limit itself
+  const o = await touchPage({ width: 390, height: 844 }); const page = o.page;
+  await page.tap("#sexBtn"); await page.waitForSelector("#sexSheet:not([hidden])"); await tap2(page, '#sexSheet [data-sex="Female"]', 200); await page.waitForTimeout(500);
+  const p1 = await shownPage(page), sheets1 = await page.evaluate(() => [...document.querySelectorAll(".sheet")].filter((x) => !x.hidden).map((x) => x.id).join(","));
+  ok("double tap on an option of the sex pop-up: the value is set, the page stays, no other pop-up or page opens", await page.evaluate(() => document.getElementById("sex").value) === "Female" && p1 === "analyze" && !sheets1, "page " + p1 + " · open pop-ups: " + (sheets1 || "none"));
+  await page.tap("#sexBtn"); await page.waitForSelector("#sexSheet:not([hidden])"); await page.tap('#sexSheet [data-sex="Male"]'); await page.waitForTimeout(100); await page.tap('nav [data-go="pathway"]'); await page.waitForTimeout(300); const early = await shownPage(page);
+  await page.waitForTimeout(700); await page.tap('nav [data-go="pathway"]'); await page.waitForTimeout(300); const late = await shownPage(page);
+  ok("a tap on the bottom bar 100 ms after a pop-up closed is ignored; the same tap after the 600 ms opens the page", early === "analyze" && late === "pathway", "100 ms: " + early + " · later: " + late);
+  await page.tap('nav [data-go="analyze"]'); await page.waitForTimeout(200);
+  // a pop-up that opens right after another one closed is not blocked (taps INSIDE an open pop-up always work)
+  await page.tap("#ageBtn"); await page.waitForSelector("#ageSheet:not([hidden])"); await page.tap('#keypad button:text-is("Clear")'); await page.tap('#keypad button:text-is("6")'); await page.tap('#keypad button:text-is("1")'); await page.tap("#ageDone"); await page.waitForTimeout(150);
+  ok("control: taps inside an open pop-up work at once (age keypad: 6, 1, Done gives 61)", await page.evaluate(() => document.getElementById("age").value) === "61", await page.evaluate(() => document.getElementById("age").value));
+  // control: a single tap flow is unchanged, and a double tap on "Analyze ECG" (no pop-up) starts ONE reading
+  await o.ctx.close();
+  const o2 = await h.open({ fast: F({}), viewport: { width: 390, height: 844 }, context: { hasTouch: true, isMobile: true } }); await patient(o2.page, 55, "Male"); await o2.page.setInputFiles("#fileInput", PHOTO); await ready(o2.page);
+  await tap2(o2.page, "#analyzeBtn", 200); await done(o2.page); await quiet(o2.page); const r2 = await see(o2.page), n2 = reads(o2.log), pg2 = await shownPage(o2.page); await o2.ctx.close();
+  ok("control: double tap on 'Analyze ECG' (one photo, no review pop-up): one reading, answer on the Analyze page", n2 === 1 && isNo(r2) && pg2 === "analyze", n2 + " read · " + s(r2));
+});
+
 // CASES-END
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));

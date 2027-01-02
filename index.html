@@ -1392,7 +1392,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // 7.6: only one pop-up at a time (a second one closes the first), and a pop-up that something is waiting for
   // (the access code) tells the waiter when it is closed by a tap outside or by Escape, so the app never hangs.
   function sheetOpen(id){if(openSheet&&openSheet!==$(id))sheetClose();openSheet=$(id);scrim.hidden=false;openSheet.hidden=false;const f=openSheet.querySelector("button");f&&f.focus();}
-  function sheetClose(){if(!openSheet)return;openSheet.hidden=true;scrim.hidden=true;openSheet=null;const cb=sheetOnClose;sheetOnClose=null;if(cb){try{cb();}catch(e){}}}
+  // 7.14: for 600 ms after a pop-up closes, real taps on the page and the bottom bar are ignored (a second tap of a double tap
+  // on a pop-up button used to land on what is under it, e.g. the bottom bar). A pop-up that opens in that time works at once.
+  let sheetGuard=0;
+  function sheetClose(){if(!openSheet)return;openSheet.hidden=true;scrim.hidden=true;openSheet=null;sheetGuard=Date.now()+600;const cb=sheetOnClose;sheetOnClose=null;if(cb){try{cb();}catch(e){}}}
+  document.addEventListener("click",e=>{if(e.isTrusted&&Date.now()<sheetGuard&&!(openSheet&&openSheet.contains(e.target))){e.stopPropagation();e.preventDefault();}},true);
   scrim.onclick=sheetClose;document.querySelectorAll("[data-close]").forEach(b=>b.onclick=sheetClose);
   document.addEventListener("keydown",e=>{if(e.key==="Escape")sheetClose();});
   const MALE=document.querySelector('[data-sex="Male"] .sx').innerHTML,FEMALE=document.querySelector('[data-sex="Female"] .sx').innerHTML;

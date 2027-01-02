@@ -253,9 +253,10 @@ group("testing-notice", async () => {
     return r.height > 0 && /UMOC/.test(a.innerText) && a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
   }));
   await h.analyze(o.page, "60", "Male"); await h.settle(o.page, 6000);
-  check("every result shows the warning without the old heading", await o.page.evaluate(() => {
+  // 7.15 (C10): the heading that 7.13 took away is back, in the same single warning block
+  check("every result shows the warning, in one block with the TESTING ONLY heading", await o.page.evaluate(() => {
     const n = document.querySelector("#report > .testonly");
-    return !!n && n.getBoundingClientRect().height > 0 && !/testing only/i.test(n.textContent) &&
+    return !!n && n.getBoundingClientRect().height > 0 && /^TESTING ONLY/.test(n.innerText.trim()) && document.querySelectorAll("#report .testonly").length === 1 &&
       /Do not act on this answer[.] It can be wrong[.]/.test(n.innerText) && /call UMOC/.test(n.innerText);
   }));
   check("the handover line says it is a testing version", /TESTING VERSION/.test(await o.page.evaluate(() => window.__handover())));

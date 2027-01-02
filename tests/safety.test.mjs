@@ -194,7 +194,7 @@ group("recheck-and-pending", async () => {
     check("  the handover line says POSSIBLE STEMI, not 'MET (YES, activate)'", /POSSIBLE STEMI/.test(pend.hand) && !/YES, activate/.test(pend.hand), pend.hand.slice(0, 260));
   } else check("the pending state was seen (needed for this test)", false, pend.big);
   await h.settle(o.page, 12000); r = await see(o.page);
-  check("  once both reads agree it becomes YES, confirmed by 2 reads, with the activation steps", r.big === "YES" && /confirmed by 2 reads/.test(r.sub) && /STEMI Pathway Activation/.test(r.actions), r.big + " | " + r.sub);
+  check("  once both reads agree it becomes YES, confirmed by 2 reads, with the activation steps", r.big === "YES" && /2 reads agree on ST findings/.test(r.sub) && /STEMI Pathway Activation/.test(r.actions), r.big + " | " + r.sub);
   await o.ctx.close();
 
   // A4: the handover line of an incomplete NO says it is incomplete.

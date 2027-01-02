@@ -3,7 +3,7 @@
 // Usage: node tests/high.test.mjs [app dir|.] [H01,H02,... | group]   groups: checks, calc, text, log
 import { openArchivedScores } from "./archived-scores.mjs";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
-import { start, report, lead, LEADS, PHOTO, ROOT } from "./harness.mjs";
+import { start, report, lead, LEADS, PHOTO, ROOT, pressAnalyze } from "./harness.mjs";
 
 const APP = process.argv[2] && process.argv[2] !== "." ? process.argv[2] : undefined;
 const WANT = (process.argv[3] || "").split(",").filter(Boolean);
@@ -30,7 +30,7 @@ const see = (page) => page.evaluate(() => { const d = window.__last && window.__
 const patient = (page, age, sex) => page.evaluate(([a, s]) => { const A = document.getElementById("age"), S = document.getElementById("sex"); A.value = a; S.value = s; A.dispatchEvent(new Event("change", { bubbles: true })); S.dispatchEvent(new Event("change", { bubbles: true })); try { syncPick(); } catch (e) {} try { gate(); } catch (e) {} }, [String(age), sex]);
 const add = (page, files) => page.setInputFiles("#fileInput", files);
 const ready = (page) => page.waitForFunction(() => { const b = document.getElementById("analyzeBtn"); return b && !b.disabled; }, null, { timeout: 30000 });
-const tap = async (page) => { await ready(page); await page.click("#analyzeBtn"); };
+const tap = async (page) => { await ready(page); await pressAnalyze(page); };   // 7.12+: goes through "Review photos" when the app asks for it
 const done = (page) => page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi && document.getElementById("stopBtn").hidden; }, null, { timeout: 40000 });
 const idle = (page) => page.waitForFunction(() => document.getElementById("stopBtn").hidden, null, { timeout: 40000 });
 const settle = (page, ms = 12000) => h.settle(page, ms);
@@ -63,7 +63,7 @@ const srv = async (f, env) => { const t = fs.mkdtempSync(path.join(os.tmpdir(), 
 // ================================ second checks ================================
 kase("H01", "checks", "extra-lead YES beside a verified table", async (ok) => {
   const t = T(); let r = await quick({ fast: F({}, { xl: { V7: [0.5, "u"], V8: [0.5, "u"] } }), stjLoc: LOC, stjRead: table(t, t) });
-  ok("12 confirmed zeros + V7/V8 from the photo: the YES still gets its second read", r.posts.includes("thorough") && r.dec === "met" && /confirmed by 2 reads/.test(r.sub), s(r) + " reads " + r.posts);
+  ok("12 confirmed zeros + V7/V8 from the photo: the YES still gets its second read", r.posts.includes("thorough") && r.dec === "met" && /2 reads agree on ST findings/.test(r.sub), s(r) + " reads " + r.posts);
   r = await quick({ fast: F({}, { xl: { V3R: [1, "u"], V4R: [1, "u"] } }), thorough: F({}), stjLoc: LOC, stjRead: table(t, t) });
   ok("V3R/V4R seen by the first read only: Consult (reads disagree), not an unchecked YES", r.dec === "consult", s(r));
   const v = T({ V4: 2, V5: 2 }); r = await quick({ fast: F({}), stjLoc: LOC, stjRead: table(v, v) });

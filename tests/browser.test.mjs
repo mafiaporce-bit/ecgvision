@@ -60,7 +60,8 @@ async function main() {
   // ---------- pure checks: reading the monitor's own statement ----------
   await run("statements", async () => {
     const { page, ctx } = await open({ fast: report() });
-    const f = (lines) => page.evaluate((l) => { const m = window.__monFlags({ printed: { interpretation: l } }); if (!m) return null; const o = { normal: m.normal }; ["stemi", "lvh", "lbbb", "rbbb", "paced"].forEach((k) => { o[k] = m[k] ? (m[k].hard ? "hard" : "soft") : ""; }); return o; }, lines);
+    // Since 7.13.4 an "acute MI" statement has its own field (acuteMI), apart from "STEMI". Both lead to the same answer on screen.
+    const f = (lines) => page.evaluate((l) => { const m = window.__monFlags({ printed: { interpretation: l } }); if (!m) return null; const o = { normal: m.normal }; ["stemi", "acuteMI", "lvh", "lbbb", "rbbb", "paced"].forEach((k) => { o[k] = m[k] ? (m[k].hard ? "hard" : "soft") : ""; }); return o; }, lines);
     let m = await f(["Normal ECG **Unconfirmed**", "Sinus rhythm"]);
     check("LP15 'Normal ECG **Unconfirmed**' -> normal", m.normal === true && !m.stemi && !m.lvh, JSON.stringify(m));
     m = await f(["Abnormal ECG **Unconfirmed**", "Sinus rhythm", "LVH with secondary repolarization abnormality", "Inferior/lateral ST-T abnormality may be due to hypertrophy and/or ischemia"]);
@@ -80,13 +81,13 @@ async function main() {
     m = await f(["Normal sinus rhythm", "Otherwise normal ECG"]);
     check("'Otherwise normal ECG' is not counted as 'Normal ECG'", m.normal === false, JSON.stringify(m));
     m = await f(["Anterior infarct, age undetermined", "Abnormal ECG"]);
-    check("an old infarct statement is not an acute STEMI statement", m.stemi === "", JSON.stringify(m));
+    check("an old infarct statement is not an acute STEMI or MI statement", m.stemi === "" && m.acuteMI === "", JSON.stringify(m));
     m = await f(["*** ACUTE MI SUSPECTED ***", "Abnormal ECG"]);
-    check("'*** ACUTE MI SUSPECTED ***' (the monitor's STEMI banner) -> STEMI stated plainly", m.stemi === "hard", JSON.stringify(m));
+    check("'*** ACUTE MI SUSPECTED ***' (the monitor's banner) -> stated plainly", m.acuteMI === "hard", JSON.stringify(m));
     m = await f(["Possible acute MI", "Abnormal ECG"]);
-    check("'Possible acute MI' -> soft (note only)", m.stemi === "soft", JSON.stringify(m));
+    check("'Possible acute MI' -> soft (note only)", m.acuteMI === "soft" && m.stemi === "", JSON.stringify(m));
     m = await f(["Abnormal ECG, no acute MI"]);
-    check("'no acute MI' is not a STEMI statement", m.stemi === "", JSON.stringify(m));
+    check("'no acute MI' is not a STEMI or acute MI statement", m.stemi === "" && m.acuteMI === "", JSON.stringify(m));
     check("no statement printed -> nothing to compare", (await f([])) === null);
     await ctx.close();
   });
@@ -467,7 +468,7 @@ async function main() {
     const first = await page.evaluate(() => { const d = window.__last(); return d._mode + "/" + d.stemi.decision; });
     const r = await settle(page, 14000);
     check("fast read says YES, then a thorough read runs by itself", first === "fast/met" && /fast,thorough/.test(prompts(log)), first + " | reads: " + prompts(log));
-    check("final result: YES, confirmed by 2 reads", r.mode === "thorough" && r.decision === "met" && /confirmed by 2 reads/i.test(r.text), r.mode + "/" + r.decision);
+    check("final result: YES, confirmed by 2 reads", r.mode === "thorough" && r.decision === "met" && /2 reads agree on ST findings/i.test(r.text), r.mode + "/" + r.decision);
     check("no script errors", log.errors.length === 0, log.errors.join(" | "));
     await ctx.close();
   });

@@ -26,6 +26,63 @@ export function report(o = {}) {
 export const SRV = { model: "claude-sonnet-5", asked: "claude-sonnet-5", effort: "low", usage: { in: 14000, out: 1100 }, note: [] };
 
 
+// ---------- 7.12+: the "Review photos" step (monitor chosen, or more than one photo) ----------
+// Before a reading starts the app asks two online photo checkers (POST {photoReview:true}) and shows the photos to the crew,
+// who tick a box and tap "Confirm & analyze". The stand-in server answers that request (scenario key `review`, see open()),
+// and pressAnalyze() goes through the sheet the way a medic does. Older app copies have no such step: nothing changes there.
+// One photo as the two checkers see it. `paper` = { layout, speed, gain } printed on the sheet.
+export const reviewPhoto = (paper = {}, o = {}) => Object.assign({ kind: "full", rotation: 0, speed: paper.speed ?? 25, gain: paper.gain ?? 10, layout: paper.layout ?? "s34", group: 1, quality: "ok", date: null, time: null }, o);
+// Both checkers answered, the photos are pages of ONE recording of one patient. `photos`: one entry per photo to change a field.
+export const reviewAnswer = (n = 1, paper = {}, photos = []) => ({ patient: n > 1 ? "same" : "unknown", checked: 2, photos: Array.from({ length: n }, (_, i) => reviewPhoto(paper, photos[i])) });
+const MEDIC = new WeakMap();
+// The crew's part of the review. medic = { grouping: "one" | "several" | "unsure" (asked only when the checkers did not group the
+// photos), latest: 0.. (which recording is the latest, asked for several recordings), paper: { layout, speed, gain } (asked only
+// when the checkers could not read them and no layout is set), confirm: false (stop before the tick: the test goes on by hand) }.
+// Nothing is chosen for the test: a question that the scenario did not answer stops the test with a clear message.
+export async function passReview(page, medic = {}) {
+  const say = (t) => { throw new Error("Review photos: " + t); };
+  await page.waitForSelector("#prSheet:not([hidden])", { timeout: 15000 });
+  // the online check has answered (photo cards and the Confirm button) or has failed (message, perhaps "Try again")
+  await page.waitForFunction(() => { const g = (id) => document.getElementById(id); return g("prSheet").hidden || !g("prUse").hidden || !g("prRetry").hidden || !g("prProblem").hidden; }, null, { timeout: medic.wait || 40000 });
+  const state = () => page.evaluate(() => { const g = (id) => document.getElementById(id), vis = (e) => !!e && !e.hidden && e.getClientRects().length > 0;
+    return { open: !g("prSheet").hidden, problem: vis(g("prProblem")) ? g("prProblem").textContent : "", use: vis(g("prUse")), retry: vis(g("prRetry")), confirm: vis(g("prConfirm")),
+      choices: [...document.querySelectorAll("#prGroups .pr-choices button")].map((b) => b.textContent), latest: g("prLatest") ? g("prLatest").value : null,
+      paper: ["layout", "speed", "gain"].filter((k) => g("pr-" + k) && !g("pr-" + k).value) }; });
+  let st = await state();
+  if (!st.open) say("the sheet closed before the check answered");
+  if (!st.use) say("no Confirm button. On screen: " + (st.problem || "(nothing)") + (st.retry ? " [Try again]" : ""));
+  if (medic.confirm === false) return st;
+  if (st.choices.length) {
+    const want = { one: "Same ECG", several: "Different ECGs", unsure: "Unsure" }[medic.grouping];
+    if (!want) say("the app asks \"Are these from the same ECG?\" and the scenario gives no medic.grouping");
+    await page.click(`#prGroups .pr-choices button:text-is("${want}")`); st = await state();
+  }
+  if (st.latest === "") {
+    if (medic.latest == null) say("the app asks which ECG is the latest and the scenario gives no medic.latest");
+    await page.selectOption("#prLatest", String(medic.latest)); st = await state();
+  }
+  for (const k of st.paper) {
+    if (!medic.paper || medic.paper[k] == null) say("the app asks for the " + k + " on the printout and the scenario gives no medic.paper." + k);
+    await page.selectOption("#pr-" + k, String(medic.paper[k]));
+  }
+  st = await state();
+  if (!st.confirm) say("nothing to confirm. On screen: " + (st.problem || "(nothing)"));
+  await page.locator("#prCheck").check();
+  if (await page.locator("#prUse").isDisabled()) say("Confirm stays off after the tick. On screen: " + ((await state()).problem || "(nothing)"));
+  await page.click("#prUse");
+  await page.waitForSelector("#prSheet", { state: "hidden", timeout: 10000 });
+  return st;
+}
+// Tap the big button on the Analyze page. When the app asks for the photo review first, go through it (see passReview).
+// medic === false: only the tap (the test handles the sheet itself). Returns true when a review was asked for.
+export async function pressAnalyze(page, medic) {
+  if (medic === undefined) medic = MEDIC.get(page);
+  const review = await page.evaluate(() => !!(window.__egReview && window.__egReview.need()));
+  await page.click("#analyzeBtn");
+  if (review && medic !== false) await passReview(page, medic || {});
+  return review;
+}
+
 // start(appDir) -> { base, browser, open, analyze, settle, close }
 export async function start(APP = ROOT, opt = {}) {
   APP = path.resolve(APP); fs.mkdirSync(OUT, { recursive: true });
@@ -41,12 +98,14 @@ export async function start(APP = ROOT, opt = {}) {
   // one page per case: fresh storage, scripted server.
   // Extra options for timing tests (7.8): sc.hold = { fast|thorough|look: true } keeps that kind of read "running" until the
   // flag is set to false; sc.q = { fast: [..], thorough: [..], look: [..] } gives different answers in request order;
+  // sc.review = what the online photo check answers, sc.medic = what the crew answers in "Review photos" (see passReview);
   // sc.holdStj = a promise the printed-table check waits for; a second argument reuses a browser context (two tabs, one phone).
   async function open(sc = {}, shared) {
     const ctx = shared || await browser.newContext(Object.assign({ viewport: sc.viewport || opt.viewport || { width: 420, height: 900 }, serviceWorkers: "block", deviceScaleFactor: Number(process.env.DSF) || 1 }, sc.context || {}));
     // Tests are offline by design: anything that is not this computer (Google Fonts) fails at once, the same on every machine.
     if (!sc.allowInternet) await ctx.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (r) => r.abort());
     const page = await ctx.newPage();
+    MEDIC.set(page, sc.medic);
     const log = { posts: [], errors: [] };
     page.on("pageerror", (e) => log.errors.push(String(e)));
     const jobs = new Map(); let n = 0;
@@ -64,6 +123,20 @@ export async function start(APP = ROOT, opt = {}) {
       let body = {}; try { body = JSON.parse(req.postData() || "{}"); } catch {}
       log.posts.push(body.upload ? { upload: true, n: (body.images || []).length, bytes: (req.postData() || "").length, dims: body.images } : body.prompt ? { prompt: true, effort: body.effort, kind: /second-look measurer/.test(body.prompt) ? "look" : body.effort === "fast" ? "fast" : "thorough" } : Object.assign({}, body, { images: undefined }));
       if (body.selftest) return sc.selftest ? j(sc.selftest.body, sc.selftest.status || 200) : j({ v: "6.8", key: true, admin: true, models: { main: "claude-sonnet-5", first: "claude-sonnet-5", help: "claude-haiku-5-5" }, effort: { fast: "low", thorough: "medium" }, custom: {}, store: { ok: true, ms: 80 }, background: { ok: true, status: 202, ms: 150 }, pings: [{ ok: true, model: "claude-sonnet-5", ms: 1300 }, { ok: true, model: "claude-haiku-5-5", ms: 700 }] });
+      if (body.photoReview) {
+        // sc.review: an answer { patient, checked, photos } | { status: 503 } (the check fails) | "abort" (no connection) |
+        // a function (body, nth request, page) that returns one of these (it may wait first: a slow check). Default: both
+        // checkers answered, one recording of one patient, and the paper is the one in the crew's settings (s34, 25 mm/s,
+        // 10 mm/mV when none is set), so a scenario written before this step reads the same photos with the same settings.
+        const imgs = body.images || []; (log.reviews = log.reviews || []).push({ n: imgs.length });
+        let r = sc.review; if (typeof r === "function") r = await r(body, log.reviews.length, page);
+        if (r === "abort") return route.abort();
+        if (r && r.status) return route.fulfill({ status: r.status, contentType: "application/json", body: JSON.stringify(r.body || { error: "unavailable" }) });
+        if (r) return j(r);
+        let set = []; try { set = await page.evaluate(() => [localStorage.getItem("eqg-layout"), localStorage.getItem("eqg-paper")]); } catch (e) {}
+        const parse = (t) => { try { return JSON.parse(t) || {}; } catch (e) { return {}; } }; const lay = parse(set[0]), pap = parse(set[1]);
+        return j(reviewAnswer(imgs.length, { layout: lay.id && lay.id !== "auto" ? lay.id : "s34", speed: pap.speed, gain: pap.gain }));
+      }
       if (body.upload) return j({ img: "abc123-" + "x".repeat(8) + (n++) });
       if (body.leads) return j(sc.leads || { leads: LEADS, a: LEADS, b: LEADS, errs: [] });
       if (body.stj && sc.holdStj) await sc.holdStj; if (body.stj && body.crop) return j(sc.stjRead || { stj: {}, found: false, read: 0, agree: 0, a: null, b: null, errs: [] });
@@ -88,7 +161,7 @@ export async function start(APP = ROOT, opt = {}) {
     await page.evaluate(([a, s]) => { const A = document.getElementById("age"), S = document.getElementById("sex"); A.value = a; S.value = s; A.dispatchEvent(new Event("change", { bubbles: true })); S.dispatchEvent(new Event("change", { bubbles: true })); if (typeof syncPick === "function") try { syncPick(); } catch (e) {} if (typeof gate === "function") try { gate(); } catch (e) {} }, [age, sex]);
     await page.setInputFiles("#fileInput", PHOTO);
     await page.waitForFunction(() => { const b = document.getElementById("analyzeBtn"); return b && !b.disabled; }, null, { timeout: 30000 });
-    await page.click("#analyzeBtn");
+    await pressAnalyze(page);
     await page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi; }, null, { timeout: 40000 });
   }
   // wait until background work (thorough read, second look) has settled

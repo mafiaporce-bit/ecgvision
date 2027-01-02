@@ -4,7 +4,7 @@
 // Usage: node tests/critical.test.mjs [app dir|.] [C01,C02,... | group name]   groups: photo, edit, read
 import { openArchivedScores } from "./archived-scores.mjs";
 import fs from "node:fs";
-import { start, report, lead, LEADS, PHOTO } from "./harness.mjs";
+import { start, report, lead, LEADS, PHOTO, pressAnalyze } from "./harness.mjs";
 
 const APP = process.argv[2] && process.argv[2] !== "." ? process.argv[2] : undefined;
 const WANT = (process.argv[3] || "").split(",").filter(Boolean);
@@ -31,7 +31,7 @@ const see = (page) => page.evaluate(() => { const d = window.__last && window.__
 const patient = (page, age, sex) => page.evaluate(([a, s]) => { const A = document.getElementById("age"), S = document.getElementById("sex"); A.value = a; S.value = s; A.dispatchEvent(new Event("change", { bubbles: true })); S.dispatchEvent(new Event("change", { bubbles: true })); try { syncPick(); } catch (e) {} try { gate(); } catch (e) {} }, [String(age), sex]);
 const add = (page, files) => page.setInputFiles("#fileInput", files);
 const ready = (page) => page.waitForFunction(() => { const b = document.getElementById("analyzeBtn"); return b && !b.disabled; }, null, { timeout: 30000 });
-const tap = async (page) => { await ready(page); await page.click("#analyzeBtn"); };
+const tap = async (page) => { await ready(page); await pressAnalyze(page); };   // 7.12+: goes through "Review photos" when the app asks for it
 const done = (page) => page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi && document.getElementById("stopBtn").hidden; }, null, { timeout: 40000 });
 const idle = (page) => page.waitForFunction(() => document.getElementById("stopBtn").hidden, null, { timeout: 40000 });
 const settle = (page, ms = 12000) => h.settle(page, ms);
@@ -234,7 +234,7 @@ kase("C22", "edit", "Run thorough read after a failure", async (ok) => {
   ok("a still-running second check is provisional even after 4.5 seconds", pending.big === "Possible STEMI" && !/not double-checked/.test(pending.box), s(pending));
   sc2.hold.thorough = false; await failed(p.page); const d = await see(p.page);
   delete sc2.jobError; await p.page.click('button:text-is("Run thorough read")'); await retried(p.page); await settle(p.page); const e = await see(p.page);
-  ok("control: clear STEMI, second read fails (YES not double-checked), retry agrees: YES confirmed by 2 reads", /not double-checked/.test(d.box) && e.big === "YES" && /confirmed by 2 reads/.test(e.sub), `failed ${s(d)} / retry ${s(e)} ${e.sub}`);
+  ok("control: clear STEMI, second read fails (YES not double-checked), retry agrees: YES confirmed by 2 reads", /not double-checked/.test(d.box) && e.big === "YES" && /2 reads agree on ST findings/.test(e.sub), `failed ${s(d)} / retry ${s(e)} ${e.sub}`);
   await p.ctx.close();
 });
 kase("C25", "edit", "Double-check after an edit", async (ok) => {

@@ -22,6 +22,25 @@ Scenario keys for `open()`: `fast`, `thorough`, `look` (scripted AI answers), `l
 `report({ L, dx, rc, rate, qrs_ms, bbb, lvh, fl, pm: { interp, stj }, omi })`: `L` = J-point per lead in mm (number) or `lead(j, t, pol, qrs, shape)`.
 `log.errors` = script errors on the page; `log.posts` = what the app sent to the server.
 
+## The "Review photos" step (7.12 and later)
+
+With a monitor chosen in Settings, or with more than one photo, the app first asks two online photo checkers and shows the
+photos. The crew ticks a box and taps "Confirm & analyze". Only then does the reading start.
+
+- `h.analyze(page, age, sex)` and `pressAnalyze(page)` go through this step the way a medic does: wait for the check, tick, Confirm.
+  Test files with their own `tap()` helper call `pressAnalyze`. With one photo and a fixed layout there is no review, as before.
+- Scenario key `review` = what the online check answers. Default: both checkers answered, all photos are pages of ONE recording
+  of one patient, and the paper is the one in the crew's settings. So a scenario written before 7.12 reads the same photos.
+  - `review: reviewAnswer(2, { gain: 20 }, [{}, { quality: "glare" }])` a scripted answer (`reviewPhoto` = one photo),
+  - `review: { status: 503 }` the check fails, `review: "abort"` no connection,
+  - `review: async (body, nth, page) => { await wait; return ...; }` a slow check, or a different answer each time.
+- Scenario key `medic` = what the crew answers when the app asks: `{ grouping: "one" | "several" | "unsure", latest: 0, paper:
+  { layout, speed, gain } }`. The harness never picks an answer by itself. A question without an answer stops the test with
+  the text that is on the screen. `medic: false` = only the tap, the test works the sheet itself. `medic: { confirm: false }`
+  = wait for the check and stop before the tick. `log.reviews` = the photo check requests.
+- Expected wording since 7.13: the line under a YES that two reads found is "2 reads agree on ST findings" (before: "confirmed
+  by 2 reads"). Checks that must NOT see that line look for both wordings.
+
 ## 7.12 page removal
 
 Run `node tests/pages712.test.mjs` against the current app. To compare decisions, rhythm alerts, triage, and handovers with the original draft, pass the path to a checkout of `c5ca935` as the first argument. Both pages run locally on synthetic inputs. No legacy controls are loaded by this suite.

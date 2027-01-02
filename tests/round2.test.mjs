@@ -2,7 +2,7 @@
 // Each case repeats the steps that showed the bug and checks the fixed behaviour, with the report's control. Made-up data only.
 // Usage: node tests/round2.test.mjs [app dir|.] [C28,C29,... | group]   groups: reopen, flow, read, table, recheck
 import fs from "node:fs";
-import { start, report, lead, LEADS, PHOTO, ROOT } from "./harness.mjs";
+import { start, report, lead, LEADS, PHOTO, ROOT, pressAnalyze } from "./harness.mjs";
 
 const APP = process.argv[2] && process.argv[2] !== "." ? process.argv[2] : undefined;
 const WANT = (process.argv[3] || "").split(",").filter(Boolean);
@@ -29,7 +29,7 @@ const see = (page) => page.evaluate(() => { const d = window.__last && window.__
 const patient = (page, age, sex) => page.evaluate(([a, s]) => { const A = document.getElementById("age"), S = document.getElementById("sex"); A.value = a; S.value = s; A.dispatchEvent(new Event("change", { bubbles: true })); S.dispatchEvent(new Event("change", { bubbles: true })); try { syncPick(); } catch (e) {} try { gate(); } catch (e) {} }, [String(age), sex]);
 const add = (page, files) => page.setInputFiles("#fileInput", files);
 const ready = (page) => page.waitForFunction(() => { const b = document.getElementById("analyzeBtn"); return b && !b.disabled; }, null, { timeout: 30000 });
-const tap = async (page) => { await ready(page); await page.click("#analyzeBtn"); };
+const tap = async (page) => { await ready(page); await pressAnalyze(page); };   // 7.12+: goes through "Review photos" when the app asks for it
 const done = (page) => page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi && document.getElementById("stopBtn").hidden; }, null, { timeout: 40000 });
 const idle = (page) => page.waitForFunction(() => document.getElementById("stopBtn").hidden, null, { timeout: 40000 });
 const settle = (page, ms = 12000) => h.settle(page, ms);
@@ -96,7 +96,7 @@ kase("C30", "reopen", "reading picked up without its photos", async (ok) => {
   const settle2 = async (page) => { try { await settle(page, 9000); } catch (e) {} };
   const a = await mk2(true), b = await mk2(false);
   ok("the saved photos are gone when the app is reopened: no result is shown, and the status says to add the photos again", !a.shown && /photos are no longer on this phone/.test(a.status), a.shown + " | " + a.status);
-  ok("control: with the photos still there the reading is picked up and its YES goes through the second read", b.shown && b.kinds.includes("thorough") && b.dec === "met" && /confirmed by 2 reads/.test(b.sub), s(b) + " " + b.kinds);
+  ok("control: with the photos still there the reading is picked up and its YES goes through the second read", b.shown && b.kinds.includes("thorough") && b.dec === "met" && /2 reads agree on ST findings/.test(b.sub), s(b) + " " + b.kinds);
 });
 kase("C45", "reopen", "patient edited while the saved photos are still loading", async (ok) => {
   const mk2 = async (edit) => { const o = await h.open({ fast: F({ L: { V2: 2, V3: 2 } }), thorough: F({ L: { V2: 2, V3: 2 } }) });
@@ -194,7 +194,7 @@ kase("C37", "read", "Double-check: pacing or LBBB seen by one reader", async (ok
 kase("C39", "read", "second read YES after a first read that saw nothing", async (ok) => {
   const a = await quick({ fast: F({ L: { II: 0.5, III: 0.5 }, omi: ["Wellens"] }), thorough: F({ L: { II: 1, III: 1 } }) }, 60), b = await quick({ fast: F({ L: { II: 1, III: 1 } }), thorough: F({ L: { II: 0.5, III: 0.5 }, omi: ["Wellens"] }) }, 60), c = await quick({ fast: F({ L: { II: 1, III: 1 } }), thorough: F({ L: { II: 1, III: 1 } }) }, 60);
   ok("first read +0.5 (NO), second read +1 (YES): 'Consult: reads disagree', the same as in the other order", a.dec === "consult" && /Reads disagree/.test(a.crit) && b.dec === "consult", `${s(a)} | ${s(b)}`);
-  ok("control: both reads +1: YES confirmed by 2 reads", c.dec === "met" && /confirmed by 2 reads/.test(c.sub), s(c) + " " + c.sub);
+  ok("control: both reads +1: YES confirmed by 2 reads", c.dec === "met" && /2 reads agree on ST findings/.test(c.sub), s(c) + " " + c.sub);
 });
 kase("C40", "read", "second look: median against its own beats", async (ok) => {
   const lk = (j, b) => ({ cal: 10, L: { V4: { n: 2, b, j, q: "c", w: "" }, V5: { n: 2, b, j, q: "c", w: "" } } });
@@ -287,7 +287,7 @@ kase("R03", "recheck", "no signal and 'Read again anyway'", async (ok) => {
   await o.page.click("#analyzeBtn"); await o.page.waitForTimeout(500); await o.ctx.setOffline(true); const again = await o.page.$(".notice.reuse .linkbtn"); if (again) await again.click(); await o.page.waitForTimeout(1200);
   const r2 = await see(o.page); await nudge(o.page); const r3 = await see(o.page); await o.ctx.setOffline(false); hold.thorough = false; await settle(o.page, 14000); const r4 = await see(o.page); await o.ctx.close();
   ok("offline: 'No connection', and the possible STEMI stays 'being confirmed' in the box and the handover, also after a redraw", /No connection/.test(r2.status) && r2.big === "Possible STEMI" && !/YES, activate/.test(r2.hand) && r3.big === "Possible STEMI", `${r2.big} | ${r3.big} | ${hd(r2)}`);
-  ok("back online the same second read finishes: YES confirmed by 2 reads", r4.big === "YES" && /confirmed by 2 reads/.test(r4.sub), `${r4.big} ${r4.sub}`);
+  ok("back online the same second read finishes: YES confirmed by 2 reads", r4.big === "YES" && /2 reads agree on ST findings/.test(r4.sub), `${r4.big} ${r4.sub}`);
 });
 kase("R04", "recheck", "lead check that answers while the table check is waited for", async (ok) => {
   const L10 = LEADS.filter((k) => k !== "III" && k !== "aVF"); let relS; const o = await h.open({ fast: F({ L: { II: 1 } }), holdStj: new Promise((r) => { relS = r; }) }); let relL; const g = new Promise((r) => { relL = r; });

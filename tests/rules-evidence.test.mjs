@@ -33,7 +33,10 @@ test('C25 One recording over 2 or 3 pages accepts numeric and text zero equally'
   for(const nPhotos of [2,3])for(const [A,B] of [[a,b],[b,a],[a,a]]){
     const r=await run(A,B,a,{nPhotos,...table(T,T,nPhotos-1)});eq(r.dec,'met');eq(r.d._stjVerified.length,12);
   }
-  for(const pair of [[a,read()],[read(),a]])assert.ok((await app({nPhotos:2}).settleReads(pair)).stemi.blocked);
+  // 7.14 (bug A3, 2 Jan 2027): a reader that leaves the page marker out does not choose another recording. Before, this pair was
+  // stopped with "no reading" although both readers measured the same ST elevation.
+  const m=read(T,{},{mi:0}),n=read(T);
+  for(const pair of [[m,n],[n,m]]){const z=await app({nPhotos:2}).settleReads(pair);assert.ok(!z.stemi.blocked);eq(z.stemi.decision,'met');}
 });
 test('C27 Compare disputed rows against the original photo as well as defaults',async()=>{
   const env=table({V5:1},{V5:0}),a=read({V4:1},{pm:{stj:{V4:.4}}});

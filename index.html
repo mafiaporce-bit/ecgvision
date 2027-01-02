@@ -1392,11 +1392,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // 7.6: only one pop-up at a time (a second one closes the first), and a pop-up that something is waiting for
   // (the access code) tells the waiter when it is closed by a tap outside or by Escape, so the app never hangs.
   function sheetOpen(id){if(openSheet&&openSheet!==$(id))sheetClose();openSheet=$(id);scrim.hidden=false;openSheet.hidden=false;const f=openSheet.querySelector("button");f&&f.focus();}
-  // 7.14: for 600 ms after a pop-up closes, real taps on the page and the bottom bar are ignored (a second tap of a double tap
-  // on a pop-up button used to land on what is under it, e.g. the bottom bar). A pop-up that opens in that time works at once.
-  let sheetGuard=0;
-  function sheetClose(){if(!openSheet)return;openSheet.hidden=true;scrim.hidden=true;openSheet=null;sheetGuard=Date.now()+600;const cb=sheetOnClose;sheetOnClose=null;if(cb){try{cb();}catch(e){}}}
-  document.addEventListener("click",e=>{if(e.isTrusted&&Date.now()<sheetGuard&&!(openSheet&&openSheet.contains(e.target))){e.stopPropagation();e.preventDefault();}},true);
+  // 7.14: the second tap of a double tap on a pop-up button used to land on what is under it (for example the bottom bar). When a
+  // tap closes a pop-up, a second real tap on the SAME SPOT (within 40 px) less than 400 ms after it is ignored. Taps elsewhere
+  // and later taps work at once, and so does a pop-up that opens in that time. Times are the taps' own, so a busy phone is fine.
+  let guardAt=null,lastTap=null;
+  function sheetClose(){if(!openSheet)return;openSheet.hidden=true;scrim.hidden=true;openSheet=null;guardAt=lastTap;const cb=sheetOnClose;sheetOnClose=null;if(cb){try{cb();}catch(e){}}}
+  document.addEventListener("click",e=>{if(!e.isTrusted||!e.detail)return;
+    if(guardAt&&e.timeStamp-guardAt.t<400&&!(openSheet&&openSheet.contains(e.target))&&Math.hypot(e.clientX-guardAt.x,e.clientY-guardAt.y)<=40){e.stopPropagation();e.preventDefault();return;}
+    lastTap={x:e.clientX,y:e.clientY,t:e.timeStamp};},true);
   scrim.onclick=sheetClose;document.querySelectorAll("[data-close]").forEach(b=>b.onclick=sheetClose);
   document.addEventListener("keydown",e=>{if(e.key==="Escape")sheetClose();});
   const MALE=document.querySelector('[data-sex="Male"] .sx').innerHTML,FEMALE=document.querySelector('[data-sex="Female"] .sx').innerHTML;
@@ -5791,7 +5794,7 @@ ${dyn}`;}
       "A photo of the extra leads only (V7–V9, V3R and V4R): a criterion that is met gives its answer, and the missing standard leads are named.",
       "Rhythm: when two reads name different rhythms and one is critical, the warning stays and the treatment lines are shown under each rhythm name.",
       "Photo review: when the online check fails or takes long, you can continue without it after you confirm one patient, one ECG, layout, speed and gain yourself. The result then says the photos were not checked online. Glare or 'not readable' is a warning: retake the photo or use it anyway.",
-      "A double tap on a pop-up button no longer opens another page: taps are ignored for a short moment after a pop-up closes.",
+      "A double tap on a pop-up button no longer opens another page: the second tap on the same spot is ignored.",
       "Sinus rhythm in one read and sinus tachycardia in the other is one rhythm, not 'Rhythm readings disagree': the higher rate is shown. Two rates are called a disagreement only when they differ by more than 10 per minute, or when the small difference changes the alert.",
       "Monitor line 'Bifascicular block, old inferior infarct': the word 'old' belongs to the infarct, so the block is no longer treated as unchanged.",
       "The red 'TESTING ONLY' notice stays."

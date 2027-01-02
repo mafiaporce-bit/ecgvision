@@ -483,7 +483,7 @@ kase("D1", "tap", "double tap on 'Confirm & analyze': the second tap no longer l
     await tap2(page, "#prUse", gap); await page.waitForTimeout(700); const soon = await shownPage(page);
     await page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi && document.getElementById("stopBtn").hidden; }, null, { timeout: 40000 }); await quiet(page);
     const r = await see(page), pg = await shownPage(page), n = reads(o.log);
-    // the first tap of a NEW action after the 600 ms works
+    // the first tap of a new action works
     await page.waitForTimeout(700); await page.tap('nav [data-go="criteria"]'); await page.waitForTimeout(300); const nav = await shownPage(page);
     await o.ctx.close(); return { under, soon, pg, r, n, nav }; };
   const [a, b] = await all(() => one2({ width: 360, height: 780 }, 250), () => one2({ width: 412, height: 915 }, 150));
@@ -496,9 +496,9 @@ kase("D1", "tap", "double tap on 'Confirm & analyze': the second tap no longer l
   await page.tap("#sexBtn"); await page.waitForSelector("#sexSheet:not([hidden])"); await tap2(page, '#sexSheet [data-sex="Female"]', 200); await page.waitForTimeout(500);
   const p1 = await shownPage(page), sheets1 = await page.evaluate(() => [...document.querySelectorAll(".sheet")].filter((x) => !x.hidden).map((x) => x.id).join(","));
   ok("double tap on an option of the sex pop-up: the value is set, the page stays, no other pop-up or page opens", await page.evaluate(() => document.getElementById("sex").value) === "Female" && p1 === "analyze" && !sheets1, "page " + p1 + " · open pop-ups: " + (sheets1 || "none"));
+  // only a second tap on the SAME SPOT is ignored: a quick tap somewhere else is a new action and works at once
   await page.tap("#sexBtn"); await page.waitForSelector("#sexSheet:not([hidden])"); await page.tap('#sexSheet [data-sex="Male"]'); await page.waitForTimeout(100); await page.tap('nav [data-go="pathway"]'); await page.waitForTimeout(300); const early = await shownPage(page);
-  await page.waitForTimeout(700); await page.tap('nav [data-go="pathway"]'); await page.waitForTimeout(300); const late = await shownPage(page);
-  ok("a tap on the bottom bar 100 ms after a pop-up closed is ignored; the same tap after the 600 ms opens the page", early === "analyze" && late === "pathway", "100 ms: " + early + " · later: " + late);
+  ok("a quick tap somewhere else (bottom bar, 100 ms after a pop-up closed) works at once", early === "pathway", "page: " + early);
   await page.tap('nav [data-go="analyze"]'); await page.waitForTimeout(200);
   // a pop-up that opens right after another one closed is not blocked (taps INSIDE an open pop-up always work)
   await page.tap("#ageBtn"); await page.waitForSelector("#ageSheet:not([hidden])"); await page.tap('#keypad button:text-is("Clear")'); await page.tap('#keypad button:text-is("6")'); await page.tap('#keypad button:text-is("1")'); await page.tap("#ageDone"); await page.waitForTimeout(150);

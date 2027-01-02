@@ -55,8 +55,14 @@ const mk = (id) => (name, cond, detail) => { n++; if (!cond) bad++; (lines[id] =
 // ================================ wrong photo or wrong patient ================================
 kase("C11", "photo", "printed table from another photo", async (ok) => {
   const t = T();
-  let r = await quick({ fast: F({ L: { V4: 2, V5: 2 } }, { mi: 2, ser: ["later ECG: new ST elevation V4-V5"] }), stjLoc: LOC, stjRead: table(t, t) }, 60, "Male", [pic("p1"), pic("p2")]);
-  ok("two ECGs of one patient: a flat table on photo 1 does not wipe ST elevation measured on photo 2", r.dec !== "not_met" && r.J.V4 === 2 && r.ver === 0, s(r) + " V4=" + r.J.V4 + " verified " + r.ver);
+  // Since 7.13 the crew says in the photo review whether the photos are one ECG. Crew "one ECG" but the reader read a second, later ECG:
+  // no answer is given, and (7.14) the leads over the cut-off are named. Crew "different ECGs, photo 2 is the latest": photo 2 is read.
+  const two = { mi: 2, ser: ["later ECG: new ST elevation V4-V5"] }, files = () => [pic("p1"), pic("p2")];
+  const o1 = await run({ fast: F({ L: { V4: 2, V5: 2 } }, two), stjLoc: LOC, stjRead: table(t, t) }, 60, "Male", files());
+  const t1 = await o1.page.evaluate(() => document.getElementById("report").innerText.replace(/\s+/g, " ")); await o1.ctx.close();
+  ok("the reader read another ECG than the crew confirmed: no reading, and V4, V5 over the cut-off are named with the UMOC call, never a NO", /No reading was made/.test(t1) && /ST elevation at or over the cut-off in V4, V5/.test(t1) && /call UMOC/.test(t1) && !/No activation criterion met/.test(t1), t1.slice(0, 300));
+  let r = await quick({ medic: { grouping: "several", latest: 1 }, fast: F({ L: { V4: 2, V5: 2 } }), stjLoc: LOC }, 60, "Male", files());
+  ok("two ECGs of one patient: ST elevation measured on photo 2, the latest, is the answer and is not wiped by photo 1", r.dec === "met" && r.J.V4 === 2, s(r) + " V4=" + r.J.V4 + " verified " + r.ver);
   r = await quick({ fast: F({ L: { V4: 2, V5: 2 } }), stjLoc: LOC, stjRead: table(t, t) }, 60, "Male", [pic("p1"), pic("p2")]);
   ok("two photos and the reader does not say which one it measured: the table is not used as exact", r.dec !== "not_met" && r.ver === 0, s(r));
   r = await quick({ fast: F({}, { mi: 2 }), stjLoc: LOC, stjRead: table(T({ V4: 2, V5: 2 }), T({ V4: 2, V5: 2 })) }, 60, "Male", [pic("p1"), pic("p2")]);

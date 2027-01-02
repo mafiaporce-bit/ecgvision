@@ -241,6 +241,12 @@ kase("Y4", "review", "'possible different patients' arrives AFTER Confirm: the r
       if (answer === conflict) { await page.click("#analyzeBtn"); await sheetOpen(page); await page.waitForFunction(() => !document.getElementById("prProblem").hidden); x.prob = await txt(page, "prProblem"); x.skip = await vis(page, "prSkip"); x.use = await page.locator("#prUse").isDisabled(); }
       return x; } finally { release(); await o.ctx.close(); } };
   const [a, b, c] = await all(() => late(conflict, "during"), () => late(conflict, "after"), () => late(same, "after"));
+  { let release; const gate = new Promise((r) => { release = r; }); const o = await openReview({ fast: F({ L: INF }) }, async () => { await gate; return conflict; }, (page) => pages(page, 2), L61); const page = o.page;
+    try { await page.waitForFunction(() => !document.getElementById("prSkip").hidden, null, { timeout: 20000 }); await page.click("#prSkip"); await page.locator("#prList .pr-photo").nth(1).waitFor();
+      await page.locator('#prGroups .pr-choices button:text-is("Same ECG")').click(); await page.locator("#prCheck").check(); await page.click("#prUse"); await done(page); await quiet(page);
+      await page.evaluate(() => document.getElementById("clearBtn").click()); await page.waitForTimeout(200); const bar1 = await vis(page, "undoBar"); release(); await page.waitForTimeout(1500); const bar2 = await vis(page, "undoBar");
+      ok("New patient, then the late 'different patients' answer: the Undo bar goes away, so that result cannot come back", bar1 && !bar2, "bar before: " + bar1 + " · after: " + bar2);
+    } finally { release(); await o.ctx.close(); } }
   ok("during the reading: no result, the message names possible different patients, both photos still there", !a.a.shown && /different patients/.test(a.a.status) && a.thumbs === 2, a.a.status);
   ok("after the result (YES): the result is taken down, the message is shown", isYes(b.before) && !b.a.shown && /different patients/.test(b.a.status) && b.thumbs === 2, s(b.before) + " -> " + b.a.status);
   ok("the review is needed again and is blocked: no way to go on with the same photos", /Review photos/.test(b.btn) && /different patients/.test(b.prob) && !b.skip && b.use, b.btn + " | " + b.prob);
@@ -264,8 +270,8 @@ kase("Y1", "table", "app closed and opened again while the printed-table check r
 });
 kase("Y2", "monitor", "two recordings in words: more wordings stop, and dates, paper settings or the time of the pain do not", async (ok) => {
   const o = await h.open({ fast: F({}) }); const q = (L) => o.page.evaluate((L) => L.map((t) => window.__serialNamed(t)), L);
-  const TWO = ["Image 2 was recorded an hour later", "the two tracings are 15 min apart", "Dates 01-01-2027 and 02-01-2027", "1.1.2027 and 2.1.2027", "Two recordings", "Repeat ECG shows evolution", "01/01 and 02/01", "Photo 1 printed 14.20, photo 2 printed 14.35"];
-  const ONE = ["12/12 leads visible, recorded 02/01/2027", "10/12 leads readable; dated 02/01", "Paper 25/10, recorded 02/01/2027", "Age 65 (12/03/1961). Recorded 02/01/2027", "recorded 14:20, printed 14:25", "Symptom onset 13:00, ECG 14:20", "Repeat ECG advised in 15 min", "one recording on two pages", "not two recordings", "rate 75, 10.00 mm/mV, 25 mm/s", "no previous ECG", "0.5-1.5 mm in both pages"];
+  const TWO = ["Image 2 was recorded an hour later", "the two tracings are 15 min apart", "Dates 01-01-2027 and 02-01-2027", "1.1.2027 and 2.1.2027", "Two recordings", "Repeat ECG shows evolution", "01/01 and 02/01", "Photo 1 printed 14.20, photo 2 printed 14.35", "The photos show different recordings", "Photo 2 was recorded the next day", "Photo 2 is from a different time", "One ECG is from yesterday", "ECG before and after GTN"];
+  const ONE = ["12/12 leads visible, recorded 02/01/2027", "10/12 leads readable; dated 02/01", "Paper 25/10, recorded 02/01/2027", "Age 65 (12/03/1961). Recorded 02/01/2027", "recorded 14:20, printed 14:25", "Symptom onset 13:00, ECG 14:20", "Repeat ECG advised in 15 min", "one recording on two pages", "not two recordings", "rate 75, 10.00 mm/mV, 25 mm/s", "no previous ECG", "0.5-1.5 mm in both pages", "Repeat ECG is recommended", "Pain started 30 minutes later than the call", "Pain onset 20 minutes apart from call", "Recorded 02.01.2027 14:20, speed 25.0 mm/s", "not different recordings"];
   const a = await q(TWO), b = await q(ONE); await o.ctx.close();
   ok(TWO.length + " texts about two recordings are noticed", a.every(Boolean), TWO.filter((t, i) => !a[i]).join("; ") || "all");
   ok("control: " + ONE.length + " texts about one recording are not", !b.some(Boolean), ONE.filter((t, i) => b[i]).join("; ") || "none");

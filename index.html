@@ -3264,7 +3264,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       const stop=msg=>{s.error=msg;problem(msg);changed(s);scroll.scrollTop=0;};
       if(s.conflict)return stop("Possible different patients. Cancel and keep only photos from one patient.");
       const poor=rows.find(r=>requiresRetake(r.meta)&&!r.anyway);
-      if(poor)return stop("Photo "+(poor.i+1)+": the online check says "+poorWord(poor.meta)+". Retake it, or tap “Use this photo anyway” if you can read it."+(n>1?" The other photos will stay here.":""));
+      if(poor)return stop("Retake photo "+(poor.i+1)+" ("+poorWord(poor.meta)+" in the online check), or tap “Use this photo anyway” if you can read it."+(n>1?" The other photos will stay here.":""));
       if(n>1){
         host.hidden=false;
         const edit=()=>{s.mode=null;s.latest=null;s.map=null;groupView(s);};
@@ -5109,8 +5109,9 @@ ${dyn}`;}
       if(bg!==me||lastReport!==fast)return;
       // 7.11: after a Double-check only a pattern one reader found ON ITS OWN counts as a vote (the blended values are not a reader)
       const ex=expandCompact(raw);ex._nPhotos=fast._nPhotos;ex._votesOther=fast._double&&Array.isArray(fast._soloCands)?fast._soloCands:((fast.stemi&&fast.stemi.cands)||[]);ex._inv=await invFor(ex);ex._stjv=(fast._stjv&&fast._stjv.found)?fast._stjv:await stjFor(ex);if(bg!==me||lastReport!==fast)return;
-      // 7.14: only when this read clearly describes two different recordings (see serialNamed); "mi" 1 or a plain note is one ECG
-      if(files.length>1&&window.__egReview?.signature()&&ex.same_patient!==false&&serialNamed(ex))
+      // 7.14: only when this read says it measured photo 2 or later alone, or clearly describes two different recordings (see
+      // serialNamed); "mi" 0 or 1, or a plain note in the serial changes, is one ECG
+      if(files.length>1&&window.__egReview?.signature()&&ex.same_patient!==false&&(serialNamed(ex)||ex.measured_image>=2))
         throw {code:"recording_mismatch"};
       const data=finishRead(ex,"thorough",me.t0);const tx=applyTiming(data,takeTiming(tim));
       // 7.9: a second read that could not read the photo is a FAILED check. It never replaces (or "confirms") the first result.
@@ -5305,9 +5306,10 @@ ${dyn}`;}
       {const bad=[a,b].find(x=>x.same_patient===false);if(bad){data.same_patient=false;data.same_patient_reason=S(bad.same_patient_reason);}}
       data._invented=[...new Set([...(a._invented||[]),...(b._invented||[])])];}else data=expandCompact(raws[0]);
     data._nPhotos=nPh;
-    // 7.14: the crew confirmed one ECG in the photo review. The reading is stopped only when a reader clearly describes two
-    // different recordings (serialNamed), not for "mi" 1 or a plain note in the serial changes.
-    if(nPh>1&&window.__egReview?.signature()&&data.same_patient!==false&&(readers||[data]).some(serialNamed)){
+    // 7.14: the crew confirmed one ECG in the photo review. The reading is stopped only when a reader says it measured photo 2
+    // or later alone, or clearly describes two different recordings (serialNamed); not for "mi" 0 or 1 or a missing "mi", and
+    // not for a plain note in the serial changes.
+    if(nPh>1&&window.__egReview?.signature()&&data.same_patient!==false&&(readers||[data]).some(r=>serialNamed(r)||r.measured_image>=2)){
       const held=blockRecordings({_nPhotos:nPh,_mode:mode,_double:raws.length>1,_secs:Math.round((Date.now()-t0)/1000)},(readers||[data]).map(r=>readCands(Object.assign(r,{_nPhotos:nPh}),true)));
       held.stemi.criterion="The reader could not confirm one combined ECG";return held;}
     data._inv=await invFor(data);data._stjv=await stjFor(data);

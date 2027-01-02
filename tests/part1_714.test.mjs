@@ -235,7 +235,7 @@ kase("A3", "pages", "two pages of one ECG: one read says \"pages combined\" (mi 
   ok("control: the same with a photo read of all 0: NO", isNo(f), s(f));
   ok("control: Double-check readers that NAME different photos (1 and 2) are still stopped: no reading", !isYes(g) && /No reading was made/.test(g.all) && /different ECG recordings/.test(g.all), short(g.all, 90));
   ok("a stopped reading never hides the ST elevation: the leads II, III, aVF are named, with 'look at the paper now and call UMOC'", /II, III, aVF/.test(blockedTxt(g)) && /look at the paper now and call UMOC/.test(blockedTxt(g)), blockedTxt(g));
-  ok("first read photo 1 (YES), second read photo 2: stopped, the leads of the first read are named", !isYes(k) && /No reading was made/.test(k.all) && /II, III, aVF/.test(blockedTxt(k)) && /call UMOC/.test(blockedTxt(k)), blockedTxt(k));
+  ok("first read photo 1 (YES), second read says it measured photo 2 alone: the YES is not confirmed and not lost (on screen as 'not double-checked')", isYes(k) && !k.conf2 && /not double-checked/.test(k.all + k.status), s(k) + " | " + short(k.status, 90));
 });
 kase("A4", "pages", "two pages of one ECG: \"mi\" 1 or a plain note in the serial changes no longer stops the reading", async (ok) => {
   const YES2 = { II: 2, III: 2, aVF: 2 }, Y = (x) => F({ L: YES2 }, x);
@@ -259,6 +259,8 @@ kase("A4", "pages", "two pages of one ECG: \"mi\" 1 or a plain note in the seria
   ok("the second read names two recordings after a first YES: the YES is not confirmed and not lost (still on screen as not double-checked, or stopped with the leads named)", !f.conf2 && (/II, III, aVF/.test(blockedTxt(f)) || (isYes(f) || isConsult(f)) && /not double-checked|could not be double-checked|second read did not finish/i.test(f.all + f.status)), s(f) + " | " + short(f.status, 90));
   ok("control: a stopped reading with nothing over the cut-off keeps the plain text (no leads named)", /No reading was made\. Select only the photos/.test(g.all), short(g.all, 120));
   ok("control: mi 0 in every read is YES as before, also after a sex change", isYes(k) && isYes(k.after), s(k) + " -> " + s(k.after));
+  const m = await multi(one(Y({ mi: 2 })));
+  ok("control: a read that says it measured photo 2 ALONE is still stopped, and the leads over the cut-off are named", !isYes(m) && /could not confirm one combined ECG/.test(m.all) && /II, III, aVF/.test(blockedTxt(m)), blockedTxt(m));
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -439,7 +441,7 @@ kase("B2", "review", "glare / unreadable from the online check is a warning with
   const GLARE = { ...BLANK, quality: "glare" }, UNREAD = { ...BLANK, quality: "unreadable" };
   { const o = await review({ checked: 2, patient: "unknown", photos: [GLARE] }); const page = o.page; await page.locator("#prList .pr-photo").first().waitFor();
     const tools = await page.locator("#prList .pr-tools button:visible").allTextContents();
-    ok("glare: the photo is shown with a warning, and 'Use this photo anyway' stands next to 'Retake'", tools.includes("Retake") && tools.includes("Use this photo anyway") && /glare/.test(await txt(page, "prProblem")) && /Use this photo anyway/.test(await txt(page, "prProblem")), tools.join(", ") + " | " + await txt(page, "prProblem"));
+    ok("glare: the photo is shown with a warning, and 'Use this photo anyway' stands next to 'Retake'", tools.includes("Retake") && tools.includes("Use this photo anyway") && /Retake photo 1 \(glare/.test(await txt(page, "prProblem")) && /Use this photo anyway/.test(await txt(page, "prProblem")), tools.join(", ") + " | " + await txt(page, "prProblem"));
     ok("before the tap the photo cannot be confirmed", await page.locator("#prUse").isDisabled() && !(await vis(page, "prConfirm")) && reads(o.log) === 0, reads(o.log) + " reads");
     await page.click("#prList .pr-anyway");
     ok("after 'Use this photo anyway': the block is gone, the card says 'Used anyway', the paper settings and the tick are asked", !(await vis(page, "prProblem")) && /Used anyway \(glare/.test(await page.locator("#prList .pr-photo").first().innerText()) && await vis(page, "prPaper"), short(await page.locator("#prList .pr-photo").first().innerText(), 110));
@@ -458,7 +460,7 @@ kase("B2", "review", "glare / unreadable from the online check is a warning with
     async () => { const o = await review({ checked: 2, patient: "conflict", photos: [LIMB, CHEST] }, { n: 2, storage: { "eqg-layout": JSON.stringify({ id: "s61" }) } }); const page = o.page; await page.waitForFunction(() => !document.getElementById("prProblem").hidden);
       const prob = await txt(page, "prProblem"), any = await page.locator("#prList .pr-anyway:visible").count(), skip = await vis(page, "prSkip"), dis = await page.locator("#prUse").isDisabled(), conf = await vis(page, "prConfirm"), n = reads(o.log); await o.ctx.close(); return { prob, any, skip, dis, conf, n }; },
     async () => { const o = await review({ checked: 2, patient: "same", photos: [FULL] }); const page = o.page; await page.locator("#prList .pr-photo").first().waitFor(); const any = await page.locator("#prList .pr-anyway").count(), tools = await page.locator("#prList .pr-tools button:visible").allTextContents(); await o.ctx.close(); return { any, tools }; });
-  ok("2 photos, photo 2 'unreadable': only that photo has 'Use this photo anyway' and the message names photo 2", a.any === 1 && /Photo 2: the online check says not readable/.test(a.prob), a.prob);
+  ok("2 photos, photo 2 'unreadable': only that photo has 'Use this photo anyway' and the message names photo 2", a.any === 1 && /Retake photo 2 \(not readable in the online check\), or tap “Use this photo anyway”/.test(a.prob), a.prob);
   ok("used anyway, 'Same ECG', ticked, confirmed: the reading runs and the result names photo 2", !!a.r.dec && /Photo 2: the online check said not readable, and it was used anyway/.test(photoNote(a.r)), s(a.r) + " | " + short(photoNote(a.r), 80));
   ok("glare seen while only ONE checker answered: the same warning with 'Use this photo anyway'", b.any === 1, b.any + " button");
   ok("control: a patient conflict seen by the checkers stays blocked: no 'Use this photo anyway', no 'Continue without the online check', nothing to confirm, nothing read", /different patients/i.test(c.prob) && c.any === 0 && !c.skip && c.dis && !c.conf && c.n === 0, c.prob);

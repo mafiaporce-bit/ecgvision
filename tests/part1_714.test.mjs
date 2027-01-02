@@ -294,6 +294,14 @@ kase("A5", "agree", "noisy tracing: two reads that both find the STEMI in the sa
   ok("control (not weakened): a clear YES against a clear NO: Consult 'Reads disagree on ST elevation'", isConsult(n2) && /Reads disagree/.test(n2.crit), s(n2));
   ok("control (not weakened): Double-check needs both readers: one reader YES, the other NO: Consult", isConsult(p), s(p));
   ok("control: the same two reads on a clean tracing: YES as before", isYes(q) && q.conf2, s(q));
+  // the posterior leads: V7+V8 in one read, V8+V9 in the other (they share V8)
+  const PX = (xl) => F({}, { xl });
+  const [x1, x2, x3] = await all(
+    () => quick(one(PX({ V7: [0.5, "u"], V8: [1.5, "u"], V9: [0, "u"] }), PX({ V7: [0, "u"], V8: [1.5, "u"], V9: [0.5, "u"] }))),
+    () => quick(one(PX({ V7: [0, "u"], V8: [1.5, "u"], V9: [0.5, "u"] }), PX({ V7: [0.5, "u"], V8: [1.5, "u"], V9: [0, "u"] }))),
+    () => quick(one(PX({ V7: [0.5, "u"], V8: [1.5, "u"] }), PX({ V3R: [1.5, "u"], V4R: [1.5, "u"] }))));
+  ok("posterior leads: read 1 V7 +0.5 / V8 +1.5, read 2 V8 +1.5 / V9 +0.5: YES (iii) in both reply orders", isYes(x1) && isYes(x2) && /\(iii\)/.test(x1.crit), s(x1) + " / " + s(x2));
+  ok("control: read 1 posterior (V7+V8), read 2 right-sided (V3R+V4R) only: still Consult 'Reads disagree'", isConsult(x3) && /Reads disagree/.test(x3.crit), s(x3));
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

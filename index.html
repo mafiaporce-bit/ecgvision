@@ -4658,6 +4658,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
           if(groups[i].some(g=>!g.up&&!g.hit.basis.extra.length&&(
             (g.keys.some(k=>keys.includes(k))&&new Set(g.keys.concat(keys).map(zone)).size===1)||
             (keys.every(k=>theirs.includes(k))&&g.keys.every(k=>mine.includes(k))))))return 1;}
+        // The same for the posterior leads: V7+V8 in one read and V8+V9 in the other are the same finding (they share V8).
+        else if(!up&&keys.every(k=>/^V[789]$/.test(k))&&groups[i].some(g=>!g.up&&g.keys.every(k=>/^V[789]$/.test(k))&&g.keys.some(k=>keys.includes(k))))return 1;
         const measured=k=>{const o=(c.leads||{})[k]||(c.extra_leads||{})[k];return o&&o.present!==false&&Number.isFinite(o.j_mm);};
         return (!up||measured(up))&&keys.filter(measured).length>=need?-1:0;});
       return {hit,keys,votes,shared:common.length>=need};});

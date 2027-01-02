@@ -366,6 +366,94 @@ kase("C4", "rhythm", "reads disagree on the rhythm and one is critical: the warn
   ok("control: two readers that agree (VT 180 and 184/min): the usual VT card, no 'Rhythm readings disagree', no 'If it is'", /Monomorphic ventricular tachycardia/.test(K) && /synchronized cardioversion/.test(K) && !/Rhythm readings disagree|If it is/.test(K), short(K, 110));
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// B1, B2 · photo review: a failed online check left only "Try again"; glare from one checker blocked the photo
+// ---------------------------------------------------------------------------------------------------------------------
+const vis = (page, id) => page.evaluate((i) => { const e = document.getElementById(i); return !!e && !e.hidden && getComputedStyle(e).display !== "none"; }, id);
+const txt = (page, id) => page.evaluate((i) => (document.getElementById(i) || {}).textContent || "", id);
+const reads = (log) => log.posts.filter((p) => p.kind).length;
+const photoNote = (r) => r.warnings.find((w) => /NOT checked online|used anyway/i.test(w)) || "";
+const BLANK = { rotation: null, corners: null, speed: null, gain: null, layout: null, kind: "unknown", date: null, time: null, group: null, quality: "unknown" };
+// a page with photos added and "Review photos" tapped; the online check answers as given
+async function review(answer, { n = 1, storage = AUTO, sc } = {}) {
+  const o = await h.open(Object.assign({}, PHONE, sc || { fast: F({ L: { II: 2, III: 2, aVF: 2 } }) }, { storage })); const page = o.page; page.setDefaultTimeout(25000);
+  o.asked = await reviewRoute(page, answer); await patient(page, 55, "Male"); await page.setInputFiles("#fileInput", n === 1 ? PHOTO : await pages(page, n)); await ready(page); await page.click("#analyzeBtn"); await sheetOpen(page); return o;
+}
+const paperByHand = async (page) => { await page.selectOption("#pr-layout", "s34"); await page.selectOption("#pr-speed", "25"); await page.selectOption("#pr-gain", "10"); };
+const finish = async (page) => { await page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi && document.getElementById("stopBtn").hidden; }, null, { timeout: 45000 }); await quiet(page); return see(page); };
+kase("B1", "review", "the online photo check fails, hangs or both checkers are down: 'Continue without the online check', by hand only", async (ok) => {
+  // 1. the check answers with an error
+  { const o = await review({ status: 500 }); const page = o.page;
+    await page.waitForFunction(() => !document.getElementById("prProblem").hidden);
+    ok("the check fails (error 500): the photo stays on screen, with 'Try again' AND a second button 'Continue without the online check'", await vis(page, "prRetry") && await vis(page, "prSkip") && /Continue without the online check/.test(await txt(page, "prSkip")) && await page.locator("#prOriginals img").count() === 1, await txt(page, "prProblem"));
+    await page.waitForTimeout(1500);
+    ok("never automatic: nothing is read while the crew has not chosen", reads(o.log) === 0 && !(await vis(page, "prUse")), reads(o.log) + " reads");
+    await page.click("#prSkip"); await page.locator("#prList .pr-photo").first().waitFor();
+    ok("after the tap: the photo is shown as it is, marked 'NOT checked online', and 'Confirm & analyze' is there but switched off", /NOT checked online/.test(await txt(page, "prIntro")) && await vis(page, "prUse") && await page.locator("#prUse").isDisabled() && !(await vis(page, "prSkip")), await txt(page, "prIntro"));
+    ok("the sentence to tick names one patient, one ECG, layout, speed and gain", /ONE patient and ONE ECG/.test(await txt(page, "prCheckText")) && /layout, speed and gain are right/.test(await txt(page, "prCheckText")), await txt(page, "prCheckText"));
+    ok("layout, speed and gain must be chosen by hand first: no tick box before that", !(await vis(page, "prConfirm")) && await page.locator("#prUse").isDisabled(), "tick box shown: " + await vis(page, "prConfirm"));
+    await paperByHand(page);
+    ok("with the paper settings chosen but the sentence not ticked: still switched off, nothing read", await vis(page, "prConfirm") && await page.locator("#prUse").isDisabled() && reads(o.log) === 0, reads(o.log) + " reads");
+    await page.locator("#prCheck").check(); await page.click("#prUse"); const r = await finish(page);
+    ok("ticked and confirmed: the reading starts and gives its answer (YES, inferior)", isYes(r) && /inferior/.test(r.crit), s(r));
+    ok("a warning on the result says the photos were NOT checked online", /NOT checked online/.test(photoNote(r)) && /NOT checked online/.test(r.all), short(photoNote(r), 150));
+    await setAge(page, 38); await quiet(page); const r2 = await see(page);
+    ok("the warning is still there after the age is changed", /NOT checked online/.test(photoNote(r2)) && isYes(r2), s(r2));
+    ok("the line under the photos says 'Not checked online'", /Not checked online/.test(await txt(page, "prSummary")), await txt(page, "prSummary"));
+    await o.ctx.close(); }
+  // 2. both checkers down (the server answers "checked: 0"), two photos, monitor layout set by hand in Settings
+  { const o = await review({ checked: 0, patient: "unknown", photos: [BLANK, BLANK] }, { n: 2, storage: { "eqg-layout": JSON.stringify({ id: "s34" }) } }); const page = o.page;
+    await page.waitForFunction(() => !document.getElementById("prProblem").hidden);
+    ok("both checkers down, 2 photos: 'Continue without the online check' is offered at the first failure", await vis(page, "prSkip") && o.asked() === 1, "check asked " + o.asked() + " time(s)");
+    await page.click("#prSkip"); await page.locator("#prList .pr-photo").nth(1).waitFor();
+    ok("both photos are shown; the crew is asked 'Are these from the same ECG?' and cannot confirm before answering", await page.locator("#prList .pr-photo").count() === 2 && /Are these from the same ECG\?/.test(await txt(page, "prGroups")) && !(await vis(page, "prConfirm")), short(await txt(page, "prGroups"), 80));
+    await page.locator('#prGroups .pr-choices button:text-is("Same ECG")').click(); await page.locator("#prCheck").check(); await page.click("#prUse"); const r = await finish(page);
+    ok("answered 'Same ECG', ticked, confirmed: the reading runs and the result carries the 'NOT checked online' warning", !!r.dec && /NOT checked online/.test(photoNote(r)), s(r) + " | " + short(photoNote(r), 60));
+    await o.ctx.close(); }
+  // 3. the check hangs: offered after 8 seconds of waiting; 4. no connection; controls
+  const [a, b, c, d] = await all(
+    async () => { const o = await review(() => new Promise(() => {})); const page = o.page; await page.waitForTimeout(3500); const early = await vis(page, "prSkip");
+      await page.waitForFunction(() => !document.getElementById("prSkip").hidden, null, { timeout: 15000 }); const at = parseInt(await txt(page, "prElapsed"), 10), n0 = reads(o.log);
+      await page.click("#prSkip"); await page.locator("#prList .pr-photo").first().waitFor(); await paperByHand(page); await page.locator("#prCheck").check(); await page.click("#prUse"); const r = await finish(page); await o.ctx.close(); return { early, at, n0, r }; },
+    async () => { const o = await review("abort"); const page = o.page; await page.waitForFunction(() => !document.getElementById("prProblem").hidden); const skip = await vis(page, "prSkip"), retry = await vis(page, "prRetry"), msg = await txt(page, "prProblem"); await o.ctx.close(); return { skip, retry, msg }; },
+    async () => { const o = await review({ status: 401 }); const page = o.page; await page.waitForFunction(() => !document.getElementById("prProblem").hidden); const skip = await vis(page, "prSkip"), msg = await txt(page, "prProblem"); await o.ctx.close(); return { skip, msg }; },
+    async () => { const o = await review({ checked: 2, patient: "same", photos: [FULL] }); const page = o.page; await page.locator("#prList .pr-photo").first().waitFor(); const skip = await vis(page, "prSkip"); await page.locator("#prCheck").check(); await page.click("#prUse"); const r = await finish(page); const sum = await txt(page, "prSummary"); await o.ctx.close(); return { skip, r, sum }; });
+  ok("the check hangs: the button is not there after 3 s, and is offered after 8 s of waiting", !a.early && a.at >= 8 && a.at <= 12 && a.n0 === 0, "offered at " + a.at + " s");
+  ok("continuing from the waiting screen works the same way: answer with the 'NOT checked online' warning", isYes(a.r) && /NOT checked online/.test(photoNote(a.r)), s(a.r));
+  ok("no connection to the check: 'Try again' and 'Continue without the online check'", b.skip && b.retry, b.msg);
+  ok("control: a wrong access code is not a reason to skip the check: no 'Continue without the online check'", !c.skip && /access code/i.test(c.msg), c.msg);
+  ok("control: a check that works shows no such button, and its result has no 'not checked' warning", !d.skip && isYes(d.r) && !photoNote(d.r) && !/Not checked online/.test(d.sum), s(d.r) + " | " + d.sum);
+});
+kase("B2", "review", "glare / unreadable from the online check is a warning with 'Use this photo anyway' next to Retake; a patient conflict stays blocked", async (ok) => {
+  const GLARE = { ...BLANK, quality: "glare" }, UNREAD = { ...BLANK, quality: "unreadable" };
+  { const o = await review({ checked: 2, patient: "unknown", photos: [GLARE] }); const page = o.page; await page.locator("#prList .pr-photo").first().waitFor();
+    const tools = await page.locator("#prList .pr-tools button:visible").allTextContents();
+    ok("glare: the photo is shown with a warning, and 'Use this photo anyway' stands next to 'Retake'", tools.includes("Retake") && tools.includes("Use this photo anyway") && /glare/.test(await txt(page, "prProblem")) && /Use this photo anyway/.test(await txt(page, "prProblem")), tools.join(", ") + " | " + await txt(page, "prProblem"));
+    ok("before the tap the photo cannot be confirmed", await page.locator("#prUse").isDisabled() && !(await vis(page, "prConfirm")) && reads(o.log) === 0, reads(o.log) + " reads");
+    await page.click("#prList .pr-anyway");
+    ok("after 'Use this photo anyway': the block is gone, the card says 'Used anyway', the paper settings and the tick are asked", !(await vis(page, "prProblem")) && /Used anyway \(glare/.test(await page.locator("#prList .pr-photo").first().innerText()) && await vis(page, "prPaper"), short(await page.locator("#prList .pr-photo").first().innerText(), 110));
+    await paperByHand(page);
+    ok("not ticked: 'Confirm & analyze' stays switched off", await page.locator("#prUse").isDisabled() && reads(o.log) === 0, reads(o.log) + " reads");
+    await page.locator("#prCheck").check(); await page.click("#prUse"); const r = await finish(page);
+    ok("ticked and confirmed: the reading runs (YES, inferior) and the result says the photo was used against the check", isYes(r) && /Photo 1: the online check said glare, and it was used anyway/.test(photoNote(r)), s(r) + " | " + short(photoNote(r), 90));
+    await setSex(page, "Female"); await quiet(page); const r2 = await see(page);
+    ok("the note is still there after the sex is changed", /used anyway/.test(photoNote(r2)), s(r2));
+    await o.ctx.close(); }
+  const [a, b, c, d] = await all(
+    async () => { const o = await review({ checked: 2, patient: "unknown", photos: [LIMB, { ...UNREAD }] }, { n: 2, storage: { "eqg-layout": JSON.stringify({ id: "s61" }) } }); const page = o.page; await page.locator("#prList .pr-photo").nth(1).waitFor();
+      const prob = await txt(page, "prProblem"), any = await page.locator("#prList .pr-anyway:visible").count(); await page.click("#prList .pr-anyway");
+      await page.locator('#prGroups .pr-choices button:text-is("Same ECG")').click(); await page.locator("#prCheck").check(); await page.click("#prUse"); const r = await finish(page); await o.ctx.close(); return { prob, any, r }; },
+    async () => { const o = await review({ checked: 1, patient: "unknown", photos: [GLARE] }); const page = o.page; await page.locator("#prList .pr-photo").first().waitFor(); const any = await page.locator("#prList .pr-anyway:visible").count(); await o.ctx.close(); return { any }; },
+    async () => { const o = await review({ checked: 2, patient: "conflict", photos: [LIMB, CHEST] }, { n: 2, storage: { "eqg-layout": JSON.stringify({ id: "s61" }) } }); const page = o.page; await page.waitForFunction(() => !document.getElementById("prProblem").hidden);
+      const prob = await txt(page, "prProblem"), any = await page.locator("#prList .pr-anyway:visible").count(), skip = await vis(page, "prSkip"), dis = await page.locator("#prUse").isDisabled(), conf = await vis(page, "prConfirm"), n = reads(o.log); await o.ctx.close(); return { prob, any, skip, dis, conf, n }; },
+    async () => { const o = await review({ checked: 2, patient: "same", photos: [FULL] }); const page = o.page; await page.locator("#prList .pr-photo").first().waitFor(); const any = await page.locator("#prList .pr-anyway").count(), tools = await page.locator("#prList .pr-tools button:visible").allTextContents(); await o.ctx.close(); return { any, tools }; });
+  ok("2 photos, photo 2 'unreadable': only that photo has 'Use this photo anyway' and the message names photo 2", a.any === 1 && /Photo 2: the online check says not readable/.test(a.prob), a.prob);
+  ok("used anyway, 'Same ECG', ticked, confirmed: the reading runs and the result names photo 2", !!a.r.dec && /Photo 2: the online check said not readable, and it was used anyway/.test(photoNote(a.r)), s(a.r) + " | " + short(photoNote(a.r), 80));
+  ok("glare seen while only ONE checker answered: the same warning with 'Use this photo anyway'", b.any === 1, b.any + " button");
+  ok("control: a patient conflict seen by the checkers stays blocked: no 'Use this photo anyway', no 'Continue without the online check', nothing to confirm, nothing read", /different patients/i.test(c.prob) && c.any === 0 && !c.skip && c.dis && !c.conf && c.n === 0, c.prob);
+  ok("control: a photo the check calls ok has no 'Use this photo anyway' button", d.any === 0 && d.tools.includes("Retake"), d.tools.join(", "));
+});
+
 // CASES-END
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));

@@ -952,6 +952,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 .pr-photo .pr-blur{color:#804306;background:#fff4df;border-radius:9px;padding:7px 9px;font-weight:600;font-size:.83rem}
 .pr-photo .pr-alert,#prProblem{color:#96280B;font-weight:650}
 #prProblem{background:#fff4df;padding:10px 12px;margin:8px 0;border-radius:12px}
+#prSkip{width:100%;margin:2px 0 10px}
 #prSheet .pr-view{display:block;padding:0;width:100%;border:0;cursor:zoom-in;background:var(--field);border-radius:10px;overflow:auto}
 .pr-view img{width:100%;height:105px;display:block;object-fit:contain;max-width:none}
 .pr-photo.enlarge{grid-column:1/-1}
@@ -1221,6 +1222,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     <div id="prOriginals" hidden></div>
     <div id="prWaiting" hidden><span id="prPhase"></span><span id="prElapsed"></span></div>
     <div id="prProblem" role="alert" hidden></div>
+    <button class="btn ghost" id="prSkip" type="button" hidden>Continue without the online check</button>
     <div id="prList"></div>
     <div id="prGroups" hidden></div>
     <div id="prPaper" hidden></div>
@@ -3125,6 +3127,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const names=rows=>(rows.length===1?"Photo ":"Photos ")+rows.map(r=>r.i+1).join(" + ");
     const types={full:"12 leads",limb:"Limb leads",chest:"Chest leads",page:"Page",detail:"Close-up",unknown:"Check labels"};
     const requiresRetake=m=>m.quality==="unreadable"||m.quality==="glare";
+    // 7.14: glare / unreadable from the online check is a warning. The crew can retake the photo or use it anyway (r.anyway).
+    const poorWord=m=>m.quality==="glare"?"glare":"not readable";
     const vals=(rs,k)=>[...new Set(rs.map(r=>r.meta[k]).filter(x=>x!=null))];
     const problem=t=>{$("prProblem").hidden=!t;$("prProblem").textContent=t;};
     const button=(text,fn,cls="")=>{const b=el("button",cls,text);b.type="button";b.onclick=fn;return b;};
@@ -3161,7 +3165,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     }
     function dispose(){
       if(stage){stopWaiting(stage);stage.abort.abort();releaseOriginals(stage);for(const u of stage.urls)URL.revokeObjectURL(u);}
-      $("prRetry").hidden=true;$("prRetry").onclick=null;
+      $("prRetry").hidden=true;$("prRetry").onclick=null;$("prSkip").hidden=true;
       stage=replaceSlot=null;$("prJump").hidden=true;$("prRetake").value="";
       for(const id of ["prList","prPaper","prGroups","prProblem","prIntro","prCheckText"])$(id).replaceChildren();
     }
@@ -3213,6 +3217,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       r.switcher=button("Show original",()=>{if(!live(s)||s.pending)return;r.candidate=r.candidate===r.source?r.proposal:r.source;r.turnBase=null;r.turnDegrees=0;preview(s,r);changed(s);});
       const rotate=button("↻ Turn",()=>turn(s,r),"pr-turn");
       tools.append(r.switcher,rotate,button("Retake",()=>{if(!live(s)||s.pending)return;replaceSlot={s,i:r.i};$("prRetake").click();},"pr-retake"));
+      if(requiresRetake(m)){
+        const why=el("small","pr-alert","The online check says: "+poorWord(m)+". Retake it, or use it anyway if you can read the trace and the lead labels.");
+        const any=button("Use this photo anyway",()=>{if(!live(s)||s.pending)return;r.anyway=true;any.hidden=true;why.textContent="Used anyway ("+poorWord(m)+" in the online check). Check this photo yourself.";groupView(s);},"pr-anyway");
+        if(r.anyway){any.hidden=true;why.textContent="Used anyway ("+poorWord(m)+" in the online check). Check this photo yourself.";}
+        card.insertBefore(why,r.status);tools.append(any);}
       card.append(tools);$("prList").append(card);preview(s,r);
     }
     // A clock time alone cannot establish the order across midnight. Never infer order from upload order.
@@ -3250,8 +3259,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       s.chosen=null;s.paper=null;s.error="";changed(s);problem("");
       const stop=msg=>{s.error=msg;problem(msg);changed(s);scroll.scrollTop=0;};
       if(s.conflict)return stop("Possible different patients. Cancel and keep only photos from one patient.");
-      const poor=rows.find(r=>requiresRetake(r.meta));
-      if(poor)return stop("Retake photo "+(poor.i+1)+" ("+poor.meta.quality+")."+(n>1?" The other photos will stay here.":""));
+      const poor=rows.find(r=>requiresRetake(r.meta)&&!r.anyway);
+      if(poor)return stop("Photo "+(poor.i+1)+": the online check says "+poorWord(poor.meta)+". Retake it, or tap “Use this photo anyway” if you can read it."+(n>1?" The other photos will stay here.":""));
       if(n>1){
         host.hidden=false;
         const edit=()=>{s.mode=null;s.latest=null;s.map=null;groupView(s);};
@@ -3288,11 +3297,30 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       const rs=groups[pick].slice().sort((a,b)=>(rank[a.meta.kind]??3)-(rank[b.meta.kind]??3));
       if(rs.every(r=>r.meta.kind==="detail"))return stop("A close-up needs its complete ECG. Add the printout and review again.");
       const blurry=rs.filter(r=>r.meta.quality==="blur");
-      s.chosen=rs;s.label=label(rs)+(groups.length>1?" · Latest ECG only":"")+(blurry.length?" · Possible blur ("+names(blurry)+")":"");
+      const forced=rs.filter(r=>r.anyway);
+      s.chosen=rs;s.label=label(rs)+(groups.length>1?" · Latest ECG only":"")+(blurry.length?" · Possible blur ("+names(blurry)+")":"")+(forced.length?" · Used anyway ("+names(forced)+")":"")+(s.manual?" · Not checked online":"");
       if(n>1){host.append(el("b",null,"Analyze "+s.label));if(rs.some(r=>r.meta.kind==="detail"))host.append(el("p",null,"Close-ups are supporting views of the same leads."));}
       paper(s,rs);problem(s.error);if(s.error)scroll.scrollTop=0;
-      $("prCheckText").textContent=(n>1?"I checked the patient, grouping and selected ECG. ":"")+"I can read the trace and lead labels. The grid and paper settings match the original.";
+      $("prCheckText").textContent=s.manual?"These photos are from ONE patient and ONE ECG. The layout, speed and gain are right. I can read the trace and the lead labels.":
+        (n>1?"I checked the patient, grouping and selected ECG. ":"")+"I can read the trace and lead labels. The grid and paper settings match the original.";
       changed(s);
+    }
+    // 7.14: the online photo check failed, timed out or takes long. The crew can go on WITHOUT it, never by itself: the photos
+    // are shown as they are, nothing is suggested, and the crew must choose the paper settings (if not set), say whether the
+    // photos are one ECG, and tick the sentence above before "Confirm & analyze" works.
+    function manual(s){
+      if(!live(s)||s.manual)return;
+      s.manual=true;stopWaiting(s);try{s.abort.abort();}catch(e){}
+      s.error="";s.expired=false;s.pending=false;s.conflict=false;
+      const blank=()=>({rotation:null,corners:null,speed:null,gain:null,layout:null,kind:"unknown",date:null,time:null,group:null,quality:"unknown"});
+      s.metadata={patient:"unknown",photos:s.sources.map(blank),checked:0};
+      releaseOriginals(s);$("prList").replaceChildren();
+      s.rows=s.sources.map((source,i)=>({i,meta:s.metadata.photos[i],source,proposal:null,candidate:source,caption:"",warning:""}));
+      s.rows.forEach(r=>card(s,r));
+      s.map=s.rows.map(()=>s.rows.length===1?1:null);s.mode=s.rows.length===1?"auto":null;
+      $("prSkip").hidden=true;$("prRetry").hidden=true;$("prRetry").onclick=null;$("prUse").hidden=false;
+      $("prIntro").textContent="NOT checked online. Check "+(s.rows.length>1?"each photo":"the photo")+" yourself: one patient, one ECG, the right way up. Tap to zoom.";
+      groupView(s);
     }
     async function open(replacements){
       if(busy||!patientOK()||!files.length)return;
@@ -3306,7 +3334,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       stage=s;sheetOpen("prSheet");sheetOnClose=dispose;
       $("prScroll").scrollTop=0;$("prCheck").checked=false;$("prUse").disabled=true;
       for(const id of ["prGroups","prPaper","prConfirm"])$(id).hidden=true;
-      $("prUse").hidden=true;$("prRetry").hidden=true;
+      $("prUse").hidden=true;$("prRetry").hidden=true;$("prSkip").hidden=true;
       $("prScroll").setAttribute("aria-busy","true");
       $("prIntro").textContent="Check the original while we prepare the review. Analysis starts only after you confirm.";
       $("prPhase").textContent="Opening photos…";$("prElapsed").textContent="0 s";
@@ -3316,7 +3344,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         if(stage!==s)return;
         const sec=Math.floor((Date.now()-start)/1000);
         $("prElapsed").textContent=sec+" s";
-        if(sec>=8)$("prIntro").textContent="Still checking. You can cancel without losing your selected photos.";
+        if(sec>=8&&s.pending&&!s.manual){$("prIntro").textContent="Still checking. You can cancel without losing your selected photos.";
+          // 7.14: after 8 seconds the crew may go on without the online check (only once the photos are on screen)
+          if(s.shown)$("prSkip").hidden=false;}
       },1000);
       // Cover image decoding, network and image correction. A fetch-only timeout
       // cannot end other pending promises. No late result may advance a new review.
@@ -3331,6 +3361,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
           $("prOriginals").append(img);img.src=url;
         }))));
         if(!live(s))return;
+        s.shown=true;
         let data=!replacements&&old?.metadata;
         if(!data){
           const images=originals.map(img=>turnedJpeg(img,0,1440));
@@ -3344,6 +3375,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         }
         if(!live(s))return;
         if(!Array.isArray(data?.photos)||data.photos.length!==s.sources.length)throw Error("service");
+        $("prSkip").hidden=true;
         s.metadata=data;s.conflict=data.patient==="conflict";s.rows=[];
         if(!s.conflict&&![1,2].includes(data.checked))throw Error("service");
         const blockedPhoto=s.conflict||data.photos.some(requiresRetake);
@@ -3363,7 +3395,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         $("prIntro").textContent=blockedPhoto?"Check the original printout.":(s.rows.length>1&&data.patient!=="same"?"Patient match unverified. Check each printout. ":"")+"Tap to zoom. Straightening affects the preview only. Analysis uses the original photo"+(s.rows.length>1?"s.":".");
         groupView(s);
       }catch(e){
-        if(live(s)){
+        if(live(s)&&!s.manual){
           s.error=true;s.pending=false;s.abort.abort();
           $("prUse").hidden=true;$("prUse").disabled=true;
           for(const id of ["prGroups","prPaper","prConfirm"])$(id).hidden=true;
@@ -3376,6 +3408,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
           $("prRetry").textContent=e?.message==="code"?"Enter code":"Try again";
           $("prRetry").hidden=["size","decode"].includes(e?.message);
           $("prRetry").onclick=()=>{if(!live(s))return;sheetClose();open(s.sources);};
+          // 7.14: the check failed (no answer, time-out, both checkers down, no connection): offered at the first failure.
+          // Not for a wrong access code, and not when the photo itself cannot be opened.
+          $("prSkip").hidden=!s.shown||["code","decode"].includes(e?.message);
         }
       }finally{
         if(stage===s)stopWaiting(s);
@@ -3384,8 +3419,15 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     }
     function snapshot(){
       if(!matches())return null;
-      const {cfg,paper,kinds,label}=approved;
-      return {cfg,paper,kinds,label};
+      const {cfg,paper,kinds,label,manual,anyway}=approved;
+      return {cfg,paper,kinds,label,manual:!!manual,anyway:anyway||[]};
+    }
+    // 7.14: what the result must say about the photo review: not checked online, or a photo used against the check's advice
+    function note(){
+      if(!matches())return "";
+      if(approved.manual)return "The photos were NOT checked online (the check did not work). One patient, one ECG, layout, speed and gain were confirmed by hand: check them on the paper.";
+      const a=approved.anyway||[];
+      return a.length?(a.length===1?"Photo ":"Photos ")+a.map(x=>x.n).join(" + ")+": the online check said "+[...new Set(a.map(x=>x.why))].join(" / ")+", and "+(a.length===1?"it was":"they were")+" used anyway. Check the leads on the paper.":"";
     }
     function restore(o){
       if(!o||o.cfg!==window.__cfg()||!o.paper||!Array.isArray(o.kinds)||o.kinds.length!==files.length)return;
@@ -3409,11 +3451,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       sheetClose();photosChanged();dropUpload();invCache=stjCache=zoomCache=null;
       if(mon().auto&&!window.__ecgPaperSuggestion(s.paper)){refresh();setStatus("Verify the layout, speed and gain again.");return;}
       files=list;files.forEach(f=>window.__restored(f));
-      required=true;approved={cfg:s.cfg,paper:s.paper,list:list.slice(),originals:s.sources,metadata:s.metadata,kinds,label:s.label};
+      // 7.14: a review made by hand keeps no answer of the online check (so the next review asks the check again)
+      required=true;approved={cfg:s.cfg,paper:s.paper,list:list.slice(),originals:s.sources,metadata:s.manual?null:s.metadata,kinds,label:s.label,
+        manual:!!s.manual,anyway:s.chosen.map((r,i)=>r.anyway?{n:i+1,why:poorWord(r.meta)}:null).filter(Boolean)};
       renderThumbs();refresh();runRead("fast");
     };
     $("prOpen").onclick=()=>open();
-    return {need,open,sync,reset,signature,snapshot,restore};
+    $("prSkip").onclick=()=>{const s=stage;if(s&&live(s))manual(s);};
+    return {need,open,sync,reset,signature,snapshot,restore,note};
   })();
 
   $("camInput").onchange=e=>{const fl=[...e.target.files];e.target.value="";if(window.__gcGot&&window.__gcGot(fl))return;addFiles(fl);};
@@ -4246,6 +4291,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(d.calibration&&d.calibration.crew)r.warnings.push("Calibration pulse not seen in the photo; using the gain you chose ("+cal+" mm/mV), values converted to 10 mm/mV.");
     else if(!(cal>=3&&cal<=25))r.warnings.push("Calibration pulse not measured; standard 10 mm/mV assumed.");
     else if(Math.abs(cal-10)>0.6)r.warnings.push("Calibration is "+cal+" mm/mV; values converted to standard 10 mm/mV.");
+    if(d._photoNote)r.warnings.push(S(d._photoNote));
     if(d._gainClash)r.warnings.push("The two reads saw a different calibration pulse ("+d._gainClash[0]+" and "+d._gainClash[1]+" mm/mV). Each was converted with its own gain: check the gain printed in the corner of the paper.");
     if(pap&&pap.printedGain&&Math.abs(pap.printedGain-pap.gain)>0.6)r.warnings.push("You chose "+pap.gain+" mm/mV but the calibration pulse on the printout reads "+pap.printedGain+" mm/mV: the pulse was used. Check the gain printed in the corner of the paper.");
     if(pap&&pap.printedSpeed&&pap.printedSpeed!==pap.speed)r.warnings.push("You chose "+pap.speed+" mm/s but the printout appears to read "+pap.printedSpeed+" mm/s: the printed speed was used for the rate and intervals.");
@@ -4855,6 +4901,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     d._vis=[...vis];return d;}
   function finishRead(data,mode,t0){
     if(!data._nPhotos)data._nPhotos=files.length;prep(data);
+    // 7.14: photos that were not checked online, or used against the check's advice: said on the result
+    try{const pn=window.__egReview?.note();if(pn)data._photoNote=pn;}catch(e){}
     ensureRid(data);applyPaper(data);applyVisible(data);
     if(mode==="thorough"&&data.leads&&data._stjv?.found)data._traceBeforeSTJ=JSON.parse(JSON.stringify(data.leads));
     applyMonitorSTJ(data);

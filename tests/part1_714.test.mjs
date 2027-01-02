@@ -258,6 +258,41 @@ kase("A4", "pages", "two pages of one ECG: \"mi\" 1 or a plain note in the seria
   ok("control: mi 0 in every read is YES as before, also after a sex change", isYes(k) && isYes(k.after), s(k) + " -> " + s(k.after));
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// A5 · vsFast / _solid: two reads of the same STEMI on a noisy tracing were called a disagreement
+// ---------------------------------------------------------------------------------------------------------------------
+kase("A5", "agree", "noisy tracing: two reads that both find the STEMI in the same territory agree (II+III and III+aVF)", async (ok) => {
+  const R = (L, qa = NOISY) => F({ qa, L }), CLEAN = [1, ""];
+  const A = { II: 2, III: 2, aVF: 1.5 }, B = { II: 1.5, III: 2, aVF: 2 };
+  const [a, b, c, d] = await all(
+    () => quick(one(R(A), R(B)), 55, "Male", async (page) => { await setSex(page, "Female"); await quiet(page); }),
+    () => quick(one(R(B), R(A))),
+    () => quick(one(R({ II: 2, III: 2, aVF: 1 }), R({ II: 1, III: 2, aVF: 2 }))),
+    () => quick(one(R({ aVL: 2, V6: 3, V3: 2.5, V4: 2 }), R({ aVL: 1.5, V6: 3.5, V3: 3, V4: 2.5 })), 84));
+  ok("read 1: II 2, III 2, aVF 1.5 · read 2: II 1.5, III 2, aVF 2: YES (i) inferior, 2 reads agree", isYes(a) && a.conf2 && /inferior/.test(a.crit), s(a) + " | " + a.sub);
+  ok("the same after the sex is changed to Female: still YES", isYes(a.after), s(a.after));
+  ok("other reply order: YES, 2 reads agree", isYes(b) && b.conf2, s(b));
+  ok("third lead exactly at its cut-off (aVF 1 in read 1, II 1 in read 2): YES", isYes(c) && c.conf2, s(c));
+  ok("man of 84, both reads have aVL, V6, V3, V4 over the cut-off (margin on different pairs): YES", isYes(d) && d.conf2, s(d));
+  const [e, f, g, k] = await all(
+    () => quick(dbl(R(A), R(B), R({ II: 2, III: 2, aVF: 2 }))),
+    () => quick(dbl(R(B), R(A), R({ II: 2, III: 2, aVF: 2 }))),
+    () => quick(one(R({ II: 2, III: 2 }), R({ V4: 2, V5: 2 }))),
+    () => quick(one(R({ aVL: 2, V6: 2, V3: 2, V4: 1 }), R({ aVL: 0.5, V6: 0.5, V3: 3, V4: 2.5 })), 84));
+  ok("Double-check, the two readers as above and a third read: YES in both reply orders", isYes(e) && isYes(f), s(e) + " / " + s(f));
+  ok("control: two reads in DIFFERENT territories (inferior, then anterior / lateral) still disagree: Consult", isConsult(g) && /Reads disagree/.test(g.crit), s(g));
+  ok("control: read 1 lateral (anterior only at the cut-off), read 2 anterior with no lateral ST elevation: Consult", isConsult(k) && /Reads disagree/.test(k.crit), s(k));
+  const [m, n2, p, q] = await all(
+    () => quick(one(R({ II: 1, III: 1 }), R({}))),
+    () => quick(one(R({ II: 2, III: 2 }), R({}))),
+    () => quick(dbl(R({ II: 2, III: 2 }), R({}), R({ II: 2, III: 2 }))),
+    () => quick(one(R(A, CLEAN), R(B, CLEAN))));
+  ok("control (not weakened): one read at the cut-off against one clear NO: Consult", isConsult(m), s(m));
+  ok("control (not weakened): a clear YES against a clear NO: Consult 'Reads disagree on ST elevation'", isConsult(n2) && /Reads disagree/.test(n2.crit), s(n2));
+  ok("control (not weakened): Double-check needs both readers: one reader YES, the other NO: Consult", isConsult(p), s(p));
+  ok("control: the same two reads on a clean tracing: YES as before", isYes(q) && q.conf2, s(q));
+});
+
 // CASES-END
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));

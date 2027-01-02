@@ -4578,6 +4578,16 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const votes=reads.map((c,i)=>{
         const found=groups[i].find(g=>g.up===up&&keys.filter(k=>g.keys.includes(k)).length>=need);
         if(found){common=common.filter(k=>found.keys.includes(k));return 1;}
+        // 7.14: on a doubtful tracing each read keeps only the pairs with its own margin ("_solid"), so two reads of the same
+        // STEMI could name different pairs (II+III and III+aVF) and were called a disagreement. The other read also agrees
+        // when it is a YES by a standard pair with its own margin (g) and
+        //   - g shares a lead with this pair and all their leads lie in one territory (II+III and III+aVF), or
+        //   - each read measured the OTHER read's pair at or over the cut-off (the same leads, with the margin on different ones).
+        // A read that is not a YES by itself, or a YES in another territory that this read does not see, still does not agree.
+        if(!up&&!hit.basis.extra.length){const zone=k=>/^V[1-4]$/.test(k)?"anterior":TERR[k],mine=st.metLeads||[],theirs=(c.stemi||{}).metLeads||[];
+          if(groups[i].some(g=>!g.up&&!g.hit.basis.extra.length&&(
+            (g.keys.some(k=>keys.includes(k))&&new Set(g.keys.concat(keys).map(zone)).size===1)||
+            (keys.every(k=>theirs.includes(k))&&g.keys.every(k=>mine.includes(k))))))return 1;}
         const measured=k=>{const o=(c.leads||{})[k]||(c.extra_leads||{})[k];return o&&o.present!==false&&Number.isFinite(o.j_mm);};
         return (!up||measured(up))&&keys.filter(measured).length>=need?-1:0;});
       return {hit,keys,votes,shared:common.length>=need};});
@@ -4609,7 +4619,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(solo&&fs.decision!=="not_met"&&!solo.some(x=>x&&(x.decision==="met"||x.met>=2||x.extra>=2)))fs={decision:"not_met",metLeads:[],basis:{}};
     const initial=src&&(src._dbl||(src._altKind==="double"&&src._alts));
     const photo=src&&yesFromPhoto(data);
-    const matches=photo?compareGroups(st,[src,...(initial||[])]).filter(x=>x.shared&&x.votes[0]===1&&!x.votes.includes(-1)&&(!initial||x.votes.slice(1).includes(1))):[];
+    // 7.14: after a Double-check the two readers count, each by itself: when BOTH found this pair (with their own margin), the
+    // average of the two (which can lose the margin by averaging) is not needed as a third vote.
+    const matches=photo?compareGroups(st,[src,...(initial||[])]).filter(x=>x.shared&&((x.votes[0]===1&&!x.votes.includes(-1)&&(!initial||x.votes.slice(1).includes(1)))||(!!initial&&x.votes.length===3&&x.votes[1]===1&&x.votes[2]===1))):[];
     if(photo&&(src._dblSplit||!matches.length)){
       st.decision="consult";st.criterion="Reads disagree on ST elevation";
       st.reasoning="The readings do not agree on the leads supporting activation. Check the measurements on the paper and call UMOC to discuss.";

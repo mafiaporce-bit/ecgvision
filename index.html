@@ -4347,7 +4347,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   // present even when the photo read missed them (the protocol's standard criteria need them to be absent).
   // All definite monitor alerts use the same review safeguards, regardless of wording.
   function monitorNeedsReview(st){return !!st&&["stemi","normal","acuteMI","acuteNonST"].includes(st._mon);}
-  function monFlags(d){const lines=interpLines((d.printed||{}).interpretation).map(x=>x.replace(/[•]+/g," ").replace(/\s+/g," ").trim()).filter(Boolean);if(!lines.length)return null;
+  function monFlags(d){const lines=interpLines((d.printed||{}).interpretation).map(x=>x.replace(/[•]+/g," ").replace(/\bno\.\s*(?=of\b|\d)/ig,"number ").replace(/\s+/g," ").trim()).filter(Boolean);if(!lines.length)return null;
     // Join only recognized line wraps. An unrelated line keeps its own negation scope.
     const wrapped=[],wrap=/\b(?:left\|ventricular hypertrophy|left ventricular\|hypertrophy|(?:right|left) bundle\|branch block|bundle branch\|block|st\|elevation mi|st[- ]elevation\|(?:mi|myocardial infarction)|bifascicular\|block|paced\|ventricular rhythm|ventricular\|paced rhythm|st[-‐‑– ]elevations?[^|]{0,60}\|(?![^|]*\b(?:no|not|without|unlikely|ruled|excluded?|absent|old|age|indeterminate|chronic|previous|prior|healed|remote|subacute)\b)[^|,]{0,40}?(?:infarct(?:ion)?|injury))\b/i;
     // 7.14: "ST elevation" at the end of a line and the injury / infarct words on the next line are one statement
@@ -4529,7 +4529,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const c=d.conduction||{};const bbb=String(c.bbb||"none");
     // 7.5: a ventricular paced rhythm is treated like LBBB even when the "bbb" field does not say so
     // (rhythm read as paced, or pacing spikes with a wide QRS): the standard mm thresholds do not apply.
-    const qw=Number(c.qrs_ms)||0,notNarrow=!(qw>0&&qw<120)||!!d._paceUnknown,pacedV=notNarrow&&(S(d.rhythm_class).toLowerCase()==="paced"||(!!(d.flags&&d.flags.pacer_spikes)&&!/RBBB|bifascicular/i.test(bbb))); // 7.10: spikes with an unknown QRS width count as wide, like a "paced" rhythm
+    // 7.15: only a MEASURED width under 120 ms switches pacing off; the text "<120 ms" alone does not
+    const qw=Number(c.qrs_ms)||0,notNarrow=!(qw>0&&qw<120&&!c.qrs_lim)||!!d._paceUnknown,pacedV=notNarrow&&(S(d.rhythm_class).toLowerCase()==="paced"||(!!(d.flags&&d.flags.pacer_spikes)&&!/RBBB|bifascicular/i.test(bbb))); // 7.10: spikes with an unknown QRS width count as wide, like a "paced" rhythm
     const lbbb=/LBBB|paced/i.test(bbb)||pacedV;const rbbb=/RBBB|bifascicular/i.test(bbb);const lvh=c.lvh===true;r.wide=lbbb;r.lvh=lvh;
     const fmt=k=>k+" "+(J(k)>0?"+":"")+J(k)+" mm (needs ≥"+thr(k)+")";
     // 7.8: "basis" = the leads a YES rests on (standard leads and extra leads), so later checks know what must be trusted.
@@ -4810,6 +4811,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const t=arr(r&&r.serial_changes).map(x=>typeof x==="string"?x:"").join(" | ");
     const ids=new Set([...t.matchAll(/\b(?:ecg|ekg|recording|tracing)s?\s*(?:#|no\.?|number)?\s*(\d{1,2})\b/ig)].map(m=>+m[1]));
     const REC="(?:12[- ]lead\\s+)?(?:ecg|ekg|recording|tracing)";
+    // "two recordings", "recorded an hour later", "15 min apart", "repeat ECG shows ..." ("repeat ECG advised" is not a recording)
+    if(new RegExp("(?<!\\bnot )\\b(?:two|2|three|3)\\s+"+REC+"s\\b","i").test(t)||new RegExp("\\b(?:repeat|follow[- ]?up|second|later|subsequent)\\s+"+REC+"\\s+(?:shows?|is|was|has|at|recorded|taken)\\b","i").test(t))return true;
+    for(const m of t.matchAll(/\b(\d{1,3}|an?|one|half an|two|three|several)\s*(min(?:ute)?s?|h(?:ou)?rs?)\s+(?:later|apart)\b/ig))if(/^h/i.test(m[2])||!(/^(?:[12]|an?|one|two)$/i.test(m[1])))return true;
     const say=w=>new RegExp("\\b(?:"+w+")\\s+"+REC+"\\b","i").test(t);
     if(say("first|1st|initial|earlier")&&say("second|2nd|repeat|later")||/(?<!\bnot )\b(?:two|2) (?:different|separate) (?:12[- ]lead )?(?:ecg|ekg|recording|tracing)s\b/i.test(t))return true;
     // 7.15: two recordings described in words
@@ -4825,9 +4829,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(new RegExp("\\bserial\\s+"+REC+"s\\b","i").test(t)&&new RegExp("\\b(?:previous|earlier|prior|first|initial|later|latest|second|repeat|last)\\s+(?:one|"+REC+")\\b","i").test(t))return true;
     // two different dates ("01/01 and 02/01", "2027-01-01 ... 2027-01-02"); a date of birth is not a recording date
     const dates=new Set();
-    for(const m of t.matchAll(/\b(0[1-9]|[12]\d|3[01])\/(0[1-9]|1[0-2])(?:\/(?:\d{4}|\d{2}))?\b|\b(0?[1-9]|[12]\d|3[01])\/(0?[1-9]|1[0-2])\/(?:\d{4}|\d{2})\b|\b20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/g)){
-      if(/\b(?:dob|born|birth)\b[^|]{0,14}$/i.test(t.slice(0,m.index)))continue;
-      dates.add(m[5]?+m[6]+"-"+(+m[5]):+(m[1]||m[3])+"-"+(+(m[2]||m[4])));}
+    for(const m of t.matchAll(/\b(0?[1-9]|[12]\d|3[01])([\/.-])(0?[1-9]|1[0-2])(?:\2(20\d\d|\d\d))?(?![\d\/])|\b20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/g)){
+      const pre=t.slice(0,m.index),post=t.slice(m.index+m[0].length);
+      if(/\b(?:dob|born|birth|age|aged)\b[^|;]{0,16}$/i.test(pre)||/[\d\/.-]$/.test(pre))continue;
+      // without a year only "dd/mm", and not "12/12 leads", "paper 25/10"
+      if(!m[5]&&!m[4]&&(m[2]!=="/"||!/^\d\d\/\d\d$/.test(m[0])||/^\s*(?:leads?|readable|visible|measur|mm)\b/i.test(post)||/\b(?:paper|gain|speed|scale|leads?)\b[^|;,.]{0,12}$/i.test(pre)))continue;
+      dates.add(m[5]?+m[6]+"-"+(+m[5]):+m[1]+"-"+(+m[3]));}
     if(dates.size>1)return true;
     // times by hour and minute ("14:20:05" and "14:20" are one time); also "14.20" and "at 1420", but not "10.00 mm"
     const found=[...t.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/g),
@@ -4836,7 +4843,13 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // 7.15: the start and end time of ONE strip ("runs 14:20 to 14:21"), or times at most 2 minutes apart, are one ECG, unless
     // each time stands with its own ECG / photo ("photo 1 printed 14:20, photo 2 printed 14:21")
     const tag=m=>{const x=/\b(ecg|ekg|recording|tracing|image|photo|picture)s?\s*#?\s*(\d{1,2}|[a-d])\b[^|;]{0,24}$/i.exec(t.slice(0,m.index+m[0].length));return x?x[2].toLowerCase():"";};
-    const ts=found.map(m=>({min:+m[1]*60+ +m[2],tag:tag(m)}));
+    // not the time of a recording: when the pain began, the call, the arrival
+    const pre=m=>t.slice(Math.max(0,m.index-28),m.index+(/^[a-z]/i.test(m[0])?m[0].length:0));
+    const own=found.filter(m=>!/\b(?:onset|symptoms?|pain|call|arriv\w*|dispatch\w*|dob|born)\b[^|;,]{0,20}$/i.test(t.slice(Math.max(0,m.index-28),m.index)));
+    // "recorded 14:20, printed 14:25" is one ECG with two stamps
+    const stamp=own.map(m=>/\bprinted\b[^|;,]*$/i.test(pre(m))?"p":/\b(?:recorded|acquired|taken)\b[^|;,]*$/i.test(pre(m))?"r":"");
+    if(own.length===2&&stamp.includes("p")&&stamp.includes("r")&&!own.some(m=>tag(m))&&ids.size<2)return false;
+    const ts=own.map(m=>({min:+m[1]*60+ +m[2],tag:tag(m)}));
     for(const a of ts)for(const b of ts){if(a.min===b.min)continue;
       const gap=Math.min(Math.abs(a.min-b.min),1440-Math.abs(a.min-b.min));
       if(gap>2||(a.tag&&b.tag&&a.tag!==b.tag))return true;}
@@ -5109,7 +5122,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       let hit=false;
       if(kind==="stj")hit=!!(v&&v.found&&((v.unclear||[]).length||v.stj&&Object.keys(v.stj).some(k=>typeof v.stj[k]==="number")))&&!(cur._stjv&&cur._stjv.found);
       else{const have=Array.isArray(v)?v.map(normLead).filter(Boolean):[];hit=have.length>0&&LEADS.some(k=>{const o=cur.leads&&cur.leads[k];return o&&o.present!==false&&typeof o.j_mm==="number"&&!have.includes(k);});}
-      if(!hit||lateDone.has(p)){if(!report.hidden&&!busy){if(!hit&&!cur._late.length)sessReport(cur);const y=window.scrollY;try{render(cur);}catch(e){}window.scrollTo({top:y});}return;}
+      if(!hit||lateDone.has(p)){if(!report.hidden&&!busy){if(kind==="stj"&&(!v||v.failed))cur._stjFail=true;
+        // 7.15: a check that got no answer (closing the app cuts it off) is NOT saved as done: the reopened app asks it again
+        if(!hit&&!cur._late.length&&(kind==="stj"?v&&!v.failed:Array.isArray(v)))sessReport(cur);const y=window.scrollY;try{render(cur);}catch(e){}window.scrollTo({top:y});}return;}
       lateDone.add(p);
       const k0=cur._fpKey;bgCancel();lookCancel();if(typeof LV!=="undefined"&&LV.on)lvClose();lastReport=null;report.hidden=true;report.textContent="";sessEdit(o=>{o.report=null;});cacheDrop(k0);
       setStatus(kind==="stj"?"The printed STJ check finished after the result was shown. Reading again with it…":"The lead check finished after the result was shown and does not find every lead that was read. Reading again…",{pulse:true});
@@ -6621,6 +6636,9 @@ ${dyn}`;}
     if(d._stjMathFixed&&d._stjMathFixed.length){const w="Printed limb-lead STJ numbers that did not add up were corrected by Einthoven's law (III = II − I): "+d._stjMathFixed.join(", ")+". Check them against the paper.";if(!(st.warnings||[]).includes(w))st.warnings=(st.warnings||[]).concat([w]);}
     if(d._stjMath==="inconsistent"){const w="⚠ The printed limb-lead STJ numbers, as read from the photo, do not add up (Einthoven's law), so at least one was probably misread. None of them is treated as exact: read the STJ table on the paper.";if(!(st.warnings||[]).includes(w))st.warnings=[w].concat(st.warnings||[]);}
     if(d._monNote&&!(st.warnings||[]).includes(d._monNote))st.warnings=[d._monNote].concat(st.warnings||[]);
+    // 7.15: say it when the printed-table check got no answer (a NO used to look complete without it)
+    {const w="The check of the printed STJ table got no answer. If the paper has an STJ table, compare its numbers with the leads below before you trust this result.";
+      st.warnings=(st.warnings||[]).filter(x=>x!==w);if((d._stjFail||(d._stjv&&d._stjv.failed))&&!(d._stjv&&d._stjv.found)&&!(d._late||[]).includes("stj"))st.warnings=st.warnings.concat([w]);}
     if(d._invFail){const w="The separate check of which leads are in the photo did not run ("+d._invFail+"). The reading's own lead list was used.";if(!(st.warnings||[]).includes(w))st.warnings=(st.warnings||[]).concat([w]);}
     // 7.10: an incomplete Double-check, and side checks that are still running, are said on the result itself
     if(d._dblLost){const w="Double-check was on, but only ONE of its two reads could be picked up after the app was closed. This is a single read: tap Analyze ECG to run the Double-check again.";if(!(st.warnings||[]).includes(w))st.warnings=[w].concat(st.warnings||[]);}

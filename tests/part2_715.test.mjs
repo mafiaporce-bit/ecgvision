@@ -225,6 +225,30 @@ const PAQ = (o, q, x) => F(o, Object.assign({ pa: [String(o.rate || 72), "regula
 const RHY = (o = {}, x = {}) => { const f = F(o, x); f.pa = f.pa.slice(); f.pa[0] = f.rate ? String(f.rate) : ""; f.pa[4] = String(f.qrs_ms); return f; };
 const qrsOf = (r) => ((r.hand || "").match(/QRS[^·,]*/) || [""])[0].trim();
 const wct = (r) => !!(r.rhythm && r.rhythm.notes.some((n) => /Wide-complex tachycardia/.test(n)));
+kase("Y1", "table", "app closed and opened again while the printed-table check runs: the check is asked again, no plain NO without it", async (ok) => {
+  const STJ = { I: -0.5, II: 2.0, III: 2.5, aVR: -0.75, aVL: -1.5, aVF: 2.25, V1: 0.0, V2: 0.2, V3: 0.1, V4: 0.0, V5: 0.0, V6: 0.0 };
+  const LOC = { img: 0, box: [0.9, 0.3, 0.99, 0.95], rot: 0 }, READ = { stj: STJ, found: true, read: 12, agree: 12, a: STJ, b: STJ, same: false, errs: [] };
+  let rel; const hold = new Promise((r) => { rel = r; });
+  const o = await h.open({ fast: F({}), holdStj: hold, stjLoc: LOC, stjRead: READ }); const page = o.page;
+  await patient(page, 55, "Male"); await page.setInputFiles("#fileInput", PHOTO); await ready(page); await page.click("#analyzeBtn"); await done(page); await page.waitForTimeout(1500);
+  const a = await see(page); await page.reload({ waitUntil: "load" }); await page.waitForFunction(() => window.__last && window.__last() && !document.getElementById("report").hidden, null, { timeout: 15000 }); await page.waitForTimeout(1500);
+  const b = await see(page); rel(); await page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi && d.stemi.decision === "met" && !document.getElementById("report").hidden; }, null, { timeout: 30000 }).catch(() => {}); await quiet(page); const c = await see(page); await o.ctx.close();
+  ok("control: before closing, 'Checking…' and not NO", /Checking/.test(a.big), a.big);
+  ok("after opening again the table is still being checked: 'Checking…', not NO", /Checking/.test(b.big), b.big);
+  ok("the table answers with II 2, III 2.5, aVF 2.25: YES", isYes(c), s(c));
+  const o2 = await h.open({ fast: F({}) }); await o2.page.route("**/api/read", async (route) => { const r = route.request(); let j = null; try { j = r.postDataJSON(); } catch (e) {} if (r.method() === "POST" && j && j.stj) return route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"x"}' }); return route.fallback(); });
+  await patient(o2.page, 55, "Male"); await o2.page.setInputFiles("#fileInput", PHOTO); await ready(o2.page); await o2.page.click("#analyzeBtn"); await done(o2.page); await quiet(o2.page); const d = await see(o2.page); await o2.ctx.close();
+  ok("the table check fails (503): the NO says that the printed STJ table was not checked", isNo(d) && /check of the printed STJ table got no answer/.test(d.all), s(d));
+  const e = await quick(one(F({}))); ok("control: the check answered 'no table': no such note", isNo(e) && !/got no answer/.test(e.all), s(e));
+});
+kase("Y2", "monitor", "two recordings in words: more wordings stop, and dates, paper settings or the time of the pain do not", async (ok) => {
+  const o = await h.open({ fast: F({}) }); const q = (L) => o.page.evaluate((L) => L.map((t) => window.__serialNamed(t)), L);
+  const TWO = ["Image 2 was recorded an hour later", "the two tracings are 15 min apart", "Dates 01-01-2027 and 02-01-2027", "1.1.2027 and 2.1.2027", "Two recordings", "Repeat ECG shows evolution", "01/01 and 02/01", "Photo 1 printed 14.20, photo 2 printed 14.35"];
+  const ONE = ["12/12 leads visible, recorded 02/01/2027", "10/12 leads readable; dated 02/01", "Paper 25/10, recorded 02/01/2027", "Age 65 (12/03/1961). Recorded 02/01/2027", "recorded 14:20, printed 14:25", "Symptom onset 13:00, ECG 14:20", "Repeat ECG advised in 15 min", "one recording on two pages", "not two recordings", "rate 75, 10.00 mm/mV, 25 mm/s", "no previous ECG", "0.5-1.5 mm in both pages"];
+  const a = await q(TWO), b = await q(ONE); await o.ctx.close();
+  ok(TWO.length + " texts about two recordings are noticed", a.every(Boolean), TWO.filter((t, i) => !a[i]).join("; ") || "all");
+  ok("control: " + ONE.length + " texts about one recording are not", !b.some(Boolean), ONE.filter((t, i) => b[i]).join("; ") || "none");
+});
 kase("A9", "numbers", "a QRS width written as \"<120 ms\" is under 120, not 120: it no longer switches on \"wide QRS\" or \"paced\"", async (ok) => {
   const [a, b, c, d] = await all(
     () => quick(one(PAQ({ rc: "paced", qrs_ms: 100, L: INF }, "narrow (<120 ms)")), 55, "Male", async (page) => { await setAge(page, 38); await quiet(page); }),
@@ -241,7 +265,8 @@ kase("A9", "numbers", "a QRS width written as \"<120 ms\" is under 120, not 120:
     () => quick(one(PAQ({ rc: "paced", qrs_ms: 120, L: INF }, "120 ms"))),
     () => quick(one(PAQ({ rc: "paced", qrs_ms: 140, L: INF }, "<120 ms"))),
     () => quick(one(PAQ({ rc: "svt", rate: 170, qrs_ms: 90 }, "124 ms"))));
-  ok("rhythm read 'paced' and the only width is \"<120\": narrow, not treated as paced: YES (i)", isYes(e), s(e) + " | " + qrsOf(e));
+  // coordinator, 2 Jan 2027: the text alone is not a measurement, so the pacing rule stays (Consult, as in v7.14)
+  ok("rhythm read 'paced' and the only width is the text \"<120\": not a measured width, so still treated as paced: Consult (v)", isConsult(e) && /paced/.test(e.crit), s(e) + " | " + qrsOf(e));
   ok("control: exactly \"120 ms\" is still wide: 'paced' rhythm, Consult (v)", isConsult(f) && /paced/.test(f.crit), s(f));
   ok("control: a MEASURED 140 ms beside the text \"<120 ms\": the two disagree, the wider one is used: Consult (v) paced, 'QRS widths disagree'", isConsult(g) && /paced/.test(g.crit) && /QRS widths disagree/.test(g.hand), s(g) + " | " + qrsOf(g));
   ok("control: QRS 90 ms beside a plain \"124 ms\": still 'QRS widths disagree (90 and 124 ms)' with the wide-complex note", wct(k) && /QRS widths disagree \(90 and 124 ms\)/.test(k.hand), qrsOf(k));

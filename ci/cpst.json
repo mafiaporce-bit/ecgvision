@@ -1371,6 +1371,116 @@
    "name": "recheck3-N",
    "cmd": "node tests/recheck3.test.mjs . \"N.*\"",
    "sec": 150
+  },
+  {
+   "name": "gpt-calcs711",
+   "cmd": "node tests/calcs711.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-clinical712",
+   "cmd": "node tests/clinical712.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-decision711",
+   "cmd": "node tests/decision711.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-decision712",
+   "cmd": "node tests/decision712.test.mjs",
+   "sec": 300
+  },
+  {
+   "name": "gpt-extra712",
+   "cmd": "node tests/extra712.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-monitor-picker",
+   "cmd": "node tests/monitor-picker.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-onset-ui",
+   "cmd": "node tests/onset-ui.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-onset",
+   "cmd": "node tests/onset.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-pages712",
+   "cmd": "node tests/pages712.test.mjs",
+   "sec": 300
+  },
+  {
+   "name": "gpt-photo-flow",
+   "cmd": "node tests/photo-flow.test.mjs",
+   "sec": 300
+  },
+  {
+   "name": "gpt-photo-geometry",
+   "cmd": "node tests/photo-geometry.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-photo-review-server",
+   "cmd": "node tests/photo-review-server.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-photo-review-ui",
+   "cmd": "node tests/photo-review-ui.test.mjs",
+   "sec": 300
+  },
+  {
+   "name": "gpt-photo-wait",
+   "cmd": "node tests/photo-wait.test.mjs",
+   "sec": 300
+  },
+  {
+   "name": "gpt-pickup",
+   "cmd": "node tests/pickup.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-poll712",
+   "cmd": "node tests/poll712.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-recovery712",
+   "cmd": "node tests/recovery712.test.mjs",
+   "sec": 300
+  },
+  {
+   "name": "gpt-review711",
+   "cmd": "node tests/review711.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-rules-consensus",
+   "cmd": "node tests/rules-consensus.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-rules-evidence",
+   "cmd": "node tests/rules-evidence.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-rules-inputs",
+   "cmd": "node tests/rules-inputs.test.mjs",
+   "sec": 120
+  },
+  {
+   "name": "gpt-rules-text",
+   "cmd": "node tests/rules-text.test.mjs",
+   "sec": 120
   }
  ]
 }

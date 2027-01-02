@@ -144,8 +144,10 @@ kase("C6", "monitor", "monitor prints \"Not consistent with STEMI\" / \"STEMI: n
   ok("\"STEMI: negative\" + photo read all 0: plain NO", isNo(b) && !b.mon, s(b));
   ok("control: \"No previous ECG. STEMI\" stays the monitor's STEMI statement: Consult", isConsult(c) && c.mon === "stemi", s(c));
   ok("control: \"STEMI: no previous ECG for comparison\" stays a statement: Consult", isConsult(d) && d.mon === "stemi", s(d));
-  const NEG = [["Not consistent with STEMI"], ["No evidence of STEMI"], ["STEMI: negative"], ["STEMI: no"], ["STEMI - negative"], ["STEMI negative"], ["STEMI: none"], ["Inconsistent with STEMI"], ["Not consistent with acute STEMI"], ["Not consistent with ST elevation MI"], ["ST elevation MI: negative"], ["No STEMI"], ["STEMI criteria not met"]];
-  const HARD = [["STEMI"], ["No previous ECG. STEMI"], ["No previous ECG, STEMI"], ["STEMI, no previous ECG"], ["STEMI: no previous ECG for comparison"], ["*** STEMI ***", "No previous ECG"], ["STEMI: yes"], ["STEMI: positive"], ["*** MEETS ST ELEVATION MI CRITERIA ***"], ["Consistent with STEMI"], ["Not consistent with pericarditis, STEMI"]];
+  const NEG = [["Not consistent with STEMI"], ["No evidence of STEMI"], ["STEMI: negative"], ["STEMI - negative"], ["STEMI negative"], ["STEMI: none"], ["Inconsistent with STEMI"], ["Not consistent with acute STEMI"], ["Not consistent with ST elevation MI"], ["ST elevation MI: negative"], ["No STEMI"], ["STEMI criteria not met"]];
+  const HARD = [["STEMI"], ["No previous ECG. STEMI"], ["No previous ECG, STEMI"], ["STEMI, no previous ECG"], ["STEMI: no previous ECG for comparison"], ["*** STEMI ***", "No previous ECG"], ["STEMI: yes"], ["STEMI: positive"], ["*** MEETS ST ELEVATION MI CRITERIA ***"], ["Consistent with STEMI"], ["Not consistent with pericarditis, STEMI"],
+    // found by the fresh checker, 2 Jan 2027: a bare "no" at the end can be a cut line, so it does not cancel a STEMI statement
+    ["STEMI: no"], ["STEMI, no"], ["Anterior STEMI - no"], ["MEETS ST ELEVATION MI CRITERIA: NO"], ["STEMI: No. of leads 3"]];
   const rn = await mon(NEG), rh = await mon(HARD);
   ok(NEG.length + " negated wordings are NOT a STEMI statement", !wrongOf(NEG, rn, (x) => x.stemi === "-").length, wrongOf(NEG, rn, (x) => x.stemi === "-").join("; ") || "none is");
   ok("control: " + HARD.length + " wordings stay the monitor's STEMI statement (a \"no\" that belongs to another finding does not negate it)", !wrongOf(HARD, rh, (x) => x.stemi === "HARD").length, wrongOf(HARD, rh, (x) => x.stemi === "HARD").join("; ") || "all");
@@ -225,6 +227,25 @@ const PAQ = (o, q, x) => F(o, Object.assign({ pa: [String(o.rate || 72), "regula
 const RHY = (o = {}, x = {}) => { const f = F(o, x); f.pa = f.pa.slice(); f.pa[0] = f.rate ? String(f.rate) : ""; f.pa[4] = String(f.qrs_ms); return f; };
 const qrsOf = (r) => ((r.hand || "").match(/QRS[^·,]*/) || [""])[0].trim();
 const wct = (r) => !!(r.rhythm && r.rhythm.notes.some((n) => /Wide-complex tachycardia/.test(n)));
+kase("Y3", "numbers", "'not less than 120 ms' is 120 or more, never under 120", async (ok) => {
+  const R = await all(...["not less than 120 ms", "no less than 120", "not under 120 ms"].map((t) => () => quick(one(PAQ({ L: INF }, t, { qrs_ms: "", fl: [0, 0, 0, 0, 0, 0, 1, 0, 0] })))), ...["not less than 120 ms", "not under 120 ms"].map((t) => () => quick(one(PAQ({ rc: "paced", L: INF }, t, { qrs_ms: "" })))));
+  R.forEach((r, i) => ok("pacing, II / III / aVF +2, width only as a negated limit (" + (i + 1) + "): Consult, not YES, and not shown as 'under 120'", isConsult(r) && /paced/.test(r.crit) && !/under/.test(qrsOf(r)), s(r) + " | " + qrsOf(r)));
+});
+kase("Y4", "review", "'possible different patients' arrives AFTER Confirm: the reading or its result is taken down", async (ok) => {
+  const L61 = { "eqg-layout": JSON.stringify({ id: "s61" }) }, conflict = { checked: 2, patient: "conflict", photos: [LIMB, CHEST] }, same = { checked: 2, patient: "same", photos: [LIMB, CHEST] };
+  const late = async (answer, when) => { let release; const gate = new Promise((r) => { release = r; }); let n = 0; const o = await openReview({ fast: F({ L: INF }) }, async () => { if (++n === 1) { await gate; return answer; } return { status: 503 }; }, (page) => pages(page, 2), L61); const page = o.page;
+    try { await page.waitForFunction(() => !document.getElementById("prSkip").hidden, null, { timeout: 20000 }); await page.click("#prSkip"); await page.locator("#prList .pr-photo").nth(1).waitFor();
+      await page.locator('#prGroups .pr-choices button:text-is("Same ECG")').click(); await page.locator("#prCheck").check(); await page.click("#prUse");
+      if (when === "after") { await done(page); await quiet(page); } else await page.waitForTimeout(150);
+      const before = await see(page); release(); await page.waitForTimeout(3500); const a = await see(page), x = { before, a, btn: await txt(page, "analyzeBtn"), thumbs: await page.locator("#thumbs .thumb").count(), age: await page.evaluate(() => document.getElementById("age").value) };
+      if (answer === conflict) { await page.click("#analyzeBtn"); await sheetOpen(page); await page.waitForFunction(() => !document.getElementById("prProblem").hidden); x.prob = await txt(page, "prProblem"); x.skip = await vis(page, "prSkip"); x.use = await page.locator("#prUse").isDisabled(); }
+      return x; } finally { release(); await o.ctx.close(); } };
+  const [a, b, c] = await all(() => late(conflict, "during"), () => late(conflict, "after"), () => late(same, "after"));
+  ok("during the reading: no result, the message names possible different patients, both photos still there", !a.a.shown && /different patients/.test(a.a.status) && a.thumbs === 2, a.a.status);
+  ok("after the result (YES): the result is taken down, the message is shown", isYes(b.before) && !b.a.shown && /different patients/.test(b.a.status) && b.thumbs === 2, s(b.before) + " -> " + b.a.status);
+  ok("the review is needed again and is blocked: no way to go on with the same photos", /Review photos/.test(b.btn) && /different patients/.test(b.prob) && !b.skip && b.use, b.btn + " | " + b.prob);
+  ok("control: the late answer is 'same patient': the result stays", isYes(c.a) && c.a.shown, s(c.a));
+});
 kase("Y1", "table", "app closed and opened again while the printed-table check runs: the check is asked again, no plain NO without it", async (ok) => {
   const STJ = { I: -0.5, II: 2.0, III: 2.5, aVR: -0.75, aVL: -1.5, aVF: 2.25, V1: 0.0, V2: 0.2, V3: 0.1, V4: 0.0, V5: 0.0, V6: 0.0 };
   const LOC = { img: 0, box: [0.9, 0.3, 0.99, 0.95], rot: 0 }, READ = { stj: STJ, found: true, read: 12, agree: 12, a: STJ, b: STJ, same: false, errs: [] };

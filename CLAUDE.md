@@ -84,6 +84,8 @@ ECGs (only the latest is read) or not sure. If the check fails the crew can chec
 - Monitor statements: negation counts only inside its own clause (`monFlags`); statements of both Double-check readers are kept.
 - 7.14: a lead that could not be read → consult, never NO. Monitor "ST elevation … injury / infarct" (commas or a line break) is a STEMI
   statement; with "consider / possible / old" it is a note only (`steInjury`). A reading that had to stop names the leads over the cut-off and says call UMOC. Words: "2 reads agree on ST findings".
+- 7.15: pacing is switched off only by a MEASURED width under 120 ms, never by the text "<120 ms". A bare "no" at the end of a monitor
+  line does not cancel a STEMI statement. A table check without an answer is never saved as done. "Different patients" counts after Confirm too.
 - 7.15: "Probably / Possibly normal ECG" = monitor normal. "Cannot be ruled out / not excluded" = soft note, never silence. Nothing is READ
   before Confirm (only photo check + upload). "Different patients" is never worked around, also when it arrives late before Confirm. Turn in
   the review = the turned photo is read. Undo after New patient only onto an empty page.
@@ -112,11 +114,11 @@ photos (up to 3 h) and the same-photo cache `readcache` (12 h). New patient clea
 ## Tests (made-up data only: scripted AI answers, synthetic picture, no key, no internet)
 - All: `node tests/<name>.test.mjs [.] [filter]`. Groups and filters: `tests/README.md`. First page test set: `browser` (`PREVIEW=1` saves pictures).
 - Server and offline: `server`, `sw`, `lessons`. Bugs by round: `safety` (HB 31 Dec) · `critical`, `high` (ChatGPT check 1) · `round2`, `part2`,
-  `recheck3` (check 2; "??" = owner questions) · `part1_714` (2 Critical + 9 High, H07, H38, X1–X3) · `part2_715` (Medium and Low, 27 cases).
+  `recheck3` (check 2; "??" = owner questions) · `part1_714` (2 Critical + 9 High, H07, H38, X1–X3) · `part2_715` (Medium and Low, 31 cases).
 - ChatGPT's own tests (7.12–7.13): `rules-*`, `decision71*`, `photo-*`, `monitor-picker`, `onset*`, `recovery712`, `pages712` … (`qa/chatgpt-*/`).
 - `tests/harness.mjs` — `start()` → `open(scenario)`, `analyze(page, age, sex)`, `settle(page)`; `report({...})` builds a scripted AI answer.
 - Needs `playwright` (`cd tests && npm i`, or `NODE_PATH`). Output: `tests/out/` (ignored). No real AI service in tests: after a deploy run Settings → Run system check on a real phone.
-- Flash mode (full CPST on GitHub, 16 computers): 339 tests listed in `ci/cpst.json`; push the work branch to `cpst` with `git push -f origin
+- Flash mode (full CPST on GitHub, 16 computers): 343 tests listed in `ci/cpst.json`; push the work branch to `cpst` with `git push -f origin
   <branch>:refs/heads/cpst` and `[skip netlify]` in the commit message. Only the `result` job counts. Never delete or weaken a test to get green.
 
 ## Release steps
@@ -134,13 +136,12 @@ photos (up to 3 h) and the same-photo cache `readcache` (12 h). New patient clea
 - Plain, simple English. Client-facing text says "I", not "we".
 - Credit line in this app: `© 2026 JPS_dev. All rights reserved.`
 - Patient privacy: cover patient stickers before photographing; never put real ECG photos, names or IDs in the repo, tests, screenshots or videos. Demo videos use the synthetic ECG only. Sample data is labelled as sample.
-- No made-up accuracy claims. The protocol stamp says "not yet signed off" until a medical director signs it.
-- Never share the API key in chat, WhatsApp or email. It only goes in Netlify.
+- No made-up accuracy claims. The protocol stamp says "not yet signed off" until a medical director signs it. Never share the API key in chat, WhatsApp or email. It only goes in Netlify.
 
 ## Open items
 - **7.12–7.13.4 were made by ChatGPT (PRs 2–7).** Check of 2 Jan 2027 (`qa/atc/2027-01-02-0530/report.md`): 2 Critical + 9 High fixed in
-  v7.14, the Medium and Low ones in v7.15 (A7 left to the owner; helper D's list of "unclear wording" was not on file). The red TESTING ONLY
-  notice stays until an independent check is clean and Jim says remove it. Give ChatGPT the CURRENT version next time.
+  v7.14, the Medium and Low ones in v7.15 (A7 left to the owner). The red TESTING ONLY notice stays until an independent check is
+  clean and Jim says remove it. Give ChatGPT the CURRENT version next time.
 - Owner / protocol decisions open: under-16 → consult; 0.75–0.99 mm limb leads plain NO; repo public + `publish="."`; camera guide
   and the patient sticker; H38–H41, H45, H47, H55, H57 (clinical wording); extra leads exactly at their cut-off on a doubtful
   tracing (YES today); De Winter range (−1 to −3.5, any upright T) vs its reference text; Wellens with ST −0.5; a second read that

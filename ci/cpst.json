@@ -1706,6 +1706,16 @@
    "name": "part2-715-Y2",
    "cmd": "node tests/part2_715.test.mjs . Y2",
    "sec": 120
+  },
+  {
+   "name": "part2-715-Y3",
+   "cmd": "node tests/part2_715.test.mjs . Y3",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-Y4",
+   "cmd": "node tests/part2_715.test.mjs . Y4",
+   "sec": 120
   }
  ]
 }

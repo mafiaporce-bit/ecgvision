@@ -328,6 +328,7 @@ nav.bottom button[aria-current="page"]{color:var(--accent);font-weight:700}
 .verline{grid-column:1/-1;margin:14px 4px 4px;font-size:.72rem;line-height:1.4;color:var(--soft);text-align:center;overflow-wrap:anywhere}
 .undobar{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:21;display:flex;align-items:center;gap:14px;max-width:92vw;background:#222;color:#fff;padding:8px 10px 8px 16px;border-radius:12px;font-weight:500}
 .undobar[hidden]{display:none}
+@media (max-height:700px){.undobar{top:calc(10px + env(safe-area-inset-top));bottom:auto}}
 .undobar button{border:0;border-radius:9px;background:#fff;color:#222;font:inherit;font-weight:700;padding:8px 14px;cursor:pointer}
 .testonly{background:#A81C2F;color:#fff;border-radius:20px;padding:14px 16px;margin:0 0 12px;grid-column:1/-1}
 #page-analyze>.testonly{position:relative;z-index:2;margin-top:-46px;box-shadow:0 10px 24px rgba(20,30,45,.22)}#page-analyze>.testonly+.toprow.float{margin-top:0!important}
@@ -2878,6 +2879,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // 7.15: a width written with a sign is a LIMIT, not a measurement: "<120 ms" is under 120 (counted as 119) and ">120 ms" is
   // over 120 (121). Before, both were read as 120, which switched "wide QRS" on or off wrongly. "≤" and "≥" keep the number.
   function qrsSign(x){const t=decimalSeconds(x),m=/(?<![\d.])(\d*\.?\d+)\s*(ms|s)?\b/i.exec(t);if(!m)return 0;const pre=t.slice(0,m.index);
+    // "not less than 120", "no less than 120", "not under 120" = 120 or more; "not over 120" = 120 or less: the number is kept
+    if(/\b(?:not|no|never|isn't)\s+(?:<|>|\w+(?:\s+than)?)\s*$/i.test(pre))return 0;
     return /(?:<|\b(?:under|below|less than|shorter than|narrower than))\s*$/i.test(pre)?-1:/(?:>|\b(?:over|above|more than|greater than|longer than|wider than))\s*$/i.test(pre)?1:0;}
   function qrsMs(x){
     const m=/(?:^|[^\d.])(\d*\.?\d+)\s*(ms|s)?\b/i.exec(decimalSeconds(x));
@@ -3268,7 +3271,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       $("prOriginals").replaceChildren();$("prOriginals").hidden=true;
     }
     function dispose(){
-      if(stage){const st=stage;stopWaiting(st);st.abort.abort();try{st.net.abort();}catch(e){}clearTimeout(st.netStop);releaseOriginals(st);for(const u of st.urls)URL.revokeObjectURL(u);
+      if(stage){const st=stage;stopWaiting(st);st.abort.abort();
+        // 7.15: confirmed by hand while the online check was still running: its answer is waited for (see lateAnswer)
+        if(!(st.confirmed&&st.manual)){try{st.net.abort();}catch(e){}clearTimeout(st.netStop);}releaseOriginals(st);for(const u of st.urls)URL.revokeObjectURL(u);
         if(!st.confirmed)dropPre(st);}
       $("prRetry").hidden=true;$("prRetry").onclick=null;$("prSkip").hidden=true;
       stage=replaceSlot=null;$("prJump").hidden=true;$("prRetake").value="";
@@ -3563,12 +3568,21 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     // 7.15: the online check answers "possible different patients" AFTER the crew went on without it (or after the wait
     // ended), and before Confirm: the answer counts. The review is blocked as if it had arrived in time.
     function lateAnswer(s,data){
+      if(s.confirmed&&s.manual&&!s.answered&&data&&data.patient==="conflict"&&approved&&approved.manual&&approved.originals===s.sources&&matches())return afterConfirm(s,data);
       if(stage!==s||s.answered||s.confirmed||!live(s))return;
       if(!data||data.patient!=="conflict"||!Array.isArray(data.photos)||data.photos.length!==s.sources.length)return;
       refused=s.sources.slice();lastCheck={sources:s.sources.slice(),cfg:s.cfg,pt:s.pt,at:Date.now(),data};
       $("prSkip").hidden=true;
       if(s.manual){s.conflict=true;s.metadata=data;$("prIntro").textContent="The online check has answered now.";groupView(s);}
       else if(s.error)problem("The online check has answered now: possible different patients. Cancel and keep only photos from one patient, or try again.");
+    }
+    // ... and AFTER Confirm: the reading (or its result) of these photos is taken down and the photos must be reviewed again.
+    function afterConfirm(s,data){
+      files=s.sources.slice();files.forEach(f=>window.__restored(f));photosChanged();
+      refused=s.sources.slice();required=true;lastCheck={sources:s.sources.slice(),cfg:window.__cfg(),pt:ptNow(),at:Date.now(),data};
+      dropUpload();invCache=stjCache=zoomCache=null;renderThumbs();refresh();
+      const ep=fileEpoch,say=()=>{if(ep!==fileEpoch)return;if(busy){setTimeout(say,150);return;}refresh();
+        setStatus("The online photo check has answered now: possible different patients. The reading was taken down. Keep only photos from one patient, then review them again.",{err:true});window.scrollTo({top:0});};say();
     }
     function snapshot(){
       if(!matches())return null;
@@ -4373,10 +4387,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       /^.{0,30}\b(excluded|ruled out|absent|unlikely|(?:not|no longer) (present|seen|met|detected))\b/i.test(after(c,m));
     // 7.14: weakIn = words INSIDE the matched text that make it a soft note only ("old", "age indeterminate").
     // 7.15: a clear negation right AT the word, used for the monitor's STEMI / acute MI lines only: "Not consistent with STEMI",
-    // "no evidence of STEMI", "STEMI: negative", "STEMI: no", "Acute MI not suspected". "STEMI: no previous ECG" and
-    // "No previous ECG. STEMI" stay a statement (the "no" must end the line, or stand right before the word).
+    // "no evidence of STEMI", "STEMI: negative", "Acute MI not suspected". "STEMI: no previous ECG" and "No previous ECG. STEMI"
+    // stay a statement. A bare "no" at the END of a line does not negate: the line can be cut ("STEMI, no | previous ECG").
     const negAt=(c,m)=>/\b(?:not consistent with|inconsistent with|no(?:t any)? evidence (?:of|for)|not suggestive of|does not (?:meet|show|suggest))\s+(?:(?:an?|the|acute)\s+)*$/i.test(c.slice(0,m.index))||
-      /^\s*(?:criteria\s*)?(?:[:=\-–—]\s*|is\s+|,\s*)?(?:(?:negative|no|none|absent)\s*$|not suspected\b)/i.test(c.slice(m.index+m[0].length));
+      /^\s*(?:criteria\s*)?(?:[:=\-–—]\s*|is\s+|,\s*)?(?:(?:negative|none|absent)\s*$|not suspected\b)/i.test(c.slice(m.index+m[0].length));
     // 7.15: "cannot rule out STEMI", "Acute MI not excluded", "Acute MI cannot be ruled out / excluded" leave the finding OPEN:
     // not a negation (before: dropped without a word) and not a statement. They give the soft note to look at the paper.
     const openAt=(c,m)=>/\b(?:can ?not|can't|unable to)\s+(?:be\s+)?(?:rule[sd]? out|excluded?)\b[^,:]{0,40}$/i.test(c.slice(0,m.index))||
@@ -5889,6 +5903,7 @@ ${dyn}`;}
     if(!pageEmpty()){late();return;}
     let rec=null;try{rec=await u.photos;}catch(e){}
     if(!pageEmpty()){late();return;}
+    {const o=sessGet();if(o.owner&&o.owner!==TAB&&sessLive(o)){late();return;}} // another open tab has a patient now
     try{localStorage.setItem(SESS,u.sess);}catch(e){return;}
     if(rec)await idb.set("photos",rec);
     if(!pageEmpty()){sessClear();late();return;}
@@ -6066,12 +6081,12 @@ ${dyn}`;}
     {v:"7.15",d:"2 Jan 2027",t:"Fixes after the check of versions 7.12 to 7.13.5 (part 2)",i:[
       "Monitor statement: 'Probably normal ECG' and 'Possibly normal ECG' count as the monitor's Normal ECG (a YES from the photo then becomes Consult UMOC). 'Not consistent with STEMI', 'STEMI: negative' and 'Acute MI not suspected' are read as negative. 'Acute MI cannot be ruled out' gives a note to look at the paper.",
       "Two recordings described in words ('Image 2 is a later recording', '20 minutes after page 1', two dates, ECGs before and after treatment) stop the reading and name the leads with ST elevation. The start and end time of one strip no longer stops it.",
-      "A QRS width written as '<120 ms' is under 120, no longer 120. With a pacemaker or ICD set, the answer no longer depends on which of two reads answers first.",
+      "A QRS width written as '<120 ms' is under 120, no longer 120. This text alone does not switch the pacing rule off: a measured width is needed. With a pacemaker or ICD set, the answer no longer depends on which of two reads answers first.",
       "When two reads name different rhythms, the headline names both. The handover says 'Rates disagree: 88 or 112/min, check the monitor'.",
-      "No NO is shown while the printed STJ table is still being checked: the box says 'Checking…' until that check has answered.",
+      "No NO is shown while the printed STJ table is still being checked: the box says 'Checking…' until that check has answered, also after the app was closed and opened again. When the check gets no answer, the result says so.",
       "Review photos: Turn now turns the photo that is read, not only the preview. Picking an ECG that is earlier by the printed times gives a warning with both times. When only one online check answers, its layout, speed and gain are filled in, marked 'one check only'.",
       "Review photos: the upload starts while the review is open, so the reading starts sooner after Confirm. Nothing is read before Confirm. Opening the review again within 10 minutes does not run the online check again.",
-      "After 'possible different patients' there is no way around the online check while one of those photos is still there. Such an answer also counts when it arrives late, before Confirm.",
+      "After 'possible different patients' there is no way around the online check while one of those photos is still there. Such an answer also counts when it arrives late: after Confirm the reading or its result is taken down.",
       "A result that is a stop ('different patients', 'different recordings') is scrolled into view. Back in the camera guide asks 'Keep photos / Discard' instead of losing the pages.",
       "New patient: a bar 'Cleared · Undo' is shown for 6 seconds. Undo brings back the age, sex, photos and result of that patient, only while nothing new was entered.",
       "Plain words for errors the crew cannot fix ('Tell the app owner: error 401'). Status lines name the button that is on screen. Text that was cut off on small phones is shown in full. No sideways scrolling at 320 px with large text.",

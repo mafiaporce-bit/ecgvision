@@ -293,6 +293,42 @@ kase("A5", "agree", "noisy tracing: two reads that both find the STEMI in the sa
   ok("control: the same two reads on a clean tracing: YES as before", isYes(q) && q.conf2, s(q));
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// C3 · evaluate: a photo of the extra leads only (V7–V9) with ST elevation gave "No reading. No lead could be read"
+// ---------------------------------------------------------------------------------------------------------------------
+kase("C3", "extra", "photo of the extra leads only: a met extra-lead criterion (V7+V8, V8+V9, V3R+V4R) gives its answer, box and text agree", async (ok) => {
+  const X = (xl, keep, o) => F(Object.assign({ L: nul(keep) }, o || {}), { xl }), P3 = { V7: [1, "u"], V8: [1, "u"], V9: [1, "u"] };
+  const sumLine = (page) => page.evaluate(() => (document.querySelector("#report .lsum") || {}).textContent || "");
+  const [a, b, c, d] = await all(
+    () => quick(one(X(P3)), 55, "Male", async (page) => ({ sum: await sumLine(page) })),
+    () => quick(one(X({ V7: [0.5, "u"], V8: [0.5, "u"] }))),
+    () => quick(one(X({ V3R: [1.5, "u"], V4R: [1.5, "u"] }))),
+    () => quick(one(X({ V8: [1, "u"], V9: [1, "u"] }, { II: 0, III: 0 }))));
+  ok("V7, V8, V9 +1 mm and no standard lead readable: YES, (iii) LCx occlusion, 2 reads agree", isYes(a) && /\(iii\) LCx occlusion/.test(a.crit) && a.conf2 && !a.unread, s(a) + " | " + a.sub);
+  ok("box, sub-line and text agree: 'Activate STEMI pathway', nowhere 'No reading' / 'No lead could be read' / 'Retake the photo and analyze again'", /Activate STEMI pathway/.test(a.sub) && !/No reading|No lead could be read|Retake the photo and analyze again|None of the 12 leads could be read/.test(a.all), short(a.box, 120));
+  ok("the missing standard leads are named: 'None of the 12 standard leads (I, II, III, aVR, aVL, aVF, V1–V6) could be read ... rests on the extra leads V7, V8, V9 only'", a.warnings.some((w) => /None of the 12 standard leads \(I, II, III, aVR, aVL, aVF, V1–V6\) could be read/.test(w) && /extra leads V7, V8, V9 only/.test(w)) && /None of the 12 standard leads/.test(a.all), short(a.warnings[0], 170));
+  ok("the lead list says 'Extra leads V7, V8, V9 meet their cut-off (no standard lead could be read)', not 'No lead meets threshold'; the handover says YES (iii)", /Extra leads V7, V8, V9 meet their cut-off \(no standard lead could be read\)/.test(a.x.sum) && !/No lead meets threshold/.test(a.x.sum) && /YES, activate/.test(a.hand) && /V7 \+1/.test(a.hand), short(a.x.sum, 90));
+  ok("exactly at the cut-off (V7 +0.5, V8 +0.5) on a clean tracing: YES (iii)", isYes(b) && /\(iii\)/.test(b.crit), s(b));
+  ok("V3R +1.5 and V4R +1.5 only: YES, (iii) Right ventricular MI", isYes(c) && /Right ventricular MI/.test(c.crit), s(c));
+  ok("V8 + V9 with only 2 standard leads readable (II 0, III 0): YES (iii), 'Only 2 of the 12 standard leads (II, III) could be read'", isYes(d) && d.warnings.some((w) => /Only 2 of the 12 standard leads \(II, III\) could be read/.test(w)), s(d) + " | " + short(d.warnings[0], 80));
+  const [e, f, g, k] = await all(
+    () => quick(dbl(X(P3), X(P3), X(P3))),
+    () => quick(one(X(P3)), 55, "Male", async (page) => { await setAge(page, 12); await quiet(page); const mid = await see(page); await setAge(page, 61); await quiet(page); return { mid }; }),
+    () => quick(one(X({ V8: [1, "u"] }))),
+    () => quick(one(X({ V7: [1, "u"], V9: [1, "u"] }))));
+  ok("Double-check on: YES (iii)", isYes(e) && /\(iii\)/.test(e.crit), s(e));
+  ok("age changed to 12: Consult (under 16); changed to 61: YES (iii) again", isConsult(f.x.mid) && /Under 16/.test(f.x.mid.crit) && isYes(f.after) && /\(iii\)/.test(f.after.crit), s(f.x.mid) + " -> " + s(f.after));
+  ok("control: ONE posterior lead alone (V8) is still Consult, not YES", isConsult(g) && /Possible posterior/.test(g.crit), s(g));
+  ok("control: V7 and V9 (not neighbours) is still Consult", isConsult(k) && /Possible LCx/.test(k.crit), s(k));
+  const [m, n2, p] = await all(
+    () => quick(one(X({ V7: [0, "u"], V8: [0, "u"], V9: [0, "u"] }))),
+    () => quick(one(F({ L: nul() }))),
+    () => quick(one(F({ L: nul({ II: 2, III: 2 }) }))));
+  ok("control: extra leads only and nothing met (V7–V9 all 0): 'No reading', never a NO", m.unread && /No reading/.test(m.big) && !isNo(m), s(m));
+  ok("control: no lead at all: 'No reading' as before", n2.unread && /No reading/.test(n2.big), s(n2));
+  ok("control (not changed in this part): only II and III readable, both +2: still 'No reading' with 'Possible ST elevation: II +2 mm ..., III +2 mm ... call UMOC now'", p.unread && /Possible ST elevation: II \+2 mm/.test(p.all) && /call UMOC now/.test(p.all), s(p));
+});
+
 // CASES-END
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));

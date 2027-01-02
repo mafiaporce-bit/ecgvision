@@ -4497,7 +4497,14 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     r.incomplete=miss.length>=3;
     // 7.5: when not one lead could be read there is nothing to decide on. That is "no reading", never a NO.
     const nRead=LEADS.filter(k=>k!=="aVR"&&J(k)!==null).length;
-    if(nRead<3&&(r.decision==="not_met"||r.decision==="met"&&pt.age>=16)){
+    // 7.14: a criterion met on the EXTRA leads (V7+V8, V8+V9, V3R+V4R) stands also when fewer than 3 standard leads could be read
+    // (the rule is: fewer than 3 readable leads AND nothing met = no reading). The missing standard leads are named.
+    const onExtra=r.decision==="met"&&!!(r.basis&&(r.basis.extra||[]).length);
+    if(nRead<3&&onExtra){const readAll=LEADS.filter(k=>J(k)!==null),ex=r.basis.extra.slice();r.fewStd=true;
+      r.warnings=r.warnings.filter(x=>!/NOT in this photo|Leads not in this photo/.test(x));
+      r.warnings.unshift((readAll.length?"Only "+readAll.length+" of the 12 standard leads ("+readAll.join(", ")+") could be read":"None of the 12 standard leads (I, II, III, aVR, aVL, aVF, V1–V6) could be read")+" from this photo. This answer rests on the extra lead"+(ex.length===1?" ":"s ")+ex.join(", ")+" only: check them on the paper and add a photo of the standard 12-lead.");
+      r.checks.unshift({ok:null,t:(readAll.length?"Only "+readAll.length+" standard lead"+(readAll.length===1?"":"s")+" could be read ("+readAll.join(", ")+")":"No standard lead could be read")+": criteria (i) and (iv) could not be checked. The extra leads "+ex.join(", ")+" were read."});}
+    if(nRead<3&&!onExtra&&(r.decision==="not_met"||r.decision==="met"&&pt.age>=16)){
       const finding=r.decision==="met"?"Possible ST elevation: "+(r.basis.leads||[]).map(fmt).concat((r.basis.extra||[]).map(k=>k+" +"+X(k)+" mm")).join(", ")+". Check the paper and call UMOC now. ":"";
       if(finding){delete r.basis;delete r.metAll;delete r.metLeads;r.territory="";}
       r.unreadable=true;r.decision="consult";r.criterion=LEADS.some(k=>J(k)!==null)?"Too few leads could be read from this photo":"No lead could be read from this photo";
@@ -5603,7 +5610,10 @@ ${dyn}`;}
     {const sum=el("div","lsum"),n=(x,one,many)=>x+" "+(x===1?one:many);
       if(!lb){const reached=LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)),nMeet=reached.length;
         if(cnt.ste)sum.appendChild(el("span","c-ste",n(nMeet,"lead meets threshold","leads meet threshold")));else{
-          sum.appendChild(el("span",nMeet&&!r.unreadable&&!lvhNA?"c-ste":null,r.unreadable?"Leads could not be read":lvhNA?"LVH: standard thresholds not valid":nMeet?(reached.every(k=>(r.edge||[]).includes(k))?n(nMeet,"lead exactly at its cut-off (not counted: check it on the paper)","leads exactly at their cut-off (not counted: check them on the paper)"):n(nMeet,"lead reaches its cut-off (the reads differ: check it on the paper)","leads reach their cut-off (the reads differ: check them on the paper)")):"No lead meets threshold"));}
+          sum.appendChild(el("span",nMeet&&!r.unreadable&&!lvhNA?"c-ste":null,r.unreadable?"Leads could not be read":lvhNA?"LVH: standard thresholds not valid":nMeet?(reached.every(k=>(r.edge||[]).includes(k))?n(nMeet,"lead exactly at its cut-off (not counted: check it on the paper)","leads exactly at their cut-off (not counted: check them on the paper)"):n(nMeet,"lead reaches its cut-off (the reads differ: check it on the paper)","leads reach their cut-off (the reads differ: check them on the paper)")):"No lead meets threshold"));
+          // 7.14: a YES that rests on the extra leads says so here (the 12 tiles below show the standard leads only)
+          if(!nMeet&&r.decision==="met"&&r.basis&&(r.basis.extra||[]).length){sum.lastChild.className="c-ste";
+            sum.lastChild.textContent="Extra leads "+r.basis.extra.join(", ")+" meet their cut-off ("+(LEADS.some(k=>J(k)!==null)?"no standard lead does":"no standard lead could be read")+")";}}
         if(cnt.sub)sum.appendChild(el("span","c-sub",cnt.sub+" elevated, below threshold"));if(cnt.std)sum.appendChild(el("span","c-std",cnt.std+" ST depression"));}
       else if(cnt.ste+cnt.std)sum.appendChild(el("span","c-ste",n(cnt.ste+cnt.std,"lead Sgarbossa-positive","leads Sgarbossa-positive"))); // 7.11: concordant ST depression counts too
       if(cnt.chk)sum.appendChild(el("span","c-chk",cnt.chk+" to check on the paper"));

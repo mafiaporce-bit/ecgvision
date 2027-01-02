@@ -4246,7 +4246,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const prefix=c.slice(0,m.index);
       return (/\bbifascicular\b/i.test(m[0])&&/\b(?:old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\s+$/i.test(prefix))||
         /\bno (?:significant |interval )*changes? in\s+$/i.test(prefix)||
-        /^\s*[(,]?\s*(?:is\s+)?(?:unchanged|old|known|chronic|pre-?existing|previously (?:seen|noted|present|documented))\b/i.test(c.slice(m.index+m[0].length));
+        // 7.14: "old / known / chronic" after the block means the BLOCK only when no other word follows (as in 7.11):
+        // "Bifascicular block, old" is an old block, "Bifascicular block, old inferior infarct" is an old INFARCT.
+        /^\s*[(,]?\s*(?:is\s+)?(?:(?:unchanged|previously (?:seen|noted|present|documented))\b|(?:old|known|chronic|pre-?existing)\b(?!\s+[a-z]))/i.test(c.slice(m.index+m[0].length));
     })&&!clauses.some(c=>bifPattern.test(c)&&/\b(?:new|not previously)\b/i.test(c)));
     const acuteNonST=pick(/\bacute\s+(?:(?:inferior|anterior|lateral|posterior|septal|inferolateral|anterolateral)\s+)?(?:nstemi|non[-‐‑– ]?st(?:[-‐‑– ]segment)?[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i);
     return {all:all.slice(0,400),
@@ -5790,6 +5792,8 @@ ${dyn}`;}
       "Rhythm: when two reads name different rhythms and one is critical, the warning stays and the treatment lines are shown under each rhythm name.",
       "Photo review: when the online check fails or takes long, you can continue without it after you confirm one patient, one ECG, layout, speed and gain yourself. The result then says the photos were not checked online. Glare or 'not readable' is a warning: retake the photo or use it anyway.",
       "A double tap on a pop-up button no longer opens another page: taps are ignored for a short moment after a pop-up closes.",
+      "Sinus rhythm in one read and sinus tachycardia in the other is one rhythm, not 'Rhythm readings disagree': the higher rate is shown. Two rates are called a disagreement only when they differ by more than 10 per minute, or when the small difference changes the alert.",
+      "Monitor line 'Bifascicular block, old inferior infarct': the word 'old' belongs to the infarct, so the block is no longer treated as unchanged.",
       "The red 'TESTING ONLY' notice stays."
     ]},
     {v:"7.13.5",d:"2 Jan 2027",t:"Testing notice is back",i:[

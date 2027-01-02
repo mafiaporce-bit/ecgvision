@@ -545,6 +545,36 @@ kase("H07", "rate", "sinus rhythm and sinus tachycardia are one rhythm at anothe
   ok("control: sinus rhythm against complete AV block: 'Rhythm readings disagree', with the block's treatment lines", q.x.title === "Rhythm readings disagree" && /If it is Complete \(third-degree\) AV block/.test(q.x.card), short(q.x.card, 120));
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// H38.a (recheck3) · "Bifascicular block, old inferior infarct": the word "old" belongs to the infarct, not to the block
+// ---------------------------------------------------------------------------------------------------------------------
+kase("H38", "block", "monitor line \"Bifascicular block, old inferior infarct\": the block is not called old (unchanged)", async (ok) => {
+  const BIF = (interp) => F({ bbb: "bifascicular", qrs_ms: 150, pm: { interp } });
+  const oldLine = (r) => r.checks.find((c) => /unchanged from an earlier ECG/.test(c)) || "";
+  const listed = (r) => /Bifascicular block — onset unknown/.test(r.all);
+  const [a, b, c, d] = await all(
+    () => quick(one(BIF(["Bifascicular block, old inferior infarct"])), 60, "Male", async (page) => { await setAge(page, 44); await quiet(page); }),
+    () => quick(dbl(BIF([]), BIF(["Bifascicular block, old inferior infarct"]), BIF([]))),
+    () => quick(one(BIF(["Bifascicular block, not previously seen"]))),
+    () => quick(one(BIF(["Old inferior infarct", "Bifascicular block"]))));
+  ok("ONE line \"Bifascicular block, old inferior infarct\": Consult, the block is listed as 'Bifascicular block — onset unknown', no 'unchanged from an earlier ECG' line", isConsult(a) && listed(a) && !oldLine(a), s(a) + " | listed: " + listed(a) + " | " + short(oldLine(a), 60));
+  ok("the same after the age is changed to 44", isConsult(a.after) && listed(a.after) && !oldLine(a.after), s(a.after));
+  ok("Double-check, the line copied by reader 2 only: the block is listed, not called unchanged", isConsult(b) && listed(b) && !oldLine(b), s(b));
+  ok("\"Bifascicular block, not previously seen\": listed as onset unknown, not called unchanged", isConsult(c) && listed(c) && !oldLine(c), s(c));
+  ok("two lines (\"Old inferior infarct\" / \"Bifascicular block\"): listed, not called unchanged", isConsult(d) && listed(d) && !oldLine(d), s(d));
+  const [e, f] = await all(
+    () => quick(one(BIF(["Bifascicular block, old"]))),
+    () => quick(one(BIF(["Bifascicular block unchanged from prior ECG"]))));
+  ok("control: \"Bifascicular block, old\" (nothing after 'old') still means an old block: the 'unchanged from an earlier ECG' line, not listed as onset unknown", !!oldLine(e) && !listed(e) && !isNo(e), s(e) + " | " + short(oldLine(e), 70));
+  ok("control: \"Bifascicular block unchanged from prior ECG\" is an unchanged block as before", !!oldLine(f) && !listed(f) && !isNo(f), s(f));
+  const o = await h.open(Object.assign({ fast: F({}) }, PHONE));
+  const U = [["Bifascicular block, old inferior infarct", false], ["Bifascicular block, old anterior infarct", false], ["Bifascicular block, known ischaemic heart disease", false], ["Bifascicular block, chronic lung disease pattern", false], ["Bifascicular block, not previously seen", false], ["New bifascicular block", false], ["Bifascicular block", false],
+    ["Bifascicular block, old", true], ["Bifascicular block (old)", true], ["Old bifascicular block", true], ["Bifascicular block, unchanged", true], ["Bifascicular block is known", true], ["Bifascicular block, previously seen", true], ["No change in bifascicular block", true], ["Bifascicular block unchanged from prior ECG", true]];
+  const got = await o.page.evaluate((L2) => L2.map(([l]) => { const m = window.__monFlags({ printed: { interpretation: [l] } }); return !!(m && m.bifUnchanged); }), U); await o.ctx.close();
+  const wrong = U.map(([l, want], i) => got[i] === want ? "" : l + " = " + got[i]).filter(Boolean);
+  ok("15 wordings: 'old / known / chronic' followed by another word is not an old block (7); the block itself called old / unchanged / known still is (8)", !wrong.length, wrong.join("; ") || "all as expected");
+});
+
 // CASES-END
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));

@@ -467,7 +467,7 @@ async function main() {
     const first = await page.evaluate(() => { const d = window.__last(); return d._mode + "/" + d.stemi.decision; });
     const r = await settle(page, 14000);
     check("fast read says YES, then a thorough read runs by itself", first === "fast/met" && /fast,thorough/.test(prompts(log)), first + " | reads: " + prompts(log));
-    check("final result: YES, confirmed by 2 reads", r.mode === "thorough" && r.decision === "met" && /confirmed by 2 reads/i.test(r.text), r.mode + "/" + r.decision);
+    check("final result: YES, confirmed by 2 reads", r.mode === "thorough" && r.decision === "met" && /2 reads agree on ST findings/i.test(r.text), r.mode + "/" + r.decision);
     check("no script errors", log.errors.length === 0, log.errors.join(" | "));
     await ctx.close();
   });

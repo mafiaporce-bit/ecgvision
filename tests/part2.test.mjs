@@ -13,7 +13,7 @@
 // Already fixed before v7.10, so these cases pass on v7.10 as well: H26, H50, H60, H74, M28.
 import { openArchivedScores } from "./archived-scores.mjs";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
-import { start, report, lead, LEADS, PHOTO, ROOT } from "./harness.mjs";
+import { start, report, lead, LEADS, PHOTO, ROOT, pressAnalyze } from "./harness.mjs";
 
 const APP = process.argv[2] && process.argv[2] !== "." ? process.argv[2] : undefined;
 const WANT = (process.argv[3] || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -43,7 +43,7 @@ const see = (page) => page.evaluate(() => { const d = window.__last && window.__
 const patient = (page, age, sex) => page.evaluate(([a, s]) => { const A = document.getElementById("age"), S = document.getElementById("sex"); A.value = a; S.value = s; A.dispatchEvent(new Event("change", { bubbles: true })); S.dispatchEvent(new Event("change", { bubbles: true })); try { syncPick(); } catch (e) {} try { gate(); } catch (e) {} }, [String(age), sex]);
 const add = (page, files) => page.setInputFiles("#fileInput", files);
 const ready = (page) => page.waitForFunction(() => { const b = document.getElementById("analyzeBtn"); return b && !b.disabled; }, null, { timeout: 30000 });
-const tap = async (page) => { await ready(page); await page.click("#analyzeBtn"); };
+const tap = async (page) => { await ready(page); await pressAnalyze(page); };   // 7.12+: goes through "Review photos" when the app asks for it
 const done = (page) => page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi && document.getElementById("stopBtn").hidden; }, null, { timeout: 40000 });
 const idle = (page) => page.waitForFunction(() => document.getElementById("stopBtn").hidden, null, { timeout: 40000 });
 const settle = (page, ms = 12000) => h.settle(page, ms);
@@ -379,8 +379,8 @@ kase("H54", "dbl", "'confirmed by 2 reads' needs a reader that found it on its o
   const A = () => F({ L: { I: 3 } }), B = () => F({ L: { aVL: 3 } }), Tq = () => F({ L: { I: 1.5, aVL: 1.5 } });
   const [r, a1, b1, c] = await all(() => quick(dblSc(A(), B(), Tq()), 60), () => quick({ fast: A() }, 60), () => quick({ fast: B() }, 60), () => quick(dblSc(Tq(), Tq(), Tq()), 60));
   ok("each reader alone is a NO (A: only I +3, B: only aVL +3)", a1.dec === "not_met" && b1.dec === "not_met", `${s(a1)} || ${s(b1)}`);
-  ok("Double-check of A and B, thorough read I, aVL +1.5: NOT 'YES · confirmed by 2 reads' (only the thorough reader saw a pair): Consult, reads disagree", /^fast,fast(,thorough)?$/.test(r.posts.join()) && r.dec === "consult" && /Reads disagree/.test(r.crit) && !/confirmed by 2 reads/.test(r.sub) && r.big !== "YES", `${s(r)} '${r.sub}' I=${r.J.I} aVL=${r.J.aVL}`);
-  ok("control: both readers see the pair themselves and the thorough read agrees: YES, confirmed by 2 reads", c.dec === "met" && /confirmed by 2 reads/.test(c.sub), `${s(c)} '${c.sub}'`);
+  ok("Double-check of A and B, thorough read I, aVL +1.5: NOT 'YES · confirmed by 2 reads' (only the thorough reader saw a pair): Consult, reads disagree", /^fast,fast(,thorough)?$/.test(r.posts.join()) && r.dec === "consult" && /Reads disagree/.test(r.crit) && !/2 reads agree on ST findings|confirmed by 2 reads/.test(r.sub) && r.big !== "YES", `${s(r)} '${r.sub}' I=${r.J.I} aVL=${r.J.aVL}`);
+  ok("control: both readers see the pair themselves and the thorough read agrees: YES, confirmed by 2 reads", c.dec === "met" && /2 reads agree on ST findings/.test(c.sub), `${s(c)} '${c.sub}'`);
 });
 kase("H59", "dbl", "two different printed QT/QTc copies: same calculators in either order, difference recorded", async (ok) => {
   const A = () => F({ rate: 60, L: { V2: 0.5, V3: 0.5, V4: lead(0.5, "u", "+", 12) }, pm: { qtc: "400/400" } }, { pa: PA({ 0: "60", 5: "400/400" }) });

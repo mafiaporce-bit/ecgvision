@@ -5,7 +5,8 @@ import { start, report, lead, ROOT } from './harness.mjs';
 const previous=process.argv[2];
 const cases=[
   ['normal',55,{},'not_met'],
-  ['ST elevation',55,{L:{II:2,III:3,aVF:2.5}},'met',/confirmed by 2 reads/i],
+  // 7.13: the line under YES says '2 reads agree on ST findings' (draft c5ca935: 'confirmed by 2 reads')
+  ['ST elevation',55,{L:{II:2,III:3,aVF:2.5}},'met',/2 reads agree on ST findings/i,/confirmed by 2 reads/i],
   ['LBBB',55,{bbb:'LBBB',qrs_ms:150},'consult'],
   ['modified Sgarbossa',55,{bbb:'LBBB',qrs_ms:150,omi:['Modified Sgarbossa'],L:{V1:lead(3,'u','-',10)}},'consult',/Sgarbossa/i],
   ['rate conflict',55,{rc:'afib',rate:80,qrs_ms:140,pm:{hr:'160'}},'not_met',/Wide-complex tachycardia at ~160/i],
@@ -46,7 +47,8 @@ async function navigate(h,width){
     console.log('PASS navigation and rhythm drawings',width);
   }finally{await ctx.close();}
 }
-async function read(h,[name,age,options,decision,alert],current){
+async function read(h,[name,age,options,decision,alert,before],current){
+  if(!current&&before)alert=before;
   const fast=report(options);
   if(name==='rate conflict')fast.pa=['80','irregular','absent','','140','','normal'];
   const {page,ctx,log}=await h.open({fast,thorough:fast});

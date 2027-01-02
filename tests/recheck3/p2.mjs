@@ -67,7 +67,7 @@ kase("H53.a", async () => { // one reader RECORDED the right-sided leads as 0/0,
 kase("H53.b", async () => { // each reader has ONE right-sided lead (A: V3R, B: V4R): no reader saw two; and the thorough read sees both
   const A = () => F({}, { xl: { V3R: [2, "u"] } }), B = () => F({}, { xl: { V4R: [2, "u"] } });
   const [x, y] = await both(A, B, () => F({}, xR(2, 2))); const [p, q] = await both(A, B, () => F({}));
-  return [/confirmed by 2 reads/.test(x.sub + y.sub) || p.dec === "met" || q.dec === "met" || p.dec === "not_met", `A V3R +2 only, B V4R +2 only, thorough both: order A,B ${sub(x)} | B,A ${sub(y)} || thorough finds nothing: ${sub(p)} | ${sub(q)}`];
+  return [/2 reads agree on ST findings|confirmed by 2 reads/.test(x.sub + y.sub) || p.dec === "met" || q.dec === "met" || p.dec === "not_met", `A V3R +2 only, B V4R +2 only, thorough both: order A,B ${sub(x)} | B,A ${sub(y)} || thorough finds nothing: ${sub(p)} | ${sub(q)}`];
 });
 kase("H53.c", async () => { // posterior leads from reader B only, thorough read FAILS: what is left on screen?
   const A = () => F({}), B = () => F({}, { xl: { V7: [1, "u"], V8: [1, "u"] } });
@@ -79,7 +79,7 @@ kase("H53.c", async () => { // posterior leads from reader B only, thorough read
 const A54 = () => F({ L: { I: 3 } }), B54 = () => F({ L: { aVL: 3 } }), T54 = () => F({ L: { I: 1.5, aVL: 1.5 } });
 kase("H54", async () => {
   const [x, y] = await both(A54, B54, T54);
-  return [/confirmed by 2 reads/.test(x.sub) || /confirmed by 2 reads/.test(y.sub) || x.dec === "met" || y.dec === "met", `A: I +3 only, B: aVL +3 only, thorough I,aVL +1.5: order A,B ${sub(x)} | B,A ${sub(y)}`];
+  return [/2 reads agree on ST findings|confirmed by 2 reads/.test(x.sub) || /2 reads agree on ST findings|confirmed by 2 reads/.test(y.sub) || x.dec === "met" || y.dec === "met", `A: I +3 only, B: aVL +3 only, thorough I,aVL +1.5: order A,B ${sub(x)} | B,A ${sub(y)}`];
 });
 kase("H54.a", async () => { // the second read FAILS: the blended YES must not stay as a YES (no reader saw a pair)
   const one = async (A, B) => { const o = await run({ storage: DBL, q: { fast: [A(), B()] }, fast: A(), thorough: A(), jobError: { kind: "thorough", body: { error: "overloaded", message: "busy" } } }, 60); const r = await see(o.page); r.posts = kinds(o); await o.ctx.close(); return r; };
@@ -213,7 +213,7 @@ kase("H63.a", async () => { // 5 and 6 leads in common; a qualifying pair that o
   const [a] = await both(mk(all), mk(five), mk(all)), [b] = await both(mk(all), mk(six), mk(all));
   const A = () => F({ L: { V1: null, V2: null, V3: null, V4: null, V5: null, V6: null } }), B = () => F({ L: { I: null, II: null, III: null, aVR: null, aVL: null, aVF: null, V4: 2, V5: 2 } }); const [c, d] = await both(A, B, B);
   const w = (r) => short(r.conf.why.find((t) => /agreed|in common|different leads/.test(t)) || "", 90);
-  return [/confirmed by 2 reads/.test(c.sub) && c.conf.score >= 90, `5 leads in common: ${a.conf.score}% "${w(a)}" | 6 in common: ${b.conf.score}% "${w(b)}" | A read only limb leads (flat), B only chest leads with V4,V5 +2, thorough = B: order A,B ${sub(c)} ${c.conf.score}% | B,A ${sub(d)} ${d.conf.score}%`];
+  return [/2 reads agree on ST findings|confirmed by 2 reads/.test(c.sub) && c.conf.score >= 90, `5 leads in common: ${a.conf.score}% "${w(a)}" | 6 in common: ${b.conf.score}% "${w(b)}" | A read only limb leads (flat), B only chest leads with V4,V5 +2, thorough = B: order A,B ${sub(c)} ${c.conf.score}% | B,A ${sub(d)} ${d.conf.score}%`];
 });
 kase("H64", async () => {
   const r = await quick({ fast: F({ L: { V4: 2, V5: 2 } }), thorough: F({ L: { V4: 2, V5: 2 }, pm: { interp: ["Normal ECG"] } }) }, 60);

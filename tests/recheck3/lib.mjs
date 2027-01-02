@@ -4,7 +4,7 @@
 import { openArchivedScores } from "../archived-scores.mjs";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 process.env.TEST_OUT = process.env.TEST_OUT || path.join(os.tmpdir(), "recheck3-out");
-const { start, report, lead, LEADS, PHOTO, ROOT } = await import("../harness.mjs");
+const { start, report, lead, LEADS, PHOTO, ROOT, pressAnalyze } = await import("../harness.mjs");
 export { report, lead, LEADS, PHOTO, ROOT, fs, os, path };
 export const APP = process.argv[2] && process.argv[2] !== "." ? path.resolve(process.argv[2]) : ROOT;
 export const TMP = path.join(os.tmpdir(), "recheck3-tmp-" + process.pid); fs.mkdirSync(TMP, { recursive: true });
@@ -33,7 +33,7 @@ export const see = (page) => page.evaluate(() => { const d = window.__last && wi
 export const patient = (page, age, sex) => page.evaluate(([a, s]) => { const A = document.getElementById("age"), S = document.getElementById("sex"); A.value = a; S.value = s; A.dispatchEvent(new Event("change", { bubbles: true })); S.dispatchEvent(new Event("change", { bubbles: true })); try { syncPick(); } catch (e) {} try { gate(); } catch (e) {} }, [String(age), sex]);
 export const add = (page, files) => page.setInputFiles("#fileInput", files);
 export const ready = (page) => page.waitForFunction(() => { const b = document.getElementById("analyzeBtn"); return b && !b.disabled; }, null, { timeout: 30000 });
-export const tap = async (page) => { await ready(page); await page.click("#analyzeBtn"); };
+export const tap = async (page) => { await ready(page); await pressAnalyze(page); };   // 7.12+: goes through "Review photos" when the app asks for it
 export const done = (page) => page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi && document.getElementById("stopBtn").hidden; }, null, { timeout: 40000 });
 export const idle = (page) => page.waitForFunction(() => document.getElementById("stopBtn").hidden, null, { timeout: 40000 });
 export const settle = (page, ms = 12000) => h.settle(page, ms);

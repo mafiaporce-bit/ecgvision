@@ -1561,6 +1561,31 @@
    "name": "part1-714-X3",
    "cmd": "node tests/part1_714.test.mjs . X3",
    "sec": 120
+  },
+  {
+   "name": "part2-715-A6",
+   "cmd": "node tests/part2_715.test.mjs . A6",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-C6",
+   "cmd": "node tests/part2_715.test.mjs . C6",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-A8",
+   "cmd": "node tests/part2_715.test.mjs . A8",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-C8",
+   "cmd": "node tests/part2_715.test.mjs . C8",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-REC",
+   "cmd": "node tests/part2_715.test.mjs . REC",
+   "sec": 120
   }
  ]
 }

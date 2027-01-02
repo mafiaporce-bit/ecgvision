@@ -4231,12 +4231,17 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const neg=(c,m)=>/(\b(no|not|without|negative for|absent|absence of|free of|rule[sd]? out|excluded?)\b.{0,40}|\bnon[-‐‑– ]?)$/i.test(before(c,m))||
       /^.{0,30}\b(excluded|ruled out|absent|unlikely|(?:not|no longer) (present|seen|met|detected))\b/i.test(after(c,m));
     // 7.14: weakIn = words INSIDE the matched text that make it a soft note only ("old", "age indeterminate").
-    const pick=(re,skip,force,weakIn)=>{
+    // 7.15: a clear negation right AT the word, used for the monitor's STEMI / acute MI lines only: "Not consistent with STEMI",
+    // "no evidence of STEMI", "STEMI: negative", "STEMI: no", "Acute MI not suspected". "STEMI: no previous ECG" and
+    // "No previous ECG. STEMI" stay a statement (the "no" must end the line, or stand right before the word).
+    const negAt=(c,m)=>/\b(?:not consistent with|inconsistent with|no(?:t any)? evidence (?:of|for)|not suggestive of|does not (?:meet|show|suggest))\s+(?:(?:an?|the|acute)\s+)*$/i.test(c.slice(0,m.index))||
+      /^\s*(?:criteria\s*)?(?:[:=\-–—]\s*|is\s+|,\s*)?(?:(?:negative|no|none|absent)\s*$|not suspected\b)/i.test(c.slice(m.index+m[0].length));
+    const pick=(re,skip,force,weakIn,at)=>{
       let tentative=null;
       for(const c of clauses){
         if(skip&&skip.test(c))continue;
         for(const m of c.matchAll(new RegExp(re.source,"ig"))){
-          if(neg(c,m))continue;
+          if(neg(c,m)||(at&&negAt(c,m)))continue;
           const weak=/\bold\b/i.test(before(c,m))&&!/\b(?:lbbb|rbbb|bifascicular|bundle[-‐‑– ]branch)\b/i.test(m[0])||soft.test(before(c,m))||soft.test(m[0])||/^\s*(?:is\s+)?(?:possible|probable|suspected|cannot be ruled out)\b/i.test(after(c,m))||!!(weakIn&&weakIn.test(m[0]));
           const result={text:c.slice(0,90),hard:!weak||!!(force&&force.test(c))};
           if(result.hard)return result;
@@ -4271,7 +4276,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
             const result={text:c.slice(0,90),hard:!weak};if(result.hard)return result;tentative=tentative||result;
           }}}
       return tentative;};
-    const normal=pick(/\bnormal ecg\b/i);
+    // 7.15: "Probably normal ECG" is the monitor's "normal" again (as in 7.11). "Borderline", "otherwise normal", "abnormal" are not.
+    const normal=pick(/\b(?:probabl[ey]\s+)?normal ecg\b/i,null,/\bprobabl[ey]\s+normal ecg\b/i);
     const notNormal=pick(/\babnormal\w*|\bborderline\b|otherwise normal/i);
     const bifPattern=/\b(?:bifascicular block|(?:rbbb|right bundle[-‐‑– ]branch block)\s*(?:with|and|\+|,|\/)\s*(?:lafb|left anterior fascicular block))\b/i;
     const bif=pick(bifPattern,/incomplete/i);
@@ -4285,12 +4291,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         // "Bifascicular block, old" is an old block, "Bifascicular block, old inferior infarct" is an old INFARCT.
         /^\s*[(,]?\s*(?:is\s+)?(?:(?:unchanged|previously (?:seen|noted|present|documented))\b|(?:old|known|chronic|pre-?existing)\b(?!\s+[a-z]))/i.test(c.slice(m.index+m[0].length));
     })&&!clauses.some(c=>bifPattern.test(c)&&/\b(?:new|not previously)\b/i.test(c)));
-    const acuteNonST=pick(/\bacute\s+(?:(?:inferior|anterior|lateral|posterior|septal|inferolateral|anterolateral)\s+)?(?:nstemi|non[-‐‑– ]?st(?:[-‐‑– ]segment)?[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i);
+    const acuteNonST=pick(/\bacute\s+(?:(?:inferior|anterior|lateral|posterior|septal|inferolateral|anterolateral)\s+)?(?:nstemi|non[-‐‑– ]?st(?:[-‐‑– ]segment)?[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i,null,null,null,true);
     return {all:all.slice(0,400),
       normal:!!(normal&&normal.hard&&!notNormal),
-      stemi:firm(pick(/\b(?:meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi(?: criteria)?|stemi)\b/i,/\bsubacute\b/i,/meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi criteria/i),steInjury()),
+      stemi:firm(pick(/\b(?:meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi(?: criteria)?|stemi)\b/i,/\bsubacute\b/i,/meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi criteria/i,null,true),steInjury()),
       acuteNonST,
-      acuteMI:pick(/\b(?:acute (?!non[-‐‑– ]?st|nstemi)[^,]{0,30}?\b(?:mi|infarct(?:ion)?)|(?:mi|infarct(?:ion)?),?\s+acute)\b/i,/\bsubacute\b/i,/acute mi suspected/i),
+      acuteMI:pick(/\b(?:acute (?!non[-‐‑– ]?st|nstemi)[^,]{0,30}?\b(?:mi|infarct(?:ion)?)|(?:mi|infarct(?:ion)?),?\s+acute)\b/i,/\bsubacute\b/i,/acute mi suspected/i,null,true),
       lvh:pick(/left ventricular hypertrophy|\blvh\b/i),
       lbbb:pick(/left bundle[-‐‑– ]branch block|\blbbb\b/i,/incomplete/i),
       rbbb:pick(/right bundle[-‐‑– ]branch block|\brbbb\b/i,/incomplete/i),
@@ -4304,7 +4310,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const c=d.conduction=d.conduction||{};const bbb=S(c.bbb)||"none";
     if(m.lbbb&&m.lbbb.hard&&!/LBBB|paced/i.test(bbb)){c.bbb="LBBB";d._monSet.push("left bundle branch block");}
     else if(m.paced&&m.paced.hard&&!/LBBB|paced/i.test(bbb)){c.bbb="paced";d._monSet.push("a paced rhythm");}
-    else if(m.bif&&m.bif.hard&&!/bifascicular|LBBB|paced/i.test(bbb)){c.bbb="bifascicular";d._monSet.push("bifascicular block");}
+    else if(m.bif&&m.bif.hard&&!/bifascicular|LBBB|paced/i.test(bbb)&&!(/RBBB/i.test(bbb)&&/LAFB/i.test(bbb))){c.bbb="bifascicular";d._monSet.push("bifascicular block");}
     else if(m.rbbb&&m.rbbb.hard&&!/RBBB|bifascicular|LBBB|paced/i.test(bbb)){c.bbb=/LAFB/i.test(bbb)?"bifascicular":"RBBB";d._monSet.push("right bundle branch block");} // 7.10: also when the photo read reported LAFB or IVCD
     if(m.lvh&&m.lvh.hard&&c.lvh!==true){c.lvh=true;d._monSet.push("LV hypertrophy");}
     if(d._monSet.length)d._monNote="The monitor's own analysis printed "+d._monSet.join(" and ")+", which the photo read did not report as a block. The monitor measures the real signal, so the STEMI check treats it as present.";}
@@ -4658,14 +4664,40 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function serialNamed(r){
     const t=arr(r&&r.serial_changes).map(x=>typeof x==="string"?x:"").join(" | ");
     const ids=new Set([...t.matchAll(/\b(?:ecg|ekg|recording|tracing)s?\s*(?:#|no\.?|number)?\s*(\d{1,2})\b/ig)].map(m=>+m[1]));
-    // times by hour and minute ("14:20:05" and "14:20" are one time); also "14.20" and "at 1420", but not "10.00 mm"
-    const hm=m=>+m[1]+":"+m[2],times=new Set([...t.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/g),
-      ...t.matchAll(/\b([01]\d|2[0-3])\.([0-5]\d)\b(?!\s*(?:mm|mv|ms|s\b|%|hz))/ig),
-      ...t.matchAll(/\b(?:at|time|printed|recorded)\s+(?!20[2-3]\d\b)([01]\d|2[0-3])([0-5]\d)\b(?!\s*(?:mm|ms|hz))/ig)].map(hm));
-    const say=w=>new RegExp("\\b(?:"+w+")\\s+(?:12[- ]lead\\s+)?(?:ecg|ekg|recording|tracing)\\b","i").test(t);
+    const REC="(?:12[- ]lead\\s+)?(?:ecg|ekg|recording|tracing)";
+    const say=w=>new RegExp("\\b(?:"+w+")\\s+"+REC+"\\b","i").test(t);
     if(say("first|1st|initial|earlier")&&say("second|2nd|repeat|later")||/(?<!\bnot )\b(?:two|2) (?:different|separate) (?:12[- ]lead )?(?:ecg|ekg|recording|tracing)s\b/i.test(t))return true;
-    return ids.size>1||times.size>1;
+    // 7.15: two recordings described in words
+    // "image / photo / page 2 is a later (earlier) recording"
+    if(new RegExp("\\b(?:image|photo|picture|page)\\s*#?\\d{1,2}\\b[^.|;,]{0,25}\\b(?:is|was|shows)\\s+(?!not\\b)(?:an?\\s+|the\\s+)?(?:later|earlier|newer|older|repeat|previous|prior|subsequent|follow[- ]?up)\\s+"+REC+"\\b","i").test(t))return true;
+    // "20 minutes after page 1", "2 hours before ECG 1"
+    // (1 or 2 minutes between two PAGES is the printer, not a second ECG)
+    for(const m of t.matchAll(/\b(\d{1,3})\s*(min(?:ute)?s?|h(?:ou)?rs?)\s+(?:after|before|later than|earlier than)\s+(?:the\s+)?(image|photo|picture|page|ecg|ekg|recording|tracing)\b/ig)){
+      if(/^h/i.test(m[2])||+m[1]>2||!/^page$/i.test(m[3]))return true;}
+    // "pre- and post-treatment ECGs"
+    if(new RegExp("\\bpre[-‐‑– ]?\\w*\\s*(?:and|&|\\/)\\s*post[-‐‑– ]?\\w*\\s+"+REC+"s?\\b","i").test(t)||say("pre[-‐‑– ]?\\w+")&&say("post[-‐‑– ]?\\w+"))return true;
+    // "serial ECGs: the previous one ..."
+    if(new RegExp("\\bserial\\s+"+REC+"s\\b","i").test(t)&&new RegExp("\\b(?:previous|earlier|prior|first|initial|later|latest|second|repeat|last)\\s+(?:one|"+REC+")\\b","i").test(t))return true;
+    // two different dates ("01/01 and 02/01", "2027-01-01 ... 2027-01-02"); a date of birth is not a recording date
+    const dates=new Set();
+    for(const m of t.matchAll(/\b(0[1-9]|[12]\d|3[01])\/(0[1-9]|1[0-2])(?:\/(?:\d{4}|\d{2}))?\b|\b(0?[1-9]|[12]\d|3[01])\/(0?[1-9]|1[0-2])\/(?:\d{4}|\d{2})\b|\b20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/g)){
+      if(/\b(?:dob|born|birth)\b[^|]{0,14}$/i.test(t.slice(0,m.index)))continue;
+      dates.add(m[5]?+m[6]+"-"+(+m[5]):+(m[1]||m[3])+"-"+(+(m[2]||m[4])));}
+    if(dates.size>1)return true;
+    // times by hour and minute ("14:20:05" and "14:20" are one time); also "14.20" and "at 1420", but not "10.00 mm"
+    const found=[...t.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/g),
+      ...t.matchAll(/\b([01]\d|2[0-3])\.([0-5]\d)\b(?!\s*(?:mm|mv|ms|s\b|%|hz))/ig),
+      ...t.matchAll(/\b(?:at|time|printed|recorded)\s+(?!20[2-3]\d\b)([01]\d|2[0-3])([0-5]\d)\b(?!\s*(?:mm|ms|hz))/ig)];
+    // 7.15: the start and end time of ONE strip ("runs 14:20 to 14:21"), or times at most 2 minutes apart, are one ECG, unless
+    // each time stands with its own ECG / photo ("photo 1 printed 14:20, photo 2 printed 14:21")
+    const tag=m=>{const x=/\b(ecg|ekg|recording|tracing|image|photo|picture)s?\s*#?\s*(\d{1,2}|[a-d])\b[^|;]{0,24}$/i.exec(t.slice(0,m.index+m[0].length));return x?x[2].toLowerCase():"";};
+    const ts=found.map(m=>({min:+m[1]*60+ +m[2],tag:tag(m)}));
+    for(const a of ts)for(const b of ts){if(a.min===b.min)continue;
+      const gap=Math.min(Math.abs(a.min-b.min),1440-Math.abs(a.min-b.min));
+      if(gap>2||(a.tag&&b.tag&&a.tag!==b.tag))return true;}
+    return ids.size>1;
   }
+  window.__serialNamed=t=>serialNamed({serial_changes:[].concat(t)});
   // 7.14: sts = the criteria results of the reads that were made. A blocked reading never hides ST elevation a read measured:
   // the leads at or over their cut-off are named, with the advice to look at the paper and call UMOC.
   function blockRecordings(d,sts){

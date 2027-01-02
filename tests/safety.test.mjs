@@ -237,17 +237,16 @@ group("popups", async () => {
 });
 
 group("testing-notice", async () => {
-  // Analyze starts with the patient controls. The report and handover retain their warnings.
+  // 7.13.5: the owner asked for the red notice on Analyze again until this version has been checked. The report and handover keep their warnings.
   const o = await h.open({ viewport: { width: 390, height: 844 }, fast: F({}) });
-  check("Analyze starts with the patient controls, without the former banner", await o.page.evaluate(() => {
-    const a = document.getElementById("page-analyze");
-    return a.firstElementChild.matches(".toprow") && !a.querySelector(":scope > .testonly,[data-testonly]") &&
-      !a.textContent.includes("Known errors are being fixed") && !!a.querySelector(".toprow #ageBtn");
+  check("the Analyze page starts with the red TESTING ONLY notice, with the UMOC number", await o.page.evaluate(() => {
+    const n = document.getElementById("page-analyze").firstElementChild;
+    return n.matches(".testonly[data-testonly]") && /TESTING ONLY/.test(n.innerText) && /Do not use this app's answers for patient decisions/.test(n.innerText) &&
+      !!n.querySelector('a[href="tel:+97125048555"]') && getComputedStyle(n).backgroundColor === "rgb(168, 28, 47)" && n.getBoundingClientRect().height > 60;
   }));
-  check("a short development notice is visible before the ECG controls", await o.page.evaluate(() => {
-    const n = document.querySelector("#page-analyze > .development-note");
-    return !!n && n.innerText === "Still in development. Don’t rely on this app alone." &&
-      n.getBoundingClientRect().height > 0 && n.getBoundingClientRect().bottom <= document.querySelector("#page-analyze .sec-title").getBoundingClientRect().top;
+  check("the patient controls follow the notice and are not covered by it", await o.page.evaluate(() => {
+    const n = document.querySelector("#page-analyze > .testonly"), t = document.querySelector("#page-analyze > .toprow"), a = document.getElementById("ageBtn").getBoundingClientRect();
+    return n.nextElementSibling === t && t.getBoundingClientRect().top >= n.getBoundingClientRect().bottom && !!document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2).closest("#ageBtn");
   }));
   check("the UMOC quick action is visible and unobstructed", await o.page.evaluate(() => {
     const a = document.querySelector('.qa a[href="tel:+97125048555"]'), r = a.getBoundingClientRect();

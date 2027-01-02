@@ -77,8 +77,8 @@ different ECGs (only the latest is read) or not sure. If the online check fails 
 - A tracing rated "not safely measurable": never YES from the photo (any criterion); nothing found → "Retake ECG".
 - One posterior lead alone → consult. Under 16 years → consult (adult cut-offs not valid). Mixed patients → no decision.
 - Monitor statements: negation counts only inside its own clause (`monFlags`); statements of both Double-check readers are kept.
-- 7.14: a lead that could not be read → consult, never NO. Monitor "ST elevation, consider … injury" (comma or line break) is a STEMI
-  statement. A reading that had to stop names the leads over the cut-off and says call UMOC. Words: "2 reads agree on ST findings".
+- 7.14: a lead that could not be read → consult, never NO. Monitor "ST elevation … injury / infarct" (commas or a line break) is a STEMI
+  statement; with "consider / possible / old" it is a note only (`steInjury`). A reading that had to stop names the leads over the cut-off and says call UMOC. Words: "2 reads agree on ST findings".
 - 7.11: Double-check YES from the photo needs BOTH readers (none alone, or one measured the leads and did not find it → consult).
   Another criterion replaces a weak standard pair only with the same margin on its own leads, never (iv). Rates that differ by
   more than 10/min: alerts use the higher, no rate is chosen. No read is sent without age and sex. A review is saved only

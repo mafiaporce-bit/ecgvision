@@ -41,6 +41,14 @@ photos. The crew ticks a box and taps "Confirm & analyze". Only then does the re
 - Expected wording since 7.13: the line under a YES that two reads found is "2 reads agree on ST findings" (before: "confirmed
   by 2 reads"). Checks that must NOT see that line look for both wordings.
 
+- Since 7.15 the photos are UPLOADED while the review is open (so the reading starts sooner). Before Confirm the only requests are
+  the online photo check and that upload: a read, lead check or printed-table check before Confirm is a bug (`photo-flow`, `photo-wait`,
+  `part2_715` D2). The check's answer is kept 10 minutes for the same photos, settings and patient (`part2_715` D5).
+
+## 7.15, part 2 of the fixes (`part2_715.test.mjs`)
+`node tests/part2_715.test.mjs [.] [ID,... | group]`: 27 cases with the IDs of `qa/atc/2027-01-02-0530/report.md` (REC = two recordings in
+words, X4 = the conflict rules, FOOT = the version line). Each case has checks that fail on v7.14, and controls.
+
 ## 7.12 page removal
 
 Run `node tests/pages712.test.mjs` against the current app. To compare decisions, rhythm alerts, triage, and handovers with the original draft, pass the path to a checkout of `c5ca935` as the first argument. Both pages run locally on synthetic inputs. No legacy controls are loaded by this suite.

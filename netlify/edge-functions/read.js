@@ -30,9 +30,12 @@
 // request that carries them with a 400 error (Anthropic's model documentation). From 5.9 to 6.4 every helper
 // question below carried temperature 0 and had no second try without it, so the lead check and the two-reader
 // printed-STJ check could not do their job, and the app carried on without saying so.
+//
+// 7.0 (app 7.15): the version number is raised for the changes of 7.12 to 7.13 (photo review) that were shipped as "6.9",
+// and the photo review passes on the paper settings of a single checker as "one" when the other checker is down.
 import { getStore } from "@netlify/blobs";
 
-const VERSION = "6.9";
+const VERSION = "7.0";
 const API = "https://api.anthropic.com/v1/messages";
 const DEFAULT_MODEL = "claude-sonnet-5", DEFAULT_FAST = "claude-haiku-5-5";
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });

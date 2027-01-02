@@ -11,7 +11,7 @@ Read this first before changing anything. Keep it under 150 lines and update it 
 ## Files
 | File | What |
 |---|---|
-| `index.html` | The whole app (about 6,510 lines): styles up to 973, pages and pop-ups 999–1366, script 1 1367–6472, small script 2 6473–6512 |
+| `index.html` | The whole app (about 6,800 lines): styles up to 980, pages and pop-ups 1005–1385, script 1 from 1386, small script 2 at the end. Line numbers below are of 7.14 and have moved: search the function name |
 | `sw.js` | Offline shell. Cache name `eqg-shell-vN`. Page: network first, saved copy after 3 s (`openPage`); only a real page (200 + HTML, not empty) for `/` or `/index.html` is saved; icons are best effort |
 | `netlify/edge-functions/read.js` | `/api/read`: access code, photo upload, side checks, starts the read (`rq` = request id, a repeated start gives the same job), system check. `VERSION` |
 | `netlify/functions/read-background.mjs` | The long AI read (background function, up to 15 min) |
@@ -22,11 +22,11 @@ Read this first before changing anything. Keep it under 150 lines and update it 
 
 ## Pages (`<section id="page-…">`, switched by `show(p)` / `go(p)`)
 analyze (home, 999) · criteria (1068) · enhanced (1105) · omi (1119) · bbb (1125) · rhythms (1152) · pathway (1170) · learning (1191).
-Removed in 7.12–7.13 (ChatGPT): calculators page, Learn ECG and the footer. Line numbers move: search the function name.
-Pop-ups ("sheets", `sheetOpen(id)` 1394, one at a time; `sheetOnClose` tells a waiter it was closed): sexSheet, ageSheet, laySheet (printout
-layout, monitor picker: LIFEPAK 15 / corpuls / Other), prSheet (photo check), setSheet (Settings), nameSheet, codeSheet. Camera: `cam*` / `gc*`.
-**Photo check (7.13, `__egReview` 1718):** before a reading the photos go through an online check and the crew says if they are one ECG,
-different ECGs (only the latest is read) or not sure. If the online check fails the crew can check the photos by hand and go on (7.14).
+Removed in 7.12–7.13 (ChatGPT): calculators page, Learn ECG, the footer (7.15: one version line `#verLine` at the end of Analyze).
+Pop-ups ("sheets", `sheetOpen(id)`, one at a time; `sheetOnClose` tells a waiter it was closed): sexSheet, ageSheet, laySheet (layout, monitor
+picker: LIFEPAK 15 / corpuls / Other), prSheet (photo check), setSheet, nameSheet, codeSheet. Camera: `cam*` / `gc*`.
+**Photo check (7.13, `__egReview`):** before a reading the photos go through an online check and the crew says if they are one ECG, different
+ECGs (only the latest is read) or not sure. If the check fails the crew can check the photos by hand and go on (7.14).
 
 ## How a reading works (script 1)
 1. Photos: `shrinkAll` (1611) makes ≤1568 px JPEGs, uploads once per patient.
@@ -58,8 +58,13 @@ different ECGs (only the latest is read) or not sure. If the online check fails 
   `blockRecordings`: stop only when the readers really name different photos; the leads over the cut-off are then named. `compareGroups`
   (4663): when two YES reads agree. `monFlags` (4203) reads the monitor's wording over a comma or a line break. `rateConflict` (2847) /
   `reconcileRhythm` (3792): different rhythms → the treatment lines of each. `sheetClose`: a second tap on the same spot is ignored.
+- **7.15 (Part 2):** `monFlags`: `negAt` / `openAt` (negation right at the word; "cannot be ruled out" = soft note). `serialNamed`: more wordings
+  of two recordings. `qrsSign` / `qrsLim`: "<120 ms" is a limit. `applyDevice`: rhythm clash → device rule by QRS width. `headline` wraps
+  `headline0`. `stjWait` in `checkingNo`. `abWords` (button name in status lines), `crewErr` (plain errors). Review: `turn` + `turnedCopy` +
+  `readList` (Turn turns the photo that is read), `preUpload` / `dropPre`, `lastCheck` (answer kept 10 min), `lateAnswer`, `stillRefused`,
+  `s.older`, `s.oneCheck`. `render` → `showStop`. `window.__camBack`. New patient: `undoSnap` / `#undoBar` (Undo through `restoreSession`).
 - Pixel digitizer `DG` (2721): test mode only, off by default, never used for decisions.
-- Test hooks on `window`: `__last()`, `__einthoven`, `__monFlags`, `__headline`, `__handover`, `__sysCheck`, `__page`, `goPage`.
+- Test hooks on `window`: `__last()`, `__einthoven`, `__monFlags`, `__serialNamed`, `__headline`, `__handover`, `__sysCheck`, `__page`, `goPage`.
 
 ## Rules of the reading logic (never weaken these)
 - Thresholds: V2–V3 ≥2.5 mm men <40, ≥2 mm men ≥40, ≥1.5 mm women; other leads ≥1 mm; two contiguous leads. LVH or LBBB/paced → standard criteria do not apply → consult / Sgarbossa.
@@ -79,6 +84,9 @@ different ECGs (only the latest is read) or not sure. If the online check fails 
 - Monitor statements: negation counts only inside its own clause (`monFlags`); statements of both Double-check readers are kept.
 - 7.14: a lead that could not be read → consult, never NO. Monitor "ST elevation … injury / infarct" (commas or a line break) is a STEMI
   statement; with "consider / possible / old" it is a note only (`steInjury`). A reading that had to stop names the leads over the cut-off and says call UMOC. Words: "2 reads agree on ST findings".
+- 7.15: "Probably / Possibly normal ECG" = monitor normal. "Cannot be ruled out / not excluded" = soft note, never silence. Nothing is READ
+  before Confirm (only photo check + upload). "Different patients" is never worked around, also when it arrives late before Confirm. Turn in
+  the review = the turned photo is read. Undo after New patient only onto an empty page.
 - 7.11: Double-check YES from the photo needs BOTH readers (none alone, or one measured the leads and did not find it → consult).
   Another criterion replaces a weak standard pair only with the same margin on its own leads, never (iv). Rates that differ by
   more than 10/min: alerts use the higher, no rate is chosen. No read is sent without age and sex. A review is saved only
@@ -90,36 +98,30 @@ different ECGs (only the latest is read) or not sure. If the online check fails 
 
 ## Server and settings (Netlify environment variables — values are secret, never in code or chat)
 `ANTHROPIC_API_KEY` (create with Expires: Never) · `APP_ACCESS_CODE` · `ADMIN_CODE` · `CLAUDE_MODEL` (main reader) · `CLAUDE_FAST_MODEL` (optional) · `CLAUDE_ORIENT_MODEL` (second checker) · `CLAUDE_EFFORT` (thorough read) · `CLAUDE_FAST_EFFORT` (first read). Never send `temperature`, `top_p` or `top_k` to the API (400 error).
-Netlify Blobs stores: `ecg-jobs` (photos about 45 min, results 3 h), `ecg-learning`, `ecg-usage`.
-`SRV_NEED` in index.html must match `VERSION` in read.js when the app needs new server features.
+Netlify Blobs stores: `ecg-jobs` (photos about 45 min, results 3 h), `ecg-learning`, `ecg-usage`. `SRV_NEED` (index.html) = the lowest read.js `VERSION` the app needs.
 
 ## Saved on the phone (localStorage, through `store.get/set`, line 1375)
-`eqg-code` access code · `eqg-name` medic name · `eqg-layout` · `eqg-paper` · `eqg-sections` (Settings switches) ·
-`eqg-fold` · `eqg-dbl` · `eqg-dev` · `eqg-isadmin` · `eqg-trash` (reads still to delete) · `eqg-sess` (age, sex, last result,
-up to 3 h). IndexedDB keeps the current photos (up to 3 h) and the same-photo cache `readcache` (12 h). So the
-phone DOES hold the last photos and result for a few hours; New patient clears the session (not yet the cache).
+`eqg-code` access code · `eqg-name` medic name · `eqg-layout` · `eqg-paper` · `eqg-sections` (Settings switches) · `eqg-fold` · `eqg-dbl` ·
+`eqg-dev` · `eqg-isadmin` · `eqg-trash` (reads still to delete) · `eqg-sess` (age, sex, last result, up to 3 h). IndexedDB keeps the current
+photos (up to 3 h) and the same-photo cache `readcache` (12 h). New patient clears the session (7.15: kept in memory 6 s for Undo), not the cache.
 
 ## Look
-- Phone first (about 360–430 px). Small-phone rules at 320/370/380 px. Light theme only (`data-theme="light"`).
+- Phone first (360–430 px; small-phone rules at 320/370/380 px). Light theme only. No generic coloured accent strips on cards: colour only where it means something (red = meets threshold).
 - Tokens in `:root`: `--card --ink --soft --line --field --accent --crit --warn --ok`. Helpers: `el(tag,class,text)`, `card()`, `fcard()`, `list()`.
-- No generic coloured accent strips on cards. Colour only where it means something (red = meets threshold).
 
 ## Tests (made-up data only: scripted AI answers, synthetic picture, no key, no internet)
 - All: `node tests/<name>.test.mjs [.] [filter]`. Groups and filters: `tests/README.md`. First page test set: `browser` (`PREVIEW=1` saves pictures).
 - Server and offline: `server`, `sw`, `lessons`. Bugs by round: `safety` (HB 31 Dec) · `critical`, `high` (ChatGPT check 1) · `round2`, `part2`,
-  `recheck3` (check 2; "??" lines are owner questions) · `part1_714` (2 Jan 2027, 2 Critical + 9 High, H07, H38, X1–X3).
-- ChatGPT's own tests (7.12–7.13): `rules-*`, `decision71*`, `photo-*`, `monitor-picker`, `onset*`, `recovery712`, `pages712` …
-  `qa/chatgpt-*/` hold the scripts and lists of its two checks.
-- `tests/harness.mjs` — `start()` → `open(scenario)`, `analyze(page, age, sex)`, `settle(page)`; `report({...})` builds a scripted AI answer. Use it for new tests and for helper agents.
-- Needs `playwright` (`cd tests && npm i`, or `NODE_PATH` to a global install). Output: `tests/out/` (ignored).
-- Flash mode (full CPST on GitHub, 16 computers): 312 tests listed in `ci/cpst.json`; push the work branch to `cpst`
-  with `git push -f origin <branch>:refs/heads/cpst` and `[skip netlify]` in the commit message. Only the `result`
-  job counts. Never delete or weaken a test to get green.
-- The tests cannot reach the real AI service. After a deploy: Settings → Run system check on a real phone.
+  `recheck3` (check 2; "??" = owner questions) · `part1_714` (2 Critical + 9 High, H07, H38, X1–X3) · `part2_715` (Medium and Low, 27 cases).
+- ChatGPT's own tests (7.12–7.13): `rules-*`, `decision71*`, `photo-*`, `monitor-picker`, `onset*`, `recovery712`, `pages712` … (`qa/chatgpt-*/`).
+- `tests/harness.mjs` — `start()` → `open(scenario)`, `analyze(page, age, sex)`, `settle(page)`; `report({...})` builds a scripted AI answer.
+- Needs `playwright` (`cd tests && npm i`, or `NODE_PATH`). Output: `tests/out/` (ignored). No real AI service in tests: after a deploy run Settings → Run system check on a real phone.
+- Flash mode (full CPST on GitHub, 16 computers): 339 tests listed in `ci/cpst.json`; push the work branch to `cpst` with `git push -f origin
+  <branch>:refs/heads/cpst` and `[skip netlify]` in the commit message. Only the `result` job counts. Never delete or weaken a test to get green.
 
 ## Release steps
 1. Bump `APP_VERSION` and add a `CHANGELOG` entry (5788) — every change gets its own version and entry.
-2. Server change: bump `VERSION` in read.js (and `SRV_NEED` if the app needs it).
+2. Server change: bump `VERSION` in read.js (7.0 now; `SRV_NEED` stays 6.8 until the app needs more).
 3. Shell change (icons, manifest, sw): bump `CACHE` in `sw.js`. The page itself is fetched network-first.
 4. Run all tests (or flash mode). Write "✅ CPST passed" only when everything passed.
 5. Commit, and push to `main` **only when Jim says upload**. Netlify deploys in 1–2 minutes.
@@ -136,13 +138,12 @@ phone DOES hold the last photos and result for a few hours; New patient clears t
 - Never share the API key in chat, WhatsApp or email. It only goes in Netlify.
 
 ## Open items
-- **7.12–7.13.4 were made by ChatGPT (PRs 2–7).** Check of 2 Jan 2027 (`qa/atc/2027-01-02-0530/report.md`): 2 Critical, 9 High fixed in
-  v7.14 (Part 1); 12 Medium and 13 Low left (Part 2, only after Jim's OK). The red TESTING ONLY notice stays until an independent
-  check is clean and Jim says remove it. Give ChatGPT the CURRENT version next time.
+- **7.12–7.13.4 were made by ChatGPT (PRs 2–7).** Check of 2 Jan 2027 (`qa/atc/2027-01-02-0530/report.md`): 2 Critical + 9 High fixed in
+  v7.14, the Medium and Low ones in v7.15 (A7 left to the owner; helper D's list of "unclear wording" was not on file). The red TESTING ONLY
+  notice stays until an independent check is clean and Jim says remove it. Give ChatGPT the CURRENT version next time.
 - Owner / protocol decisions open: under-16 → consult; 0.75–0.99 mm limb leads plain NO; repo public + `publish="."`; camera guide
   and the patient sticker; H38–H41, H45, H47, H55, H57 (clinical wording); extra leads exactly at their cut-off on a doubtful
   tracing (YES today); De Winter range (−1 to −3.5, any upright T) vs its reference text; Wellens with ST −0.5; a second read that
   rates the tracing "not measurable" after a first YES (YES "not double-checked" today).
-- Not done: `@netlify/blobs` is ^8.1.0 (two copies of a start request at the very same moment can still make two jobs; needs
-  version 10, untested); a confirmed answer cannot be changed after its reading left the newest 2,000.
-- Older ideas: analysis server for the ADCDA app's ECG page, validation page, reading from the ePCR. Left from 31 Dec: see that report.
+- Not done: `@netlify/blobs` is ^8.1.0 (two start requests at the very same moment can still make two jobs; needs version 10, untested); a
+  confirmed answer cannot be changed after its reading left the newest 2,000. Older ideas and what was left on 31 Dec: see that report.

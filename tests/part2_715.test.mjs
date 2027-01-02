@@ -640,6 +640,83 @@ kase("X4", "review", "after 'possible different patients': a Retake and a failed
     } finally { await o.ctx.close(); } }
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// GROUP 4 · small ones
+// ---------------------------------------------------------------------------------------------------------------------
+kase("B6", "small", "server file: its version number is raised to 7.0; the app still needs 6.8 only", async (ok) => {
+  const sv = await serverReview(CHK(), CHK()), html = fs.readFileSync(path.join(APP || ROOT, "index.html"), "utf8");
+  ok("the server answers version 7.0 (before: 6.9 for two different files)", sv.ver === "7.0", "version " + sv.ver);
+  ok("the app still asks for server 6.8 or newer (SRV_NEED is not raised)", /const SRV_NEED="6\.8"/.test(html), (html.match(/const SRV_NEED="[^"]*"/) || [""])[0]);
+  const o = await h.open(Object.assign({ fast: F({}), ver: "6.9" }, PHONE));
+  try { await o.page.waitForTimeout(1500); const st = await statusOf(o.page), all = await o.page.evaluate(() => document.body.innerText);
+    ok("control: a phone that still talks to the 6.9 server shows no 'server files are older' warning", !/server files are older/i.test(st + all), short(st, 80));
+  } finally { await o.ctx.close(); }
+});
+kase("C10", "small", "each result starts with a short red 'TESTING ONLY' line, in the same red block as the warning (one block, not two)", async (ok) => {
+  const red = (page) => page.evaluate(() => { const a = [...document.querySelectorAll("#report .testonly")]; return { n: a.length, text: a.map((e) => e.innerText.replace(/\s+/g, " ")).join(" || "), first: !!a[0] && (() => { const box = document.querySelector("#report .stemi, #report .pt-block, #report .card"); return !box || !!(a[0].compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING); })(), head: a[0] && a[0].firstElementChild ? a[0].firstElementChild.tagName + ":" + a[0].firstElementChild.textContent : "" }; });
+  const [a, b, c] = await all(
+    () => quick(one(F({})), 55, "Male", red), () => quick(one(F({ L: INF })), 55, "Male", red),
+    () => quick(one(F({ L: nul() })), 55, "Male", red));
+  ok("NO result: one red block at the top of the result, above the answer box; it starts with 'TESTING ONLY' and goes on with 'Do not act on this answer'", a.x.n === 1 && a.x.first && a.x.head === "B:TESTING ONLY" && /^TESTING ONLY Do not act on this answer\. It can be wrong\./.test(a.x.text), a.x.text);
+  ok("YES result: the same one block", b.x.n === 1 && b.x.first && /^TESTING ONLY Do not act on this answer/.test(b.x.text) && isYes(b), b.x.n + " block · " + short(b.x.text, 60));
+  ok("'No reading' result: the same one block", c.x.n === 1 && /^TESTING ONLY Do not act/.test(c.x.text), c.x.n + " block · " + short(c.x.text, 60));
+  const o = await h.open(Object.assign({ fast: F({}) }, PHONE)); const top = await o.page.evaluate(() => { const e = document.querySelector("#page-analyze [data-testonly]"); return e ? e.innerText.replace(/\s+/g, " ").slice(0, 60) : ""; }); await o.ctx.close();
+  ok("control: the red 'TESTING ONLY' notice at the top of the Analyze page is still there", /^TESTING ONLY Do not use this app's answers/.test(top), top);
+});
+kase("FOOT", "small", "the Analyze page shows one small line at the bottom: app version, protocol version, 'not yet signed off'", async (ok) => {
+  const o = await h.open({ fast: F({}), viewport: { width: 360, height: 780 } }); const page = o.page;
+  try { const f = await page.evaluate(() => { const e = document.getElementById("verLine"); if (!e) return null; const sec = document.getElementById("page-analyze"), r = e.getBoundingClientRect(); return { text: e.textContent, inPage: sec.contains(e), last: sec.lastElementChild === e, shown: r.width > 0 && r.height > 0, cut: e.scrollWidth > e.clientWidth + 1, size: parseFloat(getComputedStyle(e).fontSize), lines: Math.round(r.height / parseFloat(getComputedStyle(e).lineHeight)), ver: (document.body.innerHTML.match(/APP_VERSION="([^"]+)"/) || [])[1] }; });
+    ok("the line is there, at the end of the Analyze page", !!f && f.inPage && f.last && f.shown, f ? f.text : "no such line");
+    ok("it names the app version, the protocol version (V1.0 – 03/2025) and 'not yet signed off'", !!f && new RegExp("App v" + String(f.ver).replace(".", "\\.")).test(f.text) && /Protocol V1\.0 – 03\/2025/.test(f.text) && /not yet signed off/.test(f.text), f ? f.text : "");
+    ok("it is ONE small line of text at 360 px (under 13 px), not cut off", !!f && f.size < 13 && !f.cut && f.lines === 1, f ? f.size + " px · " + f.lines + " line(s)" : "");
+    await page.evaluate(() => window.goPage("criteria")); await page.waitForTimeout(300);
+    ok("control: it belongs to the Analyze page only (not shown on the Criteria page)", await page.evaluate(() => { const e = document.getElementById("verLine"); return !!e && e.getClientRects().length === 0; }), "hidden on Criteria");
+  } finally { await o.ctx.close(); }
+});
+kase("D8", "small", "New patient: a bar 'Cleared · Undo' for 6 seconds; Undo brings back that patient only, and only onto an empty page", async (ok) => {
+  const state = (page) => page.evaluate(() => { const d = window.__last && window.__last(); const bar = document.getElementById("undoBar"); return { age: document.getElementById("age").value, sex: document.getElementById("sex").value, thumbs: document.querySelectorAll("#thumbs .thumb").length, shown: !document.getElementById("report").hidden, dec: d && d.stemi ? d.stemi.decision : "", rid: d ? d._rid : "", h: d ? JSON.stringify(d._h || null) : "", pt: d && d._pt ? d._pt.age + d._pt.sex : "", bar: !!bar && !bar.hidden, barText: bar ? bar.innerText.replace(/\s+/g, " ") : "", sheet: [...document.querySelectorAll(".sheet")].filter((x) => !x.hidden).length, status: document.getElementById("status").textContent }; });
+  const newPt = async (page) => { await page.evaluate(() => document.getElementById("clearBtn").click()); await page.waitForTimeout(350); };
+  const readOne = async (page, age, sex, file) => { await patient(page, age, sex); await page.setInputFiles("#fileInput", file || PHOTO); await ready(page); await page.click("#analyzeBtn"); await done(page); await quiet(page); await page.waitForTimeout(700); };
+  { const o = await h.open(Object.assign({ q: { fast: [F({ L: INF }), F({})] }, fast: F({}), thorough: F({ L: INF }) }, PHONE)); const page = o.page; let dialogs = 0; page.on("dialog", (d) => { dialogs++; d.dismiss().catch(() => {}); });
+    try { await readOne(page, 55, "Male"); const a = await state(page);
+      await newPt(page); const b = await state(page);
+      ok("New patient: everything is cleared at once, no question (no pop-up, no browser dialog)", b.age === "" && b.sex === "" && b.thumbs === 0 && !b.shown && b.sheet === 0 && dialogs === 0, JSON.stringify({ age: b.age, thumbs: b.thumbs, shown: b.shown }));
+      ok("a small bar 'Cleared · Undo' is shown", b.bar && /^Cleared Undo$/.test(b.barText), b.barText);
+      await page.click("#undoBtn"); await page.waitForFunction(() => !document.getElementById("report").hidden, null, { timeout: 15000 }).catch(() => {}); await quiet(page); const c = await state(page);
+      ok("Undo: age, sex, the photo and the result of that patient are back (YES, same read number, same photo fingerprint)", c.age === "55" && c.sex === "Male" && c.thumbs === 1 && c.shown && c.dec === "met" && a.dec === "met" && c.rid === a.rid && c.h === a.h && c.pt === "55Male", JSON.stringify({ age: c.age, sex: c.sex, thumbs: c.thumbs, dec: c.dec, rid: c.rid }));
+      ok("the bar is gone and the status says the patient is back", !c.bar && /The patient is back/.test(c.status), c.status);
+      // a second patient; Undo after New patient brings back THIS one, never the first
+      await newPt(page); await page.waitForTimeout(200); await readOne(page, 30, "Female", (await pages(page, 1))[0]); const d = await state(page);
+      await newPt(page); await page.click("#undoBtn"); await page.waitForFunction(() => !document.getElementById("report").hidden, null, { timeout: 15000 }).catch(() => {}); await quiet(page); const e = await state(page);
+      ok("second patient (30 F, another photo, NO), New patient, Undo: the SECOND patient is back, not the first", e.age === "30" && e.sex === "Female" && e.dec === "not_met" && e.rid === d.rid && e.h === d.h && e.h !== a.h && e.pt === "30Female", JSON.stringify({ age: e.age, dec: e.dec, same: e.rid === d.rid }));
+      // the bar goes away by itself
+      await newPt(page); const f1 = await state(page); await page.waitForTimeout(6500); const f2 = await state(page);
+      ok("the bar disappears after 6 seconds, and then nothing can be brought back", f1.bar && !f2.bar && f2.thumbs === 0 && !f2.shown, "bar at once: " + f1.bar + " · after 6.5 s: " + f2.bar);
+    } finally { await o.ctx.close(); } }
+  // Undo never puts two patients together: it does nothing once something of a new patient is on the page
+  const [g, k, m] = await all(
+    async () => { const o = await h.open(Object.assign({ fast: F({ L: INF }) }, PHONE)); const page = o.page; try { await readOne(page, 55, "Male"); await newPt(page); await setAge(page, 40); const bar = (await state(page)).bar; await page.evaluate(() => document.getElementById("undoBtn").click()); await page.waitForTimeout(1500); return { bar, st: await state(page) }; } finally { await o.ctx.close(); } },
+    async () => { const o = await h.open(Object.assign({ fast: F({ L: INF }) }, PHONE)); const page = o.page; try { await readOne(page, 55, "Male"); await newPt(page); await patient(page, 40, "Female"); await page.setInputFiles("#fileInput", (await pages(page, 1))[0]); await page.waitForTimeout(600); const bar = (await state(page)).bar; await page.evaluate(() => document.getElementById("undoBtn").click()); await page.waitForTimeout(1500); return { bar, st: await state(page) }; } finally { await o.ctx.close(); } },
+    async () => { const o = await h.open(Object.assign({ fast: F({}) }, PHONE)); const page = o.page; try { await patient(page, 55, "Male"); await page.evaluate(() => { const b = document.getElementById("clearBtn"); b.hidden = false; b.click(); }); await page.waitForTimeout(400); return await state(page); } finally { await o.ctx.close(); } });
+  ok("New patient, then the age of the next patient (40) is entered: the bar is gone; Undo does nothing (age stays 40, no photo, no result)", !g.bar && g.st.age === "40" && g.st.thumbs === 0 && !g.st.shown, JSON.stringify({ bar: g.bar, age: g.st.age, thumbs: g.st.thumbs, shown: g.st.shown }));
+  ok("New patient, then a photo of the next patient is added: the bar is gone; Undo does nothing (one photo, 40 F, no old result)", !k.bar && k.st.age === "40" && k.st.sex === "Female" && k.st.thumbs === 1 && !k.st.shown, JSON.stringify({ bar: k.bar, age: k.st.age, thumbs: k.st.thumbs, shown: k.st.shown }));
+  ok("control: New patient with no photo and no result on the page: no bar", !m.bar && m.age === "", "bar " + m.bar);
+});
+kase("D10", "small", "320 px wide with large text (130 %): the page does not scroll sideways", async (ok) => {
+  const run = async (fast) => { const o = await h.open({ fast, viewport: { width: 320, height: 640 } }); const page = o.page;
+    try { await page.addStyleTag({ content: "html{font-size:130% !important}body{font-size:1rem !important}" });
+      const home = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      await patient(page, 55, "Male"); await page.setInputFiles("#fileInput", PHOTO); await ready(page); await page.click("#analyzeBtn"); await done(page); await quiet(page); await page.waitForTimeout(600);
+      const r = await page.evaluate(() => { const box = document.querySelector("#report .stemi"), rv = document.querySelector("#report .rv-btns"); return { over: document.documentElement.scrollWidth - innerWidth, boxRight: box ? Math.round(box.getBoundingClientRect().right) : 0, screen: innerWidth, rv: rv ? rv.scrollWidth - rv.clientWidth : 0, big: (document.querySelector("#report .stemi .a") || {}).textContent || "" }; });
+      const pagesOver = []; for (const pg of ["criteria", "enhanced", "omi", "bbb", "rhythms", "pathway", "learning"]) { await page.evaluate((p) => window.goPage(p), pg); await page.waitForTimeout(150); const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ov > 0) pagesOver.push(pg + " +" + ov); }
+      return { home, r, pagesOver }; } finally { await o.ctx.close(); } };
+  const [a, b, c] = await all(() => run(F({ L: nul(), vis: [] })), () => run(F({ L: INF, rc: "afib", rate: 88, pm: { hr: "112" } })), () => run(F({})));
+  ok("'No reading' result: the page is as wide as the screen (before: 324 px on a 320 px screen), the answer box ends inside the screen", a.r.over <= 0 && a.r.boxRight <= a.r.screen && /No reading/.test(a.r.big), JSON.stringify(a.r));
+  ok("YES result with a rate disagreement: no sideways scrolling", b.r.over <= 0 && b.r.boxRight <= b.r.screen && /YES/.test(b.r.big), JSON.stringify(b.r));
+  ok("NO result: no sideways scrolling, and the two review buttons stay inside their card", c.r.over <= 0 && c.r.rv <= 1, JSON.stringify(c.r));
+  ok("control: the empty Analyze page and the seven reference pages do not scroll sideways either", a.home <= 0 && !a.pagesOver.length && !c.pagesOver.length, "home +" + a.home + " · " + (a.pagesOver.join(", ") || "no page wider"));
+});
+
 // CASES-END
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));

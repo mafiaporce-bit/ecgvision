@@ -30,8 +30,10 @@ const names = ("APP_VERSION refreshHook store mmTxt OMNI Q_BAD RC_TXT RID_CH PRI
   "samePt cfgNow hashOf blocked LEADS EIN TC CG MIMIC_RE CONTIG TERR soloInfo readMode forceRead FP timeTxt LEAD_RE normLead " +
   "lateDone DEC_TXT lookF S arr el SESS TAB sessLive withinMs photoSave orienting readClock reEvalHook window.__settingsChanged " +
   "window.__fpCarry clearBtn.onclick").split(" ");
-// These reading helpers were added in 7.13.4 (and qrsTxt, stjWait in 7.15). Load them when testing a revision that defines them.
-for (const name of ["decimalSeconds","clearQrs","qrsTxt","stjWait"]) if (lines.some(l=>l.startsWith("  const "+name+"="))) names.push(name);
+// These reading helpers were added in 7.13.4 (and qrsTxt, stjWait, and the Undo state of New patient in 7.15). Load them when
+// testing a revision that defines them.
+for (const name of ["decimalSeconds","clearQrs","qrsTxt","stjWait","pageEmpty"]) if (lines.some(l=>l.startsWith("  const "+name+"="))) names.push(name);
+if (lines.some(l=>l.startsWith("  let undoSnap="))) names.unshift("undoSnap");
 const script = new vm.Script([...new Set(functions),...names].map(block).join("\n"));
 const wait = () => new Promise(resolve => setImmediate(resolve));
 function gate() {

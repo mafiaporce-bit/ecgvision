@@ -132,7 +132,11 @@ textarea{min-height:64px;resize:vertical}
 .notice{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--warn-bg);border-left:5px solid var(--warn);font-size:.92rem}
 
 /* Report */
-.rep{display:grid;gap:12px;margin-top:16px}
+.rep{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:16px}
+.rep>*{min-width:0}
+/* 7.15 (D10): a narrow phone with large text: these parts wrap inside their box (before, they made the whole page scroll sideways) */
+.rv-btns,.hd-conf .row{flex-wrap:wrap}
+.hd-stat .l,.hd-stat .v,.hd-conf .l{overflow-wrap:anywhere}
 .stemi{border-radius:20px;padding:16px;color:#fff}
 .stemi.met{background:#C3283A}
 .stemi.met.pending{background:linear-gradient(160deg,#B4495A,#8E2F3E)}
@@ -321,6 +325,10 @@ nav.bottom button[aria-current="page"]{color:var(--accent);font-weight:700}
 
 .imghint{font-size:.8rem;color:var(--soft);margin:10px 0 0}
 /* Patient safety notice on every result. */
+.verline{grid-column:1/-1;margin:14px 4px 4px;font-size:.72rem;line-height:1.4;color:var(--soft);text-align:center;overflow-wrap:anywhere}
+.undobar{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:21;display:flex;align-items:center;gap:14px;max-width:92vw;background:#222;color:#fff;padding:8px 10px 8px 16px;border-radius:12px;font-weight:500}
+.undobar[hidden]{display:none}
+.undobar button{border:0;border-radius:9px;background:#fff;color:#222;font:inherit;font-weight:700;padding:8px 14px;cursor:pointer}
 .testonly{background:#A81C2F;color:#fff;border-radius:20px;padding:14px 16px;margin:0 0 12px;grid-column:1/-1}
 #page-analyze>.testonly{position:relative;z-index:2;margin-top:-46px;box-shadow:0 10px 24px rgba(20,30,45,.22)}#page-analyze>.testonly+.toprow.float{margin-top:0!important}
 .testonly b{display:block;font-size:1.06rem;margin:0 0 4px}.testonly p{margin:0;line-height:1.45}.testonly a{color:#fff;font-weight:800;white-space:nowrap}
@@ -1063,6 +1071,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     <a class="nowait" href="tel:+97125048555" target="_blank" rel="noopener" data-call aria-label="STEMI on the monitor? Call UMOC now on 02 504 8555. Don't wait for this app."><span class="nw-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></span><span class="nw-tx"><b>STEMI on the monitor?</b><small>Don't wait · Call UMOC <strong>02 504 8555</strong></small></span><span class="nw-num">Call</span></a>
   </div>
   <div class="rep" id="report" hidden aria-live="polite"></div>
+  <p class="verline" id="verLine"></p>
 </section>
 
 <!-- STANDARD CRITERIA -->
@@ -1364,6 +1373,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     <h3>Latest activity</h3><div id="usEvs"></div>
   </div>
 </div>
+<div class="undobar" id="undoBar" role="status" hidden><span>Cleared</span><button type="button" id="undoBtn">Undo</button></div>
 <nav class="bottom" aria-label="Main">
   <button data-go="analyze" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2-6 4 12 2-6h8"/></svg>Analyze</button>
   <button data-go="criteria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Criteria</button>
@@ -1375,7 +1385,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 (function(){
   // ===== Protocol version stamp: edit these three lines when the protocol is reviewed =====
   const PROTOCOL={name:"STEMI PPCI Pathway V1.0 – 03/2025 (UMOC & ADCDA) · ESC 2023 activation criteria",reviewedBy:"Not yet signed off",reviewDate:""};
-  const APP_VERSION="7.14";
+  const APP_VERSION="7.15";
   const $=id=>document.getElementById(id);
   let refreshHook=null,reEvalHook=null;const lastReportRef=()=>{try{return lastReport;}catch(e){return null;}};
   const root=document.documentElement;
@@ -1419,7 +1429,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     updThr();gate();if(reEvalHook)reEvalHook();
   }
   function patientOK(){return !!($("age").value&&$("sex").value);}
-  function gate(){const ok=patientOK();$("drop").classList.toggle("locked",!ok);$("camInput").disabled=!ok;$("camBtn").disabled=!ok;$("fileInput").disabled=!ok;if(!ok)$("analyzeBtn").disabled=true;else if(refreshHook)refreshHook();}
+  function gate(){try{window.__undoCheck&&window.__undoCheck();}catch(e){}const ok=patientOK();$("drop").classList.toggle("locked",!ok);$("camInput").disabled=!ok;$("camBtn").disabled=!ok;$("fileInput").disabled=!ok;if(!ok)$("analyzeBtn").disabled=true;else if(refreshHook)refreshHook();}
   $("stamp").onclick=()=>{if(!$("age").value)$("ageBtn").click();else $("sexBtn").click();};
   $("sexBtn").onclick=()=>{syncPick();sheetOpen("sexSheet");};
   document.querySelectorAll(".sexopt").forEach(b=>b.onclick=()=>{$("sex").value=b.dataset.sex;window.__claim&&window.__claim();syncPick();sheetClose();if(!$("age").value)setTimeout(()=>$("ageBtn").click(),180);});
@@ -2928,6 +2938,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   window.addEventListener("offline",()=>toast("No signal. Reference pages and the UMOC call still work."));
   window.addEventListener("online",()=>toast("Back online. ECG analysis is available again."));
   // ---------- Protocol stamp ----------
+  // 7.15: one small line at the bottom of the Analyze page (the footer was removed in 7.12): app version, protocol, sign-off
+  try{$("verLine").textContent="App v"+APP_VERSION+" · Protocol "+((/V[\d.]+\s*–\s*\d\d\/\d{4}/.exec(PROTOCOL.name)||[PROTOCOL.name.split(" · ")[0]])[0])+" · "+(PROTOCOL.reviewDate&&!/^not yet/i.test(PROTOCOL.reviewedBy)?"signed off by "+PROTOCOL.reviewedBy+", "+PROTOCOL.reviewDate:"not yet signed off");}catch(e){}
   document.querySelectorAll("[data-stamp]").forEach(e=>{e.textContent="";const b=document.createElement("b");b.textContent="Protocol: ";e.append(b,PROTOCOL.name,document.createElement("br"),"Reviewed by: ");const r=document.createElement("span");r.textContent=PROTOCOL.reviewedBy+(PROTOCOL.reviewDate?" on "+PROTOCOL.reviewDate:"");if(/not yet/i.test(PROTOCOL.reviewedBy))r.className="unsigned";e.append(r," · App v"+APP_VERSION);});
   // ---------- Call links: open the phone dialer ----------
   document.querySelectorAll("[data-call]").forEach(a=>a.addEventListener("click",()=>{
@@ -3046,6 +3058,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function setStatus(t,o={}){t=abWords(t);statusEl.className="status"+(o.err?" err":"");statusEl.textContent="";if(o.pulse){const s=document.createElement("span");s.className="pulse";statusEl.appendChild(s);}statusEl.append(t);}
   function refresh(){setTimeout(prewarm,0);sessPatient();const unchecked=files.some(f=>!window.__cleared(f));baseDisabled=busy||!patientOK()||!files.length||!sample||!imagesOK||unchecked;upUI();clearBtn.hidden=busy||(!files.length&&report.hidden);$("imgCount").textContent=files.length?files.length+" of "+maxCount+" photos":"No image yet";window.__egReview?.sync();}
   function addFiles(list){
+    try{undoHide();}catch(e){}
     if(!patientOK()){setStatus("Enter age and sex first.",{err:true});return;}
     const ok=[...list].filter(f=>/^image\//.test(f.type));
     if(!ok.length){setStatus("That file isn't an image. Use a JPEG, PNG or WebP photo.",{err:true});return;}
@@ -5833,10 +5846,37 @@ ${dyn}`;}
       else if(e.ev==="error")sp.append("Reading failed"+(e.d&&e.d.msg?" ("+e.d.msg+")":""));
       else if(e.ev==="analyze")sp.append("Started a "+(e.d&&e.d.mode==="thorough"?"thorough ":"")+"reading"+(e.d&&e.d.double?" (double-check)":""));
       else sp.append(EVT[e.ev]||e.ev);row.appendChild(sp);ev.appendChild(row);});}
-  clearBtn.onclick=()=>{fileEpoch++;window.__egReview?.reset();if(busy&&ctl){changedStop=true;try{ctl.abort();}catch(e){}}bgCancel();lookCancel();zoomCache=null;dropUpload();sessClear();
+  // 7.15 (D8): New patient clears at once, without a question, as before. When photos or a result were there, a small bar
+  // "Cleared · Undo" is shown for 6 seconds. Undo puts back what the phone had saved for THAT patient (age, sex, device
+  // setting, photos, result) through the same path as opening the app again (restoreSession: a result comes back only with
+  // the photos of the same fingerprints). It works only while the page is still empty: once an age, a sex or a photo of a
+  // new patient is there, Undo does nothing, so two patients can never be put together.
+  let undoSnap=null,undoT=0;
+  function undoHide(){clearTimeout(undoT);undoSnap=null;$("undoBar").hidden=true;}
+  const pageEmpty=()=>!busy&&!files.length&&!lastReport&&!$("age").value&&!$("sex").value;
+  clearBtn.onclick=()=>{
+    const had=files.length>0||(!!lastReport&&!report.hidden);let keep=null;
+    try{const o=sessGet(),mine=!(o.owner&&o.owner!==TAB&&sessLive(o));
+      if(had&&mine&&o.at){o.pend=null;keep={sess:JSON.stringify(o),photos:idb.get("photos")};}}catch(e){keep=null;}
+    fileEpoch++;window.__egReview?.reset();if(busy&&ctl){changedStop=true;try{ctl.abort();}catch(e){}}bgCancel();lookCancel();zoomCache=null;dropUpload();sessClear();
     files=[];renderThumbs();report.hidden=true;report.textContent="";lastReport=null;
     $("age").value="";$("sex").value="";$("notes").value="";syncPick();window.__cxReset&&window.__cxReset();
     setStatus("Enter age and sex, then add an ECG image.");refresh();window.scrollTo({top:0});
+    undoHide();if(keep){undoSnap=keep;$("undoBar").hidden=false;undoT=setTimeout(undoHide,6000);}
+  };
+  // the bar goes away as soon as an age or a sex of the next patient is entered (gate() runs on every change of the two)
+  window.__undoCheck=()=>{if(undoSnap&&($("age").value||$("sex").value))undoHide();};
+  ["age","sex"].forEach(id=>$(id).addEventListener("change",()=>window.__undoCheck()));
+  $("undoBtn").onclick=async()=>{const u=undoSnap;undoHide();if(!u)return;
+    const late=()=>toast("Undo is not possible any more: a new patient was started.");
+    if(!pageEmpty()){late();return;}
+    let rec=null;try{rec=await u.photos;}catch(e){}
+    if(!pageEmpty()){late();return;}
+    try{localStorage.setItem(SESS,u.sess);}catch(e){return;}
+    if(rec)await idb.set("photos",rec);
+    if(!pageEmpty()){sessClear();late();return;}
+    try{await restoreSession();}catch(e){}
+    setStatus(lastReport&&!report.hidden?"The patient is back: age, sex, photos and the result.":files.length?"The patient is back: age, sex and photos. Tap Analyze ECG.":"Age and sex are back.");refresh();
   };
 
   const S=x=>x==null?"":String(x);
@@ -6006,6 +6046,21 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
+    {v:"7.15",d:"2 Jan 2027",t:"Fixes after the check of versions 7.12 to 7.13.5 (part 2)",i:[
+      "Monitor statement: 'Probably normal ECG' and 'Possibly normal ECG' count as the monitor's Normal ECG (a YES from the photo then becomes Consult UMOC). 'Not consistent with STEMI', 'STEMI: negative' and 'Acute MI not suspected' are read as negative. 'Acute MI cannot be ruled out' gives a note to look at the paper.",
+      "Two recordings described in words ('Image 2 is a later recording', '20 minutes after page 1', two dates, ECGs before and after treatment) stop the reading and name the leads with ST elevation. The start and end time of one strip no longer stops it.",
+      "A QRS width written as '<120 ms' is under 120, no longer 120. With a pacemaker or ICD set, the answer no longer depends on which of two reads answers first.",
+      "When two reads name different rhythms, the headline names both. The handover says 'Rates disagree: 88 or 112/min, check the monitor'.",
+      "No NO is shown while the printed STJ table is still being checked: the box says 'Checking…' until that check has answered.",
+      "Review photos: Turn now turns the photo that is read, not only the preview. Picking an ECG that is earlier by the printed times gives a warning with both times. When only one online check answers, its layout, speed and gain are filled in, marked 'one check only'.",
+      "Review photos: the upload starts while the review is open, so the reading starts sooner after Confirm. Nothing is read before Confirm. Opening the review again within 10 minutes does not run the online check again.",
+      "After 'possible different patients' there is no way around the online check while one of those photos is still there. Such an answer also counts when it arrives late, before Confirm.",
+      "A result that is a stop ('different patients', 'different recordings') is scrolled into view. Back in the camera guide asks 'Keep photos / Discard' instead of losing the pages.",
+      "New patient: a bar 'Cleared · Undo' is shown for 6 seconds. Undo brings back the age, sex, photos and result of that patient, only while nothing new was entered.",
+      "Plain words for errors the crew cannot fix ('Tell the app owner: error 401'). Status lines name the button that is on screen. Text that was cut off on small phones is shown in full. No sideways scrolling at 320 px with large text.",
+      "Each result starts with 'TESTING ONLY' in its red box. The Analyze page shows the app version, the protocol and 'not yet signed off' at the bottom.",
+      "The red 'TESTING ONLY' notice stays."
+    ]},
     {v:"7.14",d:"2 Jan 2027",t:"Fixes after the check of versions 7.12 to 7.13.5 (part 1)",i:[
       "Monitor statement: lines such as 'ST elevation, anterior injury' or 'ST elevation, consistent with acute injury' (with a comma, or over two lines) count again as the monitor reporting STEMI. When the photo read finds nothing, the answer is Consult UMOC, not NO. 'ST elevation, consider inferior injury' gives the note to look at those leads again.",
       "A lead value written with words ('2 mm approx', '1.5-2') is read as its number; a range counts as its lower value. A value that is not a clear number is named as not readable and never gives a plain NO.",
@@ -6472,7 +6527,7 @@ ${dyn}`;}
   $("setAll").onclick=()=>{secOn={};saveSec();renderSettings();$("setList").appendChild(renderSysCheck());$("setList").appendChild(renderUsage());$("setList").appendChild(renderChangelog());if(lastReport&&!report.hidden)applySections(lastReport);};
 
   // 7.7: the same notice on top of every result, so it is seen together with the YES / NO.
-  function testOnly(){const n=el("div","testonly");n.setAttribute("role","note");n.appendChild(el("p",null,"Do not act on this answer. It can be wrong. Follow the STEMI protocol, read the paper ECG and call UMOC."));return n;}
+  function testOnly(){const n=el("div","testonly");n.setAttribute("role","note");n.appendChild(el("b",null,"TESTING ONLY"));n.appendChild(el("p",null,"Do not act on this answer. It can be wrong. Follow the STEMI protocol, read the paper ECG and call UMOC."));return n;}
   function render(d){
     if(LV.on)lvClose(); // the viewer contains a snapshot of the previous report
     report.textContent="";report.appendChild(testOnly());

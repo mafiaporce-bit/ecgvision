@@ -6,7 +6,8 @@
 //
 // Usage: node tests/part1_714.test.mjs [app dir|.] [C1,A1,... | group]
 //   groups: monitor (C1, C2), value (A1), pages (A3, A4), agree (A5), extra (C3), rhythm (C4), review (B1, B2), tap (D1)
-//   PAR=2 runs two cases at a time (default 2). Exit code 1 when a check fails.
+//   One case at a time, at most 2 pages open at once (PAR=2 runs two cases at a time, PAGES=4 allows four pages per case).
+//   Exit code 1 when a check fails.
 import fs from "node:fs"; import path from "node:path";
 import { start, report, lead, LEADS, PHOTO, ROOT } from "./harness.mjs";
 
@@ -51,7 +52,9 @@ async function quick(sc, age = 55, sex = "Male", fn, files) {
 const one = (f, t) => ({ fast: f, thorough: t || f });
 // Double-check: the two first readers in the order they are asked (a, b), and the third (thorough) read
 const dbl = (a, b, t) => ({ storage: DBL, q: { fast: [a, b] }, fast: a, thorough: t || a });
-const all = (...fns) => Promise.all(fns.map((f) => f()));
+// several independent readings, each in its own page, at most LIMIT pages at the same time (the results keep their order)
+const LIMIT = Number(process.env.PAGES) || 2;
+const all = async (...fns) => { const out = new Array(fns.length); let k = 0; await Promise.all(Array.from({ length: Math.min(LIMIT, fns.length) }, async () => { while (k < fns.length) { const i = k++; out[i] = await fns[i](); } })); return out; };
 const s = (r) => `${r.big || "(no result)"} | ${r.crit}`.slice(0, 110);
 const short = (t, n = 130) => String(t == null ? "" : t).replace(/\s+/g, " ").slice(0, n);
 const isYes = (r) => r.dec === "met", isNo = (r) => r.dec === "not_met" && /^NO/.test(r.big), isConsult = (r) => r.dec === "consult";
@@ -500,7 +503,7 @@ kase("D1", "tap", "double tap on 'Confirm & analyze': the second tap no longer l
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));
 if (!pick.length) { console.log("No case matches '" + WANT.join(",") + "'. Cases: " + cases.map((c) => c.id).join(", ") + ". Groups: " + GROUPS.join(", ") + "."); await h.close(); process.exit(2); }
-let i = 0; const PAR = Number(process.env.PAR) || 2, secs = {};
+let i = 0; const PAR = Number(process.env.PAR) || 1, secs = {};
 await Promise.all(Array.from({ length: PAR }, async () => { while (i < pick.length) { const c = pick[i++], t0 = Date.now(); try { await c.fn(mk(c.id)); } catch (e) { mk(c.id)("the test ran to the end", false, String((e && e.message) || e).split("\n")[0]); } secs[c.id] = Math.round((Date.now() - t0) / 1000); } }));
 pick.forEach((c) => { console.log("\n# " + c.id + " · " + c.title + " · " + secs[c.id] + " s"); (lines[c.id] || []).forEach((l) => console.log(l)); });
 await h.close();

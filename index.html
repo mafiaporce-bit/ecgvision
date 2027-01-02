@@ -1368,7 +1368,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 (function(){
   // ===== Protocol version stamp: edit these three lines when the protocol is reviewed =====
   const PROTOCOL={name:"STEMI PPCI Pathway V1.0 – 03/2025 (UMOC & ADCDA) · ESC 2023 activation criteria",reviewedBy:"Not yet signed off",reviewDate:""};
-  const APP_VERSION="7.13.5";
+  const APP_VERSION="7.14";
   const $=id=>document.getElementById(id);
   let refreshHook=null,reEvalHook=null;const lastReportRef=()=>{try{return lastReport;}catch(e){return null;}};
   const root=document.documentElement;
@@ -5762,6 +5762,17 @@ ${dyn}`;}
       sw.append(inp,el("i"));r.append(tx,sw);L.appendChild(r);});}
   // ---------- Update log (shown under Settings) ----------
   const CHANGELOG=[
+    {v:"7.14",d:"2 Jan 2027",t:"Fixes after the check of versions 7.12 to 7.13.5 (part 1)",i:[
+      "Monitor statement: lines such as 'ST elevation, anterior injury' or 'ST elevation, consistent with acute injury' (with a comma, or over two lines) count again as the monitor reporting STEMI. When the photo read finds nothing, the answer is Consult UMOC, not NO. 'ST elevation, consider inferior injury' gives the note to look at those leads again.",
+      "A lead value written with words ('2 mm approx', '1.5-2') is read as its number; a range counts as its lower value. A value that is not a clear number is named as not readable and never gives a plain NO.",
+      "Two pages of one ECG: the reading is stopped only when the readers clearly measured different recordings. A stopped reading names the leads with ST elevation and says to look at the paper and call UMOC.",
+      "Noisy tracing: two reads that both find the STEMI in the same territory count as agreeing again.",
+      "A photo of the extra leads only (V7–V9, V3R and V4R): a criterion that is met gives its answer, and the missing standard leads are named.",
+      "Rhythm: when two reads name different rhythms and one is critical, the warning stays and the treatment lines are shown under each rhythm name.",
+      "Photo review: when the online check fails or takes long, you can continue without it after you confirm one patient, one ECG, layout, speed and gain yourself. The result then says the photos were not checked online. Glare or 'not readable' is a warning: retake the photo or use it anyway.",
+      "A double tap on a pop-up button no longer opens another page: taps are ignored for a short moment after a pop-up closes.",
+      "The red 'TESTING ONLY' notice stays."
+    ]},
     {v:"7.13.5",d:"2 Jan 2027",t:"Testing notice is back",i:[
       "The red 'TESTING ONLY' notice is on the Analyze page again until this version has been checked. Nothing else changed in this version."
     ]},

@@ -315,6 +315,14 @@ function reviewConsensus(a, b, count) {
     const row = { rotation, corners: rotation === null ? null : reviewCorners(x.corners, y.corners),
       speed: oneOf("speed", [25,50]), gain: oneOf("gain", [5,10,20]), layout: oneOf("layout", PHOTO_LAYOUTS),
       kind: oneOf("kind", ["full","limb","chest","page","detail"]) || "unknown", date, time, group, quality };
+    // 7.0: only ONE checker answered. Its paper settings are passed on separately ("one"), never as an agreed value: the app
+    // fills them in marked "one check only" and the crew must compare them with the printout.
+    // Not from a checker that calls the photo blurred, glare or unreadable (a doubtful photo supplies nothing).
+    if (checked === 1 && !conflict) {
+      const z = x || y, pick = (k, values) => values.includes(z[k]) ? z[k] : null;
+      const one = z && z.quality === "ok" ? { speed: pick("speed", [25,50]), gain: pick("gain", [5,10,20]), layout: pick("layout", PHOTO_LAYOUTS) } : null;
+      if (one && (one.speed !== null || one.gain !== null || one.layout !== null)) row.one = one;
+    }
     // Do not let a conflict vanish because it was converted to null in the normalized row.
     if (!group || group !== partition(right,i) || quality !== "ok" ||
         shared.some(k => row[k] === null && (x[k] != null || y[k] != null))) grouped = false;

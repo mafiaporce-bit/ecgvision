@@ -1631,6 +1631,46 @@
    "name": "part2-715-D11",
    "cmd": "node tests/part2_715.test.mjs . D11",
    "sec": 120
+  },
+  {
+   "name": "part2-715-B3",
+   "cmd": "node tests/part2_715.test.mjs . B3",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-B4",
+   "cmd": "node tests/part2_715.test.mjs . B4",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-B5",
+   "cmd": "node tests/part2_715.test.mjs . B5",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-D2",
+   "cmd": "node tests/part2_715.test.mjs . D2",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-D5",
+   "cmd": "node tests/part2_715.test.mjs . D5",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-D6",
+   "cmd": "node tests/part2_715.test.mjs . D6",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-D7",
+   "cmd": "node tests/part2_715.test.mjs . D7",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-X4",
+   "cmd": "node tests/part2_715.test.mjs . X4",
+   "sec": 120
   }
  ]
 }

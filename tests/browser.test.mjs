@@ -379,15 +379,18 @@ async function main() {
   // ---------- errors and the System check ----------
   await run("expired key error", async () => {
     const sc = { fast: report(), jobError: { kind: "fast", body: { error: "upstream", http: 401, detail: '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}' } } };
-    const { page, ctx } = await open(sc);
-    await page.evaluate(() => { const A = document.getElementById("age"), S = document.getElementById("sex"); A.value = "55"; S.value = "Male"; try { syncPick(); gate(); } catch (e) {} });
-    await page.setInputFiles("#fileInput", PHOTO);
-    await page.waitForFunction(() => { const b = document.getElementById("analyzeBtn"); return b && !b.disabled; }, null, { timeout: 30000 });
-    await page.click("#analyzeBtn");
-    await page.waitForFunction(() => /401/.test(document.getElementById("status").textContent), null, { timeout: 20000 });
-    const t = await page.evaluate(() => document.getElementById("status").textContent);
+    // 7.15: the technical text (with the fix) is shown on a phone where an admin signed in; a crew phone gets plain words
+    const fail401 = async (storage) => { const { page, ctx } = await open(Object.assign({}, sc, storage ? { storage } : {}));
+      await page.evaluate(() => { const A = document.getElementById("age"), S = document.getElementById("sex"); A.value = "55"; S.value = "Male"; try { syncPick(); gate(); } catch (e) {} });
+      await page.setInputFiles("#fileInput", PHOTO);
+      await page.waitForFunction(() => { const b = document.getElementById("analyzeBtn"); return b && !b.disabled; }, null, { timeout: 30000 });
+      await page.click("#analyzeBtn");
+      await page.waitForFunction(() => /401/.test(document.getElementById("status").textContent), null, { timeout: 20000 });
+      const t = await page.evaluate(() => document.getElementById("status").textContent); await ctx.close(); return t; };
+    const t = await fail401({ "eqg-isadmin": "1" });
     check("an expired key gives a message that says so, with the fix", /EXPIRED/.test(t) && /Expires set to 'Never'/.test(t), t);
-    await ctx.close();
+    const crew = await fail401();
+    check("on a crew phone the same error is in plain words: what to do, and 'Tell the app owner' with the code, no technical text", /Tell the app owner: error 401/.test(crew) && /Use the paper ECG and the protocol/.test(crew) && !/EXPIRED|Netlify|ANTHROPIC_API_KEY|platform\.claude\.com/.test(crew), crew);
   });
   const sysRows = async (page) => { await page.click("#settingsBtn"); await page.waitForSelector("#setSheet:not([hidden])"); await page.evaluate(() => { const b = [...document.querySelectorAll("#setSheet button")].find((x) => /Run system check/.test(x.textContent)); b.scrollIntoView(); b.click(); }); await page.waitForFunction(() => { const b = [...document.querySelectorAll("#setSheet button")].find((x) => /Run again/.test(x.textContent)); return !!b; }, null, { timeout: 20000 }); return page.evaluate(() => [...document.querySelectorAll(".sysrow")].map((r) => (r.classList.contains("ok") ? "OK  " : r.classList.contains("bad") ? "BAD " : "--  ") + r.innerText.replace(/\n+/g, " | ")).concat([document.querySelector(".sysrows .lbl").textContent])); };
   await run("settings opens at the top", async () => {

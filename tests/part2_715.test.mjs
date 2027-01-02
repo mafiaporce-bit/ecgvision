@@ -399,6 +399,247 @@ kase("D11", "texts", "text that was cut off with '…' on a small phone is shown
   ok("320 px: the same, and the page does not scroll sideways", !b.c0.length && !b.c1.length && !b.wide, b.c0.concat(b.c1).join(" | ") || "in full");
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// GROUP 3 · photo review and camera
+// ---------------------------------------------------------------------------------------------------------------------
+// a made-up photo with a black square in its TOP-LEFT corner, so a turn can be seen (1200 x 900, landscape)
+let markedFile;
+async function marked(page, tag = "") {
+  if (!markedFile) { const data = await page.evaluate(async (b64) => { const img = new Image(); img.src = "data:image/jpeg;base64," + b64; await img.decode(); const c = document.createElement("canvas"); c.width = 1200; c.height = 900; const x = c.getContext("2d"); x.fillStyle = "#e8e8e8"; x.fillRect(0, 0, 1200, 900); const hh = img.height * 1200 / img.width; x.drawImage(img, 0, (900 - hh) / 2, 1200, hh); x.fillStyle = "#000"; x.fillRect(0, 0, 170, 170); return c.toDataURL("image/jpeg", 0.94).split(",")[1]; }, buf.toString("base64")); markedFile = Buffer.from(data, "base64"); }
+  return { name: "marked" + tag + ".jpg", mimeType: "image/jpeg", buffer: markedFile };
+}
+// where is the black square, and is the picture wide or tall? src = a data URL, or the first thumbnail when empty
+const look = (page, b64) => page.evaluate(async (d) => { let img = document.querySelector("#thumbs img"); if (d) { img = new Image(); img.src = "data:image/jpeg;base64," + d; await img.decode(); } else if (!img.complete || !img.naturalWidth) await new Promise((res) => { img.addEventListener("load", res, { once: true }); setTimeout(res, 3000); }); const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  const k = Math.round(Math.min(w, h) * 0.05), dark = (px, py) => { const p = x.getImageData(px, py, 1, 1).data; return p[0] + p[1] + p[2] < 200; }; const at = [["TL", k, k], ["TR", w - k, k], ["BR", w - k, h - k], ["BL", k, h - k]].filter(([n, px, py]) => dark(px, py)).map((a) => a[0]).join("+");
+  return (w > h ? "wide" : "tall") + " " + (at || "none"); }, b64 || "");
+// every request to the stand-in server, in order: uploads (with the key the server gave), reads (with the key they use), deletes
+function watch(page) { const net = []; page.on("request", (r) => { if (!/\/api\/read/.test(r.url())) return; const m = r.method(); if (m === "DELETE") { net.push({ del: true, url: r.url() }); return; } if (m !== "POST") return; let b = null; try { b = r.postDataJSON(); } catch (e) {} if (!b) return;
+    if (b.upload) { const e = { upload: true, n: (b.images || []).length, first: (b.images || [{}])[0].data, key: null }; net.push(e); r.response().then((x) => x && x.json()).then((j) => { e.key = j && j.img; }).catch(() => {}); } else if (typeof b.prompt === "string") net.push({ read: true, img: b.img || null }); }); return net; }
+const ups = (net) => net.filter((e) => e.upload), rds = (net) => net.filter((e) => e.read);
+const openReview = async (sc, answer, files, storage = AUTO) => { const o = await h.open(Object.assign({}, PHONE, sc || { fast: F({ L: INF }) }, { storage })); const page = o.page; page.setDefaultTimeout(25000); o.net = watch(page); o.asked = await reviewRoute(page, answer);
+  await patient(page, 55, "Male"); await page.setInputFiles("#fileInput", typeof files === "function" ? await files(page) : files || await marked(page)); await ready(page); await page.click("#analyzeBtn"); await sheetOpen(page); return o; };
+const cards = (page) => page.locator("#prList .pr-photo").first().waitFor();
+const confirmRead = async (page) => { await page.locator("#prCheck").check(); await page.click("#prUse"); return finish(page); };
+const turnOnce = async (page, n = 0) => { const before = await page.locator("#prList .pr-photo img").nth(n).getAttribute("src"); await page.locator("#prList .pr-turn").nth(n).click(); await page.waitForFunction(([i, b]) => { const im = document.querySelectorAll("#prList .pr-photo img")[i]; return im && im.getAttribute("src") !== b && !document.getElementById("prUse").hidden; }, [n, before]); await page.waitForTimeout(250); };
+const ONE_OK = { checked: 2, patient: "unknown", photos: [FULL] };
+kase("B3", "review", "Turn in the review: the photo that is READ is turned the same way (a full-size turned copy of the original)", async (ok) => {
+  const run = async (steps, answer = ONE_OK) => { const o = await openReview(null, answer); const page = o.page; try { await cards(page); const intro = await txt(page, "prIntro"); await steps(page); const card = await page.locator("#prList .pr-photo").first().innerText(); const r = await confirmRead(page);
+      const up = ups(o.net).pop(), thumb = await look(page), sent = up ? await look(page, up.first) : "", sum = await txt(page, "prSummary"), fp = await page.evaluate(() => JSON.stringify(window.__last()._h || null));
+      // the app is closed and opened again: the turned photo and its result come back together
+      await page.waitForTimeout(900); await page.reload({ waitUntil: "load" }); await page.waitForFunction(() => typeof window.__last === "function"); await page.waitForTimeout(1500);
+      const back = { thumb: await page.locator("#thumbs img").count() ? await look(page) : "", shown: await page.evaluate(() => !document.getElementById("report").hidden), fp: await page.evaluate(() => { const d = window.__last(); return d ? JSON.stringify(d._h || null) : ""; }) };
+      return { intro, card, r, thumb, sent, sum, fp, back, uploads: ups(o.net).length, err: o.log.errors }; } finally { await o.ctx.close(); } };
+  const [a, b] = await all(() => run(async (page) => { await turnOnce(page); }), () => run(async () => {}));
+  ok("control: no Turn: the original is read (wide, square top-left), on the thumbnail and in the upload", b.thumb === "wide TL" && b.sent === "wide TL" && isYes(b.r), "thumbnail " + b.thumb + " · sent " + b.sent);
+  ok("one tap on Turn: the photo that is sent to the reader is turned a quarter to the right (tall, square top-right)", a.sent === "tall TR" && isYes(a.r), "sent " + a.sent);
+  ok("the photo in the list (thumbnail) is the turned one too, full size", a.thumb === "tall TR", "thumbnail " + a.thumb);
+  ok("the card says that the turned photo will be read, and the line under the photos says 'Turned by hand (Photo 1)'", /Turned by hand · the turned photo will be read/.test(a.card) && /Turned by hand \(Photo 1\)/.test(a.sum), short(a.card, 90) + " | " + a.sum);
+  ok("the sentence in the review says it: 'the original photo is read. If you tap Turn, the turned photo is read', no longer 'Analysis uses the original photo'", /original photo is read\. If you tap Turn, the turned photo is read/.test(a.intro) && !/Analysis uses the original photo/.test(a.intro), a.intro);
+  ok("the result belongs to the turned photo: its fingerprint differs from the read of the original", a.fp !== b.fp && a.fp !== "null" && b.fp !== "null", a.fp.slice(0, 24) + " / " + b.fp.slice(0, 24));
+  ok("app closed and opened again: the turned photo and its result are back together (same fingerprint)", a.back.thumb === "tall TR" && a.back.shown && a.back.fp === a.fp, "thumbnail " + a.back.thumb + " · result shown " + a.back.shown);
+  const [c, d, e] = await all(
+    () => run(async (page) => { for (let i = 0; i < 4; i++) await turnOnce(page); }),
+    () => run(async (page) => { await turnOnce(page); await turnOnce(page); }),
+    () => run(async (page) => { await turnOnce(page); await page.locator('#prList .pr-tools button:text-is("Show original")').click(); await page.waitForTimeout(300); }));
+  ok("four taps on Turn (back to the start): the original is read", c.sent === "wide TL" && c.thumb === "wide TL", "sent " + c.sent);
+  ok("two taps: upside down (wide, square bottom-right) is what is read", d.sent === "wide BR" && d.thumb === "wide BR", "sent " + d.sent);
+  ok("Turn, then 'Show original': the original is read", e.sent === "wide TL", "sent " + e.sent);
+  // the online check itself suggests a quarter turn (preview only); one tap on Turn is added to that turn
+  const ROT = { checked: 2, patient: "unknown", photos: [{ ...FULL, rotation: 90 }] };
+  const [f, g] = await all(() => run(async () => {}, ROT), () => run(async (page) => { await turnOnce(page); }, ROT));
+  ok("control: the check turns the PREVIEW by 90° and the crew does not tap Turn: the original is read, as before", f.sent === "wide TL", "sent " + f.sent);
+  ok("the check's preview is turned 90° and the crew taps Turn once more: the photo read is turned by both (upside down)", g.sent === "wide BR", "sent " + g.sent);
+  ok("no script errors", ![a, b, c, d, e, f, g].some((x) => x.err.length), [a, b, c, d, e, f, g].map((x) => x.err.length).join(","));
+});
+kase("B4", "review", "the crew picks an ECG as the latest and the printed times show that another one is later: a clear warning with both times", async (ok) => {
+  const T = (time, group) => ({ ...FULL, time, group }), two = { checked: 2, patient: "same", photos: [T("10:00", 1), T("10:20", 2)] };
+  const twoPages = (page) => pages(page, 2);
+  const o = await openReview({ fast: F({}) }, two, twoPages); const page = o.page;
+  try { await page.locator("#prList .pr-photo").nth(1).waitFor();
+    const sug = await page.inputValue("#prLatest"), w0 = await page.locator("#prGroups .pr-older").count();
+    ok("control: the app suggests the ECG with the later printed time (photo 2, 10:20) and shows no warning", sug === "1" && w0 === 0, "suggested option " + sug + " · warnings " + w0);
+    await page.selectOption("#prLatest", "0"); const w = await page.locator("#prGroups .pr-older").innerText().catch(() => "");
+    ok("the crew picks photo 1 (10:00): a warning names both times and says it is EARLIER", /Photo 1/.test(w) && /10:00/.test(w) && /EARLIER/.test(w) && /Photo 2/.test(w) && /10:20/.test(w), w);
+    ok("they may go on: after the tick 'Confirm & analyze' works", (await page.locator("#prCheck").check(), await page.locator("#prUse").isEnabled()), "enabled");
+    await page.click("#prUse"); const r = await finish(page); const nt = r.warnings.find((x) => /chosen as the latest by hand/.test(x)) || "";
+    ok("the result says that the ECG was chosen by hand against the printed times (both times)", /10:00/.test(nt) && /10:20/.test(nt) && /chosen as the latest by hand/.test(r.all), short(nt, 170));
+  } finally { await o.ctx.close(); }
+  const o2 = await openReview({ fast: F({}) }, two, twoPages); const p2 = o2.page;
+  try { await p2.locator("#prList .pr-photo").nth(1).waitFor(); await p2.selectOption("#prLatest", "0"); await p2.selectOption("#prLatest", "1");
+    ok("control: back to the suggested ECG: the warning is gone", await p2.locator("#prGroups .pr-older").count() === 0, "warnings " + await p2.locator("#prGroups .pr-older").count());
+    const r2 = await confirmRead(p2); ok("control: its result has no such note", !r2.warnings.some((x) => /chosen as the latest by hand/.test(x)), s(r2));
+  } finally { await o2.ctx.close(); }
+});
+// the server file itself, with stand-in checkers (no network): what the photo review answers when ONE checker is down
+async function serverReview(a, b, count = 1) {
+  const os = await import("node:os"), url = await import("node:url");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "eqg-p2-")); fs.cpSync(path.join(ROOT, "tests/stubs/blobs"), path.join(tmp, "node_modules/@netlify/blobs"), { recursive: true });
+  fs.copyFileSync(path.join(APP || ROOT, "netlify/edge-functions/read.js"), path.join(tmp, "read.mjs"));
+  const env = { APP_ACCESS_CODE: "team", ANTHROPIC_API_KEY: "stand-in", CLAUDE_MODEL: "main", CLAUDE_ORIENT_MODEL: "fast" }, keepNet = globalThis.Netlify, keepFetch = globalThis.fetch, replies = { fast: a, main: b };
+  globalThis.Netlify = { env: { get: (k) => env[k] } };
+  globalThis.fetch = async (u, init) => { const body = JSON.parse(init.body), r = replies[body.model]; if (r === false) return new Response("down", { status: 503 }); return Response.json({ content: [{ type: "text", text: JSON.stringify(r) }] }); };
+  try { const edge = (await import(url.pathToFileURL(path.join(tmp, "read.mjs")).href)).default;
+    const imgs = ["AAAA", "BBBB"].slice(0, count).map((data) => ({ media_type: "image/jpeg", data }));
+    const r = await edge(new Request("http://app.test/api/read", { method: "POST", headers: { "content-type": "application/json", "x-access-code": "team" }, body: JSON.stringify({ photoReview: true, images: imgs }) }));
+    const ver = await edge(new Request("http://app.test/api/read?ver=1", { method: "GET" })).then((x) => x.json()).catch(() => ({}));
+    return { status: r.status, data: await r.json(), ver: ver.v };
+  } finally { globalThis.Netlify = keepNet; globalThis.fetch = keepFetch; }
+}
+const CHK = (o = {}) => ({ patient: "unknown", photos: [Object.assign({ photo: 1, rotation: 0, corners: [[0.06, 0.08], [0.88, 0.06], [0.94, 0.81], [0.09, 0.91]], speed: 25, gain: 10, layout: "s34", kind: "full", date: "2027-01-01", time: "14:20", group: 1, quality: "ok" }, o)] });
+kase("B5", "review", "only ONE online checker answered: its layout, speed and gain are filled in, marked 'one check only'; the tick is still needed", async (ok) => {
+  const sv = await serverReview(CHK(), false), sv2 = await serverReview(CHK(), CHK()), sv3 = await serverReview(false, CHK({ speed: 50, gain: 20, layout: "s62" })), sv4 = await serverReview(CHK({ quality: "glare" }), false), sv5 = await serverReview(CHK({ speed: 33 }), false);
+  const p1 = (sv.data.photos || [{}])[0];
+  ok("server: one checker down: 'checked' is 1, nothing is given as an agreed value, and the one checker's paper is passed on as 'one'", sv.status === 200 && sv.data.checked === 1 && p1.layout === null && p1.speed === null && p1.gain === null && JSON.stringify(p1.one) === JSON.stringify({ speed: 25, gain: 10, layout: "s34" }), JSON.stringify(p1.one));
+  ok("server: the other checker alone works the same way (50 mm/s, 20 mm/mV, 6×2)", JSON.stringify((sv3.data.photos || [{}])[0].one) === JSON.stringify({ speed: 50, gain: 20, layout: "s62" }), JSON.stringify((sv3.data.photos || [{}])[0].one));
+  ok("server control: both checkers answered: no 'one' field, agreed values as before", sv2.data.checked === 2 && !("one" in sv2.data.photos[0]) && sv2.data.photos[0].layout === "s34", JSON.stringify(sv2.data.photos[0]).slice(0, 80));
+  const sv6 = await serverReview(CHK({ quality: "blur" }), false);
+  ok("server control: the one checker calls the photo glare or blurred: nothing is passed on; a value that is not allowed is left out", !("one" in sv4.data.photos[0]) && !("one" in sv6.data.photos[0]) && sv5.data.photos[0].one.speed === null && sv5.data.photos[0].one.gain === 10, JSON.stringify(sv4.data.photos[0].one) + " / " + JSON.stringify(sv6.data.photos[0].one) + " / " + JSON.stringify(sv5.data.photos[0].one));
+  const ONE = (one, n = 1) => ({ checked: 1, patient: "unknown", photos: Array.from({ length: n }, () => Object.assign({}, BLANK, one ? { one } : {})) });
+  const paperOf = (page) => page.evaluate(() => ["layout", "speed", "gain"].map((k) => (document.getElementById("pr-" + k) || {}).value || "").join(","));
+  { const o = await openReview(null, ONE({ layout: "s34", speed: 25, gain: 10 }), PHOTO); const page = o.page;
+    try { await cards(page); const pv = await paperOf(page), pt = await page.locator("#prPaper").innerText();
+      ok("app: layout, speed and gain are filled in from the one check (3×4, 25 mm/s, 10 mm/mV)", pv === "s34,25,10", pv);
+      ok("they are marked: 'One check only: compare the layout, speed and gain with the printout', and the settings are open", /One check only: compare the layout, speed and gain with the printout/.test(pt) && /one check only/.test(pt) && await page.locator("#prPaper details").evaluate((d) => d.open), short(pt, 130));
+      ok("the tick is still needed: 'Confirm & analyze' is switched off, nothing is read", await vis(page, "prConfirm") && await page.locator("#prUse").isDisabled() && rds(o.net).length === 0, "reads " + rds(o.net).length);
+      const r = await confirmRead(page); const nt = r.warnings.find((w) => /Only one online check answered/.test(w)) || "";
+      ok("ticked and confirmed: the reading runs (YES), and the result says the paper settings came from ONE check", isYes(r) && /came from ONE check/.test(nt) && /Only one online check answered/.test(r.all), s(r) + " | " + short(nt, 110));
+    } finally { await o.ctx.close(); } }
+  const [a, b, c] = await all(
+    async () => { const o = await openReview(null, ONE(null), PHOTO); try { await cards(o.page); return { pv: await paperOf(o.page), pt: await o.page.locator("#prPaper").innerText(), conf: await vis(o.page, "prConfirm") }; } finally { await o.ctx.close(); } },
+    async () => { const o = await openReview(null, ONE({ layout: "s61", speed: 25, gain: 10 }, 2), (page) => pages(page, 2)); try { await o.page.locator("#prList .pr-photo").nth(1).waitFor(); return { intro: await txt(o.page, "prIntro"), groups: await txt(o.page, "prGroups") }; } finally { await o.ctx.close(); } },
+    async () => { const o = await openReview(null, ONE({ layout: "s34", speed: 25, gain: 10 }), PHOTO); try { await cards(o.page); await o.page.selectOption("#pr-gain", "20"); await o.page.waitForTimeout(200); const pv = await paperOf(o.page); const r = await confirmRead(o.page); return { pv, r, gain: await o.page.evaluate(() => (window.__last()._paper || {}).gain) }; } finally { await o.ctx.close(); } });
+  ok("control: an older server (no 'one' field): the fields are empty and chosen by hand as before, nothing to tick yet", a.pv === ",," && !a.conf && !/One check only/.test(a.pt), a.pv + " | " + short(a.pt, 60));
+  ok("two photos, one checker: 'Patient match unverified' stays, and the crew is still asked 'Are these from the same ECG?'", /Patient match unverified/.test(b.intro) && /Are these from the same ECG\?/.test(b.groups), b.intro);
+  ok("the crew can correct a value (gain 20): the reading uses the crew's value", c.pv === "s34,25,20" && c.gain === 20, c.pv + " · gain used " + c.gain);
+});
+kase("D2", "review", "the photo upload starts while the review is open; nothing is read before Confirm; Cancel drops it; Turn uploads again", async (ok) => {
+  const waitUps = (page, net, n, ms = 15000) => page.waitForFunction(() => true).then(async () => { const t0 = Date.now(); while (Date.now() - t0 < ms && !(ups(net).length >= n && ups(net)[n - 1].key)) await page.waitForTimeout(150); return ups(net).length; });
+  { const o = await openReview(null, ONE_OK); const page = o.page;
+    try { await cards(page); const n1 = await waitUps(page, o.net, 1); await page.waitForTimeout(1200);
+      ok("the review is open and not confirmed: the photo is uploaded already (1 upload)", n1 === 1 && !!ups(o.net)[0].key, n1 + " upload(s)");
+      ok("nothing is READ before Confirm: no reading request, no lead check, no printed-table check", rds(o.net).length === 0 && !o.log.posts.some((p) => p.leads || p.stj || p.prompt), "reads " + rds(o.net).length + " · other requests: " + o.log.posts.filter((p) => !p.upload && !p.photoReview).length);
+      const r = await confirmRead(page);
+      ok("Confirm: the reading starts with the photo that was uploaded during the review (no second upload)", isYes(r) && ups(o.net).length === 1 && rds(o.net).length >= 1 && rds(o.net)[0].img === ups(o.net)[0].key, ups(o.net).length + " upload(s) · read uses " + rds(o.net)[0].img + " / uploaded " + ups(o.net)[0].key);
+    } finally { await o.ctx.close(); } }
+  { const o = await openReview(null, ONE_OK); const page = o.page;
+    try { await cards(page); await waitUps(page, o.net, 1); const k1 = ups(o.net)[0].key; await page.click("#prCancel"); await page.waitForTimeout(900);
+      ok("Cancel: that upload is dropped (the server is told to delete it)", o.net.some((e) => e.del && e.url.includes("img=" + encodeURIComponent(k1))), o.net.filter((e) => e.del).map((e) => e.url.split("?")[1]).join(" ") || "no delete request");
+      ok("nothing was read, and the button still says 'Review photos'", rds(o.net).length === 0 && await btnOf(page) === "Review photos", await btnOf(page));
+      await page.click("#analyzeBtn"); await sheetOpen(page); await cards(page); await waitUps(page, o.net, 2); await turnOnce(page); await waitUps(page, o.net, 3);
+      const u = ups(o.net), a2 = await look(page, u[1].first), a3 = await look(page, u[2].first);
+      ok("review opened again: uploaded again; after Turn the turned photo is uploaded (the upload of the unturned one is dropped)", u.length === 3 && a2 === "wide TL" && a3 === "tall TR" && o.net.some((e) => e.del && e.url.includes(encodeURIComponent(u[1].key))), a2 + " then " + a3);
+      const r = await confirmRead(page);
+      ok("Confirm: the reading uses exactly the turned upload, no further upload", isYes(r) && ups(o.net).length === 3 && rds(o.net)[0].img === u[2].key, ups(o.net).length + " uploads · read uses " + rds(o.net)[0].img + " / turned upload " + u[2].key);
+    } finally { await o.ctx.close(); } }
+  // two ECGs: the suggested latest one is uploaded; when the crew picks the other one, that one is uploaded instead
+  { const T = (time, group) => ({ ...FULL, time, group }); const o = await openReview({ fast: F({}) }, { checked: 2, patient: "same", photos: [T("10:00", 1), T("10:20", 2)] }, async (page) => [await marked(page, "-a"), (await pages(page, 1))[0]]); const page = o.page;
+    try { await page.locator("#prList .pr-photo").nth(1).waitFor(); await waitUps(page, o.net, 1); const first = await look(page, ups(o.net)[0].first);
+      await page.selectOption("#prLatest", "0"); await waitUps(page, o.net, 2); const second = await look(page, ups(o.net)[1].first);
+      ok("two ECGs: the suggested latest (photo 2) is uploaded; the crew picks photo 1: photo 1 is uploaded instead", ups(o.net)[0].n === ups(o.net)[1].n && /none/.test(first) && second === "wide TL", "first upload: " + first + " · second: " + second);
+      const r = await confirmRead(page);
+      ok("the reading uses the upload of the ECG that was picked", rds(o.net).length >= 1 && rds(o.net)[0].img === ups(o.net)[1].key && ups(o.net).length === 2, "read uses " + rds(o.net)[0].img + " / " + ups(o.net)[1].key);
+    } finally { await o.ctx.close(); } }
+  // a patient conflict: nothing is uploaded; New patient during the review drops the upload
+  const [c, d] = await all(
+    async () => { const o = await openReview(null, { checked: 2, patient: "conflict", photos: [LIMB, CHEST] }, (page) => pages(page, 2), { "eqg-layout": JSON.stringify({ id: "s61" }) }); try { await o.page.waitForFunction(() => !document.getElementById("prProblem").hidden); await o.page.waitForTimeout(2500); return ups(o.net).length; } finally { await o.ctx.close(); } },
+    async () => { const o = await openReview(null, ONE_OK); try { await cards(o.page); await waitUps(o.page, o.net, 1); const k = ups(o.net)[0].key; await o.page.keyboard.press("Escape"); await o.page.waitForTimeout(300); await o.page.evaluate(() => document.getElementById("clearBtn").click()); await o.page.waitForTimeout(900); return { del: o.net.some((e) => e.del && e.url.includes(encodeURIComponent(k))), thumbs: await o.page.locator("#thumbs img").count() }; } finally { await o.ctx.close(); } });
+  ok("control: the check finds possible different patients: nothing is uploaded", c === 0, c + " upload(s)");
+  ok("the review is closed and New patient is tapped: the upload is dropped, the photos are gone", d.del && d.thumbs === 0, "deleted " + d.del + " · photos " + d.thumbs);
+});
+const reopen = async (page) => { await page.click("#prCancel"); await page.waitForTimeout(600); await page.click("#analyzeBtn"); await sheetOpen(page); await page.waitForFunction(() => !document.getElementById("prProblem").hidden || document.querySelector("#prList .pr-photo")); await page.waitForTimeout(300); };
+const retake = async (page, n, file) => { const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#prList .pr-retake").nth(n).click()]); await fc.setFiles(file); await page.waitForTimeout(400); await page.waitForFunction(() => !document.getElementById("prProblem").hidden || (document.querySelector("#prList .pr-photo") && !document.getElementById("prUse").hidden) || !document.getElementById("prRetry").hidden); await page.waitForTimeout(300); };
+kase("D5", "review", "the online check's answer is kept for the same photos for 10 minutes: opening the review again after Back does not ask again", async (ok) => {
+  { const o = await openReview(null, ONE_OK); const page = o.page;
+    try { await cards(page); const n1 = o.asked(); await reopen(page); const n2 = o.asked(), shown = await page.locator("#prList .pr-photo").count();
+      ok("review opened, closed and opened again with the same photo: the check is asked once, and the photo card is shown again", n1 === 1 && n2 === 1 && shown === 1, "asked " + n1 + " then " + n2 + " · cards " + shown);
+      await page.keyboard.press("Escape"); await page.waitForTimeout(600); await page.click("#analyzeBtn"); await sheetOpen(page); await cards(page);
+      ok("the same after the phone's Back / Escape", o.asked() === 1, "asked " + o.asked());
+      await retake(page, 0, (await pages(page, 1))[0]);
+      ok("Retake (another photo): the check is asked again", o.asked() === 2, "asked " + o.asked());
+      await page.evaluate(() => { const n = Date.now.bind(Date); Date.now = () => n() + 11 * 60000; }); await reopen(page);
+      ok("after more than 10 minutes: asked again", o.asked() === 3, "asked " + o.asked());
+      await page.click("#prCancel"); await page.waitForTimeout(400); await setAge(page, 61); await page.click("#analyzeBtn"); await sheetOpen(page); await cards(page);
+      ok("another age (not the same patient details): asked again", o.asked() === 4, "asked " + o.asked());
+      const r = await confirmRead(page); ok("control: the review still ends in a reading", !!r.dec, s(r));
+    } finally { await o.ctx.close(); } }
+  { let n = 0; const o = await openReview(null, () => ++n === 1 ? { checked: 2, patient: "conflict", photos: [LIMB, CHEST] } : { checked: 2, patient: "same", photos: [LIMB, CHEST] }, (page) => pages(page, 2), { "eqg-layout": JSON.stringify({ id: "s61" }) }); const page = o.page;
+    try { await page.waitForFunction(() => !document.getElementById("prProblem").hidden); await reopen(page);
+      ok("a 'possible different patients' answer is kept too: shown again without asking", o.asked() === 1 && /different patients/.test(await txt(page, "prProblem")) && await page.locator("#prUse").isDisabled(), "asked " + o.asked() + " · " + await txt(page, "prProblem"));
+      ok("the kept answer can be checked again by hand: a button 'Check again', and still no 'Continue without the online check'", await vis(page, "prRetry") && /Check again/.test(await txt(page, "prRetry")) && !(await vis(page, "prSkip")), await txt(page, "prRetry"));
+      await page.click("#prRetry"); await page.locator("#prList .pr-photo").nth(1).waitFor();
+      ok("'Check again' asks the online check again (now: same patient, the normal way is open)", o.asked() === 2 && !/different patients/.test(await txt(page, "prProblem")), "asked " + o.asked());
+      await page.click("#prCancel"); await page.waitForTimeout(400); await page.evaluate(() => document.getElementById("clearBtn").click()); await page.waitForTimeout(500);
+      await patient(page, 55, "Male"); await page.setInputFiles("#fileInput", await pages(page, 2)); await ready(page); await page.click("#analyzeBtn"); await sheetOpen(page); await page.locator("#prList .pr-photo").nth(1).waitFor();
+      ok("New patient, photos added again: the check is asked again (an answer is never carried to another patient)", o.asked() === 3, "asked " + o.asked());
+    } finally { await o.ctx.close(); } }
+});
+kase("D6", "review", "a result that is a stop ('different patients', 'different recordings') is on screen without scrolling", async (ok) => {
+  const where = (page, sel) => page.evaluate((q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(), nav = document.querySelector("nav.bottom").getBoundingClientRect(); return { top: Math.round(r.top), nav: Math.round(nav.top), vh: innerHeight }; }, sel);
+  const run = async (fast, sel, vp) => { const o = await h.open({ fast, viewport: vp, storage: AUTO }); const page = o.page; page.setDefaultTimeout(25000);
+    try { await reviewRoute(page, { checked: 2, patient: "same", photos: [LIMB, CHEST] }); await patient(page, 55, "Male"); await page.setInputFiles("#fileInput", await pages(page, 2)); await ready(page);
+      await page.evaluate(() => document.getElementById("analyzeBtn").scrollIntoView({ block: "center" })); await page.click("#analyzeBtn"); await sheetOpen(page); await page.locator("#prList .pr-photo").first().waitFor(); await page.locator("#prCheck").check(); await page.locator("#prUse").click();
+      await page.waitForFunction((q) => !!document.querySelector(q) && document.getElementById("stopBtn").hidden, sel, { timeout: 45000 }); await page.waitForTimeout(2500);
+      return { w: await where(page, sel), t: await page.evaluate((q) => document.querySelector(q).innerText.replace(/\s+/g, " ").slice(0, 90), sel) }; } finally { await o.ctx.close(); } };
+  const MIX = Object.assign(F({}), { same: 0, same_why: "Two different ID numbers" }), SER = F({ L: INF }, { mi: 2, ser: ["ECG 2 (14:35) shows new ST elevation compared with ECG 1 (14:20)"] });
+  const [a, b, c] = await all(() => run(MIX, "#report .pt-block", { width: 360, height: 780 }), () => run(MIX, "#report .pt-block", { width: 412, height: 915 }), () => run(SER, "#report .card", { width: 360, height: 780 }));
+  const seen = (x) => x.w && x.w.top >= 0 && x.w.top < x.w.nav - 60;
+  ok("360 px: 'Photos appear to be from different patients' starts above the bottom bar, without scrolling", seen(a) && /different patients/.test(a.t), JSON.stringify(a.w) + " " + a.t);
+  ok("412 px: the same", seen(b), JSON.stringify(b.w));
+  ok("a reading that was stopped for two different recordings ('No reading was made ...') is on screen too", seen(c) && /No reading was made/.test(c.t), JSON.stringify(c.w) + " " + c.t);
+});
+kase("D7", "camera", "Back in the camera guide with pages taken: the app asks 'Keep photos / Discard' in its own pop-up; nothing is lost by itself", async (ok) => {
+  const start2 = async () => { const o = await h.open(Object.assign({ fast: F({}) }, PHONE, { storage: { "eqg-layout": JSON.stringify({ id: "s61", brand: "corpuls" }) } })); const page = o.page; page.setDefaultTimeout(20000); o.dialogs = 0; page.on("dialog", (d) => { o.dialogs++; d.dismiss().catch(() => {}); });
+    await page.waitForTimeout(600); await setAge(page, 55); if (await page.locator("#sexSheet").isVisible()) { await page.click('#sexSheet [data-sex="Male"]'); await page.waitForTimeout(700); } else await setSex(page, "Male");
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => { throw new Error("no camera in the test"); }; });
+    await page.click("#camBtn"); await page.waitForSelector("#camAsk:not([hidden])"); return o; };
+  const shot = async (page, f) => { await page.setInputFiles("#camPick", f); await page.waitForSelector("#camPv:not([hidden])"); };
+  const back = async (page) => { await page.goBack({ waitUntil: "commit", timeout: 3000 }).catch(() => {}); await page.waitForTimeout(500); };
+  const st = (page) => page.evaluate(() => { const g = (i) => { const e = document.getElementById(i); return !!e && !e.hidden; }; return { cam: g("camOv"), ask: g("camLeave"), pv: g("camPv"), text: (document.getElementById("clText") || {}).textContent || "", thumbs: document.querySelectorAll("#thumbs .thumb").length }; });
+  { const o = await start2(); const page = o.page;
+    try { const two = await pages(page, 2); await shot(page, two[0]); await page.click("#camNext"); await page.waitForSelector("#camAsk:not([hidden])"); await shot(page, two[1]);
+      await back(page); const a = await st(page);
+      ok("Back on the preview of page 2 of 2: the camera stays open and the app's own pop-up asks (no browser dialog)", a.cam && a.ask && o.dialogs === 0 && /2 photos/.test(a.text), JSON.stringify(a).slice(0, 170));
+      ok("the pop-up has the two buttons 'Keep photos' and 'Discard'", (await page.locator("#camLeave button").allTextContents()).join("|") === "Keep photos|Discard", (await page.locator("#camLeave button").allTextContents()).join("|"));
+      await page.click("#clKeep"); const b = await st(page);
+      ok("'Keep photos': the pop-up closes and the crew is where they were (preview of page 2)", b.cam && !b.ask && b.pv, JSON.stringify(b).slice(0, 90));
+      await page.click("#camNext"); await page.waitForSelector("#camRev:not([hidden])"); await page.click("#camUse"); await page.waitForTimeout(800); const c = await st(page);
+      ok("both pages are still there: 'Use these photos' adds 2 photos", !c.cam && c.thumbs === 2, "photos " + c.thumbs);
+    } finally { await o.ctx.close(); } }
+  const [d, e] = await all(
+    async () => { const o = await start2(); try { const two = await pages(o.page, 2); await shot(o.page, two[0]); await back(o.page); const q = await st(o.page); await o.page.click("#clDrop"); await o.page.waitForTimeout(300); return { q, after: await st(o.page) }; } finally { await o.ctx.close(); } },
+    async () => { const o = await start2(); try { await back(o.page); return await st(o.page); } finally { await o.ctx.close(); } });
+  ok("one page taken, Back, 'Discard': the camera closes and no photo is kept", d.q.ask && /1 photo\b/.test(d.q.text) && !d.after.cam && d.after.thumbs === 0, JSON.stringify(d.after).slice(0, 80));
+  ok("control: Back with no page taken closes the camera at once, no question", !e.cam && !e.ask, JSON.stringify(e).slice(0, 80));
+});
+kase("X4", "review", "after 'possible different patients': a Retake and a failed check open no way around it; a conflict answer that comes late, before Confirm, counts", async (ok) => {
+  const L61 = { "eqg-layout": JSON.stringify({ id: "s61" }) }, conflict = { checked: 2, patient: "conflict", photos: [LIMB, CHEST] }, same = { checked: 2, patient: "same", photos: [LIMB, CHEST] };
+  { let n = 0; const o = await openReview(null, () => ++n === 1 ? conflict : n === 2 ? { status: 503 } : same, (page) => pages(page, 2), L61); const page = o.page;
+    try { await page.waitForFunction(() => !document.getElementById("prProblem").hidden);
+      await retake(page, 0, (await pages(page, 3))[2]);
+      ok("different patients, then Retake of photo 1, and the new check fails: 'Continue without the online check' is NOT offered (photo 2 of that conflict is still there)", o.asked() === 2 && !(await vis(page, "prSkip")) && await vis(page, "prRetry") && /different patients/.test(await txt(page, "prProblem")), await txt(page, "prProblem"));
+      await page.click("#prRetry"); await page.locator("#prList .pr-photo").nth(1).waitFor();
+      ok("control: the next check answers 'same patient': the normal way is open", !/different patients/.test(await txt(page, "prProblem")) && await vis(page, "prUse"), await txt(page, "prIntro"));
+    } finally { await o.ctx.close(); } }
+  // the check is slow: the crew goes on without it after 8 s, then the answer arrives
+  const late = async (answer) => { let release; const gate2 = new Promise((r) => { release = r; }); const o = await openReview(null, async () => { await gate2; return answer; }, (page) => pages(page, 2), L61); const page = o.page;
+    try { await page.waitForFunction(() => !document.getElementById("prSkip").hidden, null, { timeout: 20000 }); await page.click("#prSkip"); await page.locator("#prList .pr-photo").nth(1).waitFor();
+      await page.locator('#prGroups .pr-choices button:text-is("Same ECG")').click(); const before = { conf: await vis(page, "prConfirm"), intro: await txt(page, "prIntro") };
+      release(); await page.waitForTimeout(2500);
+      const x = { before, prob: await txt(page, "prProblem"), probVis: await vis(page, "prProblem"), conf: await vis(page, "prConfirm"), dis: await page.locator("#prUse").isDisabled(), skip: await vis(page, "prSkip"), reads: rds(o.net).length, ups: ups(o.net).length };
+      if (!x.dis || x.conf) { await page.locator("#prCheck").check().catch(() => {}); x.canGo = await page.locator("#prUse").isEnabled(); }
+      return x; } finally { release(); await o.ctx.close(); } };
+  const [a, b] = await all(() => late(conflict), () => late(same));
+  ok("the crew goes on without the check ('NOT checked online', nothing to stop them)", /NOT checked online/.test(a.before.intro) && a.before.conf, a.before.intro.slice(0, 70));
+  ok("the check then answers 'possible different patients', before Confirm: the review is blocked (message shown, nothing to tick, Confirm off)", a.probVis && /different patients/.test(a.prob) && !a.conf && a.dis && !a.skip && a.reads === 0, a.prob + " · tick shown: " + a.conf + " · Confirm off: " + a.dis);
+  ok("control: the late answer is 'same patient': the review by hand stays as it was and can be confirmed", !/different patients/.test(b.prob) && b.conf && b.canGo === true, "problem: '" + b.prob + "' · can confirm: " + b.canGo);
+  // one photo left: there is nothing it could conflict with
+  { let n = 0; const o = await openReview(null, () => ++n === 1 ? conflict : { status: 503 }, (page) => pages(page, 2), { "eqg-layout": JSON.stringify({ id: "s61", brand: "corpuls" }) }); const page = o.page;
+    try { await page.waitForFunction(() => !document.getElementById("prProblem").hidden); await page.click("#prCancel"); await page.waitForTimeout(400);
+      await page.locator("#thumbs .thumb button:text-is('Remove')").first().click(); await page.waitForTimeout(500); await ready(page); await page.click("#analyzeBtn"); await sheetOpen(page); await page.waitForFunction(() => !document.getElementById("prProblem").hidden);
+      ok("control: the crew removes one of the two photos (one photo left) and the check fails: 'Continue without the online check' is offered", await vis(page, "prSkip"), await txt(page, "prProblem"));
+    } finally { await o.ctx.close(); } }
+});
+
 // CASES-END
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));

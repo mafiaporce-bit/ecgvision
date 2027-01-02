@@ -951,6 +951,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 .pr-photo small{font-size:.77rem;color:var(--soft);overflow-wrap:anywhere}
 .pr-photo .pr-blur{color:#804306;background:#fff4df;border-radius:9px;padding:7px 9px;font-weight:600;font-size:.83rem}
 .pr-photo .pr-alert,#prProblem{color:#96280B;font-weight:650}
+#prGroups .pr-alert,#prPaper .pr-alert{color:#96280B;font-weight:650;background:#fff4df;padding:8px 10px;border-radius:10px;margin:8px 0;font-size:.86rem}
 #prProblem{background:#fff4df;padding:10px 12px;margin:8px 0;border-radius:12px}
 #prSkip{width:100%;margin:2px 0 10px}
 #prSheet .pr-view{display:block;padding:0;width:100%;border:0;cursor:zoom-in;background:var(--field);border-radius:10px;overflow:auto}
@@ -1339,6 +1340,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     <p class="paperhint" id="camPaperHint">Confirm speed and gain against the printout.</p>
     <div class="ov-btns"><button type="button" class="btn ghost" id="camRevCancel">Start over</button><button type="button" class="btn" id="camUse">Use these photos</button></div>
   </div>
+  <div class="camask" id="camLeave" role="alertdialog" aria-labelledby="clTitle" hidden style="z-index:4">
+    <div class="ca-card"><b id="clTitle">Leave the camera?</b><small id="clText"></small>
+      <button type="button" class="btn" id="clKeep">Keep photos</button>
+      <button type="button" class="btn ghost" id="clDrop">Discard</button>
+    </div>
+  </div>
   <input type="file" id="camPick" accept="image/*" hidden>
 </div>
 <div class="fullov lv" id="lvOv" hidden>
@@ -1465,7 +1472,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const ov=[...document.querySelectorAll(".fullov")].find(x=>!x.hidden);
     const keep=()=>{try{history.pushState({eqg:1},"");}catch(e){}};
     if(openSheet){sheetClose();keep();return;}
-    if(ov&&ov.id==="camOv"){$("camCancel").click();keep();return;}
+    if(ov&&ov.id==="camOv"){window.__camBack?window.__camBack():$("camCancel").click();keep();return;}
     if(ov&&ov.id==="lvOv"){$("lvClose").click();keep();return;}
     if(ov&&ov.id==="usageOv"){usClose();keep();return;}
     if(ov){keep();return;}
@@ -2054,6 +2061,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const x=c.getContext("2d");x.translate(c.width/2,c.height/2);x.rotate(deg*Math.PI/180);x.drawImage(img,-img.width/2,-img.height/2);
     c.toBlob(b=>{if(!b){res(null);return;}const nf=new File([b],"ecg-upright.jpg",{type:"image/jpeg"});cleared.add(nf);if(auto&&window.__fpCarry)window.__fpCarry(f,nf);upright.add(nf);if(auto)autoTurned.add(nf);
       const i=files.indexOf(f);if(i>=0){files[i]=nf;if(!auto)photosChanged();}res(i>=0?nf:null);},"image/jpeg",0.93);});}
+  // 7.15: a full-size copy of a photo turned clockwise by deg (same way and quality as rotateFile). Nothing in the photo list changes.
+  async function turnedCopy(f,deg){const img=await loadImg(f);return new Promise(res=>{const sw=deg%180!==0,c=document.createElement("canvas");c.width=sw?img.height:img.width;c.height=sw?img.width:img.height;
+    const x=c.getContext("2d");x.translate(c.width/2,c.height/2);x.rotate(deg*Math.PI/180);x.drawImage(img,-img.width/2,-img.height/2);
+    c.toBlob(b=>res(b?new File([b],"ecg-turned.jpg",{type:"image/jpeg"}):null),"image/jpeg",0.93);});}
   $("rotDone").onclick=()=>{const f=rotFile,deg=rotDeg;$("rotOv").hidden=true;rotFile=null;
     if(deg&&f){rotateFile(f,rotImg,deg,false).then(nf=>{if(!nf)return;renderThumbs();refresh();toast("Photo turned upright");setTimeout(rotNext,250);});}
     else{if(f)upright.add(f);refresh();setTimeout(rotNext,150);}};
@@ -2234,7 +2245,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   let camStream=null,lvlH=null;
   const gc={on:false,lay:null,pages:[],idx:0,native:false,cur:null,retaking:false,paper:null,try:0,capture:0};
   function camStop(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}levelStop();}
-  function camClose(){gc.capture++;gc.try=(gc.try||0)+1;camStop();gc.on=false;gc.pages.forEach(c=>{try{URL.revokeObjectURL(c.url);}catch(e){}});gc.pages=[];gc.cur=null;gc.retaking=false;["camOv","camPv","camRev","camAsk"].forEach(id=>{$(id).hidden=true;});}
+  function camClose(){gc.capture++;gc.try=(gc.try||0)+1;camStop();gc.on=false;gc.pages.forEach(c=>{try{URL.revokeObjectURL(c.url);}catch(e){}});gc.pages=[];gc.cur=null;gc.retaking=false;["camOv","camPv","camRev","camAsk","camLeave"].forEach(id=>{$(id).hidden=true;});}
   function levelStart(){const e=$("camLevel");if(!window.DeviceOrientationEvent||lvlH)return;
     const on=ev=>{if(ev.beta==null||ev.gamma==null)return;const flat=Math.abs(ev.beta)<14&&Math.abs(ev.gamma)<14;if($("camVid").hidden)return;e.hidden=false;e.classList.toggle("ok",flat);e.querySelector("span").textContent=flat?"Flat over the paper":"Hold the phone flat over the paper";};
     const go=()=>{lvlH=on;window.addEventListener("deviceorientation",on);};
@@ -2264,6 +2275,15 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     gc.on=true;gc.lay=lay;gc.pages=[];gc.idx=0;gc.cur=null;gc.retaking=false;gc.paper=null;$("camOv").hidden=false;gcSource(native);} // 7.10: gc.paper=null, so the review starts from THIS patient's paper settings
   $("camBtn").onclick=()=>{window.__track&&window.__track("camera");if(patientOK()&&layGet())levelStart();gcOpen(false);};
   $("camCancel").onclick=camClose;$("caCancel").onclick=camClose;
+  // 7.15 (D7): the phone's Back button in the camera guide with pages already taken no longer throws them away. The app asks
+  // in its own pop-up: "Keep photos" goes on where the crew was, "Discard" closes the camera. No pages taken: Back closes it.
+  window.__camBack=()=>{const n=gc.pages.filter(Boolean).length+(gc.cur&&!gc.pages.includes(gc.cur)?1:0);
+    if(!$("camLeave").hidden){$("camLeave").hidden=true;return;}
+    if(!gc.on||!n){camClose();return;}
+    $("clText").textContent="You have taken "+n+" photo"+(n===1?"":"s")+" of this ECG. Keep photos: go on where you were. Discard: close the camera and remove "+(n===1?"it":"them")+".";
+    $("camLeave").hidden=false;};
+  $("clKeep").onclick=()=>{$("camLeave").hidden=true;};
+  $("clDrop").onclick=()=>{$("camLeave").hidden=true;camClose();};
   $("camRevCancel").onclick=()=>{const n=gc.native;camClose();gcOpen(n);};
   $("camNative").onclick=()=>gcSource(true);
   $("caOpen").onclick=()=>$("camInput").click();
@@ -3162,9 +3182,31 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // Photo review is separate from interpretation. Only one confirmed recording enters the reader.
   window.__egReview=(()=>{
     let approved=null,stage=null,required=false,replaceSlot=null;
-    // 7.14: the photos that the online check called "possible different patients". While they are all still there, the crew
-    // cannot go on without the check; a later check that finds no conflict, or taking a photo out, clears it.
-    let refused=null;const stillRefused=s=>!!refused&&refused.every(f=>s.sources.includes(f));
+    // 7.14: the photos that the online check called "possible different patients". While they are there, the crew cannot go
+    // on without the check.
+    // 7.15: also after a Retake of ONE of them: as long as any of those photos is still in a set of two or more, a failed
+    // check opens no way around it. Only a later check that finds no conflict, or a single photo, clears it.
+    let refused=null;const stillRefused=s=>!!refused&&s.sources.length>1&&refused.some(f=>s.sources.includes(f));
+    // 7.15 (D5): the last answer of the online check, kept for the same photos, settings and patient for 10 minutes, so that
+    // opening the review again after Back does not ask (and pay) again. A conflict answer is kept too.
+    let lastCheck=null;
+    // the files that WILL be read: the original photos, or the turned copy where the crew tapped Turn
+    const readList=s=>s.chosen.map(r=>r.readFile||r.source);
+    // 7.15 (D2): the upload starts while the review is open, as soon as the check found no conflict (or the crew reviews by
+    // hand) and the photos to read are known. Only the upload: nothing is read before Confirm. When the photos to read change
+    // (Turn, Retake, another "latest" ECG) the old upload is dropped and a new one starts; Cancel drops it.
+    function dropPre(s){if(s&&s.pre){s.pre=null;dropUpload();zoomCache=null;setTimeout(()=>{try{refresh();}catch(e){}},0);}}
+    function preUpload(s){try{
+      if(stage!==s||!live(s)||s.pending||s.confirmed)return;
+      if(s.error||s.conflict||!s.chosen||!s.chosen.length||!isNetlify||busy)return dropPre(s);
+      const code=store.get("eqg-code");if(!code)return;
+      const list=readList(s).slice(0,maxCount);
+      // a review of photos that are already confirmed and uploaded: nothing to do while the same files would be read
+      if(matches()&&sameFiles(list,files.slice(0,maxCount)))return dropPre(s);
+      if(s.pre&&sameFiles(s.pre,list))return;
+      dropPre(s);s.pre=list;
+      zoomFor(list).then(z=>shrinkCached(z.imgs)).then(imgs=>{if(stage===s&&live(s)&&s.pre===list&&!busy&&!s.confirmed){const p=uploadImgs(imgs,code);p.catch(()=>{});}}).catch(()=>{});
+    }catch(e){}}
     const mon=()=>window.__ecgMonitor(),matches=()=>approved&&approved.cfg===window.__cfg()&&sameFiles(approved.list,files);
     const need=()=>files.length>0&&!matches()&&(required||files.length>1||mon().auto||!!mon().brand);
     const signature=()=>matches()?JSON.stringify([approved.paper.layout,approved.paper.speed,approved.paper.gain,approved.kinds]):"";
@@ -3211,14 +3253,15 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       $("prOriginals").replaceChildren();$("prOriginals").hidden=true;
     }
     function dispose(){
-      if(stage){stopWaiting(stage);stage.abort.abort();releaseOriginals(stage);for(const u of stage.urls)URL.revokeObjectURL(u);}
+      if(stage){const st=stage;stopWaiting(st);st.abort.abort();try{st.net.abort();}catch(e){}clearTimeout(st.netStop);releaseOriginals(st);for(const u of st.urls)URL.revokeObjectURL(u);
+        if(!st.confirmed)dropPre(st);}
       $("prRetry").hidden=true;$("prRetry").onclick=null;$("prSkip").hidden=true;
       stage=replaceSlot=null;$("prJump").hidden=true;$("prRetake").value="";
       for(const id of ["prList","prPaper","prGroups","prProblem","prIntro","prCheckText"])$(id).replaceChildren();
     }
     function reset(){
       if(stage&&openSheet===$("prSheet"))sheetClose();else dispose();
-      required=false;approved=null;window.__ecgPaperReset();
+      required=false;approved=null;lastCheck=null;window.__ecgPaperReset();
     }
     function validate(s){
       const ready=live(s)&&!s.pending&&s.chosen?.length&&s.paper?.layout&&s.paper.speed&&s.paper.gain&&!s.error;
@@ -3233,7 +3276,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       const u=r.url=URL.createObjectURL(r.candidate);s.urls.add(u);r.img.src=u;
       r.switcher.hidden=!r.proposal;
       r.switcher.textContent=r.candidate===r.source?"Show correction":"Show original";
-      r.status.textContent=r.candidate===r.source?(r.meta.rotation===0?"Original":"Original · Check direction"):r.caption;
+      r.status.textContent=r.candidate===r.source?(r.meta.rotation===0?"Original":"Original · Check direction"):r.caption+(r.readFile?" · the turned photo will be read":"");
       r.note.textContent=r.warning||(!Number.isInteger(r.meta.rotation)?"Check which way is up.":"");
       r.note.hidden=!r.note.textContent;
     }
@@ -3245,12 +3288,19 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         const img=await loadImg(base),res=degrees?await window.__ecgRectify(img,degrees,[]):null;
         if(!live(s))return;
         if(degrees&&(!res.blob||res.kind!=="rotated"))throw Error();
-        r.turnBase=base;r.turnDegrees=degrees;
+        // 7.15: the photo that is READ is turned the same way as the preview: a full-size copy of the ORIGINAL, turned by the
+        // whole angle between the original and what the crew now sees (the check's own turn, if the preview had one, plus the taps).
+        const first=!r.turnBase,from=first?(base===r.source?0:(r.propDeg||0)):r.baseDeg,baseRead=first?(r.readFile||null):r.baseRead;
+        const total=(from+degrees)%360,read=!degrees?baseRead:total?await turnedCopy(r.source,total):null;
+        if(!live(s))return;
+        if(degrees&&total&&!read)throw Error();
+        r.turnBase=base;r.baseDeg=from;r.baseRead=baseRead;r.turnDegrees=degrees;
         r.candidate=degrees?new File([res.blob],"ecg-turn.jpg",{type:"image/jpeg"}):base;
         r.proposal=r.candidate===r.source?null:r.candidate;
+        r.readFile=read;r.propRead=read;r.propDeg=degrees?total:from;
         r.caption="Turned by hand";r.warning="";preview(s,r);
       }catch(e){if(live(s)){r.note.hidden=false;r.note.textContent="Couldn’t turn photo. Retake it upright.";}}
-      finally{if(live(s)){s.pending=false;changed(s);}}
+      finally{if(live(s)){s.pending=false;changed(s);preUpload(s);}}
     }
     function card(s,r){
       const m=r.meta,card=el("div","pr-photo"),n=r.i+1;
@@ -3261,7 +3311,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       if(m.time||m.date)card.append(el("small",null,[m.date,m.time].filter(Boolean).join(" · ")));
       card.append(r.status=el("small"),r.note=el("small","pr-alert"));
       const tools=el("div","pr-tools");
-      r.switcher=button("Show original",()=>{if(!live(s)||s.pending)return;r.candidate=r.candidate===r.source?r.proposal:r.source;r.turnBase=null;r.turnDegrees=0;preview(s,r);changed(s);});
+      r.switcher=button("Show original",()=>{if(!live(s)||s.pending)return;r.candidate=r.candidate===r.source?r.proposal:r.source;r.turnBase=null;r.turnDegrees=0;
+        r.readFile=r.candidate===r.source?null:(r.propRead||null);preview(s,r);changed(s);preUpload(s);});
       const rotate=button("↻ Turn",()=>turn(s,r),"pr-turn");
       tools.append(r.switcher,rotate,button("Retake",()=>{if(!live(s)||s.pending)return;replaceSlot={s,i:r.i};$("prRetake").click();},"pr-retake"));
       if(requiresRetake(m)){
@@ -3285,7 +3336,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     }
     function paper(s,rs){
       const host=$("prPaper"),m=mon(),find=k=>vals(rs,k)[0],header=p=>[LAYOUTS.find(l=>l.id===p.layout)?.title,p.speed&&p.speed+" mm/s",p.gain&&p.gain+" mm/mV"].filter(Boolean).join(" · ");
-      const p=s.paper=m.auto?{layout:find("layout"),gain:find("gain"),speed:find("speed")}:{layout:m.layout,gain:m.gain,speed:m.speed};
+      // 7.15 (B5): only ONE of the two online checks answered. Its layout, speed and gain are filled in (before: nine taps by
+      // hand), marked "one check only", and the crew must still compare them with the printout and tick the sentence.
+      const OK1={layout:v=>LAYOUTS.some(l=>l.id===v),speed:v=>[25,50].includes(v),gain:v=>[5,10,20].includes(v)};
+      const solo=k=>{if(!s.metadata||s.metadata.checked!==1||s.manual)return null;const v=[...new Set(rs.map(r=>r.meta.one&&r.meta.one[k]).filter(x=>x!=null))];return v.length===1&&OK1[k](v[0])?v[0]:null;};
+      const pick1=k=>{const v=find(k);if(v!=null)return v;const o=solo(k);if(o!=null)s.oneCheck=true;return o;};
+      const p=s.paper=m.auto?{layout:pick1("layout"),gain:pick1("gain"),speed:pick1("speed")}:{layout:m.layout,gain:m.gain,speed:m.speed};
       host.hidden=false;
       if(!m.auto){
         host.append(el("b",null,header(p)));
@@ -3296,15 +3352,17 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         return;
       }
       const d=el("details"),title=el("summary");d.append(title);host.append(d);
-      const update=()=>{const complete=p.layout&&p.speed&&p.gain;title.textContent=complete?header(p):"Check paper settings on the printout";if(!complete)d.open=true;changed(s);};
+      const update=()=>{const complete=p.layout&&p.speed&&p.gain;title.textContent=complete?header(p)+(s.oneCheck?" · one check only":""):"Check paper settings on the printout";if(!complete||s.oneCheck)d.open=true;changed(s);};
+      if(s.oneCheck)d.append(el("p","pr-alert pr-one","One check only: compare the layout, speed and gain with the printout."));
       const field=(label,k,opts)=>select(d,label,"pr-"+k,[["","Choose from printout"],...opts],p[k],v=>{p[k]=k==="layout"?v:Number(v);update();});
       field("Lead layout","layout",LAYOUTS.map(l=>[l.id,l.title+(l.pages>1?" · "+l.pages+" pages":"")]));
       field("Speed","speed",SPEEDS);field("Gain","gain",GAINS);update();
     }
-    function groupView(s){
+    function groupView(s){groupView0(s);preUpload(s);}
+    function groupView0(s){
       const host=$("prGroups"),rows=s.rows,n=rows.length;
       host.hidden=true;host.replaceChildren();$("prPaper").hidden=true;$("prPaper").replaceChildren();
-      s.chosen=null;s.paper=null;s.error="";changed(s);problem("");
+      s.chosen=null;s.paper=null;s.error="";s.older="";s.oneCheck=false;changed(s);problem("");
       const stop=msg=>{s.error=msg;problem(msg);changed(s);scroll.scrollTop=0;};
       if(s.conflict)return stop("Possible different patients. Cancel and keep only photos from one patient.");
       const poor=rows.find(r=>requiresRetake(r.meta)&&!r.anyway);
@@ -3339,6 +3397,11 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         host.append(el("b",null,"Which ECG is latest?"));
         select(host,auto==null?"Confirm the latest recording":"Suggested by printed date and time","prLatest",[["","Choose latest"],...groups.map((g,i)=>[i,label(g)])],pick,v=>{s.latest=v===""?null:+v;groupView(s);});
         if(pick==null)return;
+        // 7.15 (B4): the crew picked an ECG as the latest, and the printed times show another one as later: a clear warning
+        // with both times. They may go on (the printed clock can be wrong), and the result says so.
+        if(auto!=null&&pick!==auto){const when=g=>[vals(g,"date")[0],vals(g,"time")[0]].filter(Boolean).join(" ");
+          s.older=names(groups[pick])+" ("+when(groups[pick])+") is EARLIER than "+names(groups[auto])+" ("+when(groups[auto])+") by the printed times.";
+          host.append(el("p","pr-alert pr-older","Check: "+s.older+" The latest ECG should be read. Go on only if you are sure."));}
         host.append(el("p",null,"Compare on screen only — "+groups.filter((g,i)=>i!==pick).map(label).join(" / ")));
       }
       const rank={full:0,limb:1,chest:2,detail:4};
@@ -3358,6 +3421,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     // photos are one ECG, and tick the sentence above before "Confirm & analyze" works.
     function manual(s){
       if(!live(s)||s.manual||stillRefused(s))return;
+      // 7.15: only the waiting stops here. The request itself goes on (see lateAnswer).
       s.manual=true;stopWaiting(s);try{s.abort.abort();}catch(e){}
       s.error="";s.expired=false;s.pending=false;s.conflict=false;
       const blank=()=>({rotation:null,corners:null,speed:null,gain:null,layout:null,kind:"unknown",date:null,time:null,group:null,quality:"unknown"});
@@ -3367,14 +3431,14 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       s.rows.forEach(r=>card(s,r));
       s.map=s.rows.map(()=>s.rows.length===1?1:null);s.mode=s.rows.length===1?"auto":null;
       $("prSkip").hidden=true;$("prRetry").hidden=true;$("prRetry").onclick=null;$("prUse").hidden=false;
-      $("prIntro").textContent="NOT checked online. Check "+(s.rows.length>1?"each photo":"the photo")+" yourself: one patient, one ECG, the right way up. Tap to zoom.";
+      $("prIntro").textContent="NOT checked online. Check "+(s.rows.length>1?"each photo":"the photo")+" yourself: one patient, one ECG, the right way up. Tap to zoom. If you tap Turn, the turned photo is read.";
       groupView(s);
     }
     async function open(replacements){
       if(busy||!patientOK()||!files.length)return;
       const old=matches()?approved:null;
       const s={files:files.slice(),sources:replacements||old?.originals||files.slice(),epoch:fileEpoch,pt:ptNow(),
-        cfg:window.__cfg(),urls:new Set(),previews:[],abort:new AbortController(),pending:true};
+        cfg:window.__cfg(),urls:new Set(),previews:[],abort:new AbortController(),net:new AbortController(),pending:true};
       const code=store.get("eqg-code")||await askCode("Review photos");
       if(!code||busy||s.epoch!==fileEpoch||!samePt(s.pt,ptNow())||!sameFiles(files,s.files)||s.cfg!==window.__cfg())return;
       if(!old)required=true;
@@ -3410,23 +3474,30 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         }))));
         if(!live(s))return;
         s.shown=true;
-        let data=!replacements&&old?.metadata;
+        let data=!replacements&&old?.metadata,fresh=false;
+        if(!data&&lastCheck&&Date.now()-lastCheck.at<600000&&sameFiles(lastCheck.sources,s.sources)&&lastCheck.cfg===s.cfg&&samePt(lastCheck.pt,s.pt)){data=lastCheck.data;s.kept=true;}
         if(!data){
           const images=originals.map(img=>turnedJpeg(img,0,1440));
           $("prPhase").textContent=s.sources.length===1?"Checking direction and paper…":"Checking photos and recording times…";
-          const res=await waitFor(fetch("/api/read",{method:"POST",headers:{"x-access-code":code,"content-type":"application/json"},
-            body:JSON.stringify({photoReview:true,images}),signal:s.abort.signal,cache:"no-store"}));
+          // 7.15: the request has its own stop. When the crew goes on without the check (or the wait ends), the request is
+          // left running for up to 40 s: a "possible different patients" answer that still arrives before Confirm is not ignored.
+          const ask=fetch("/api/read",{method:"POST",headers:{"x-access-code":code,"content-type":"application/json"},
+            body:JSON.stringify({photoReview:true,images}),signal:s.net.signal,cache:"no-store"});
+          s.netStop=setTimeout(()=>{try{s.net.abort();}catch(e){}},40000);
+          ask.then(r=>r.ok?r.clone().json():null).then(d=>lateAnswer(s,d)).catch(()=>{});
+          const res=await waitFor(ask);
           if(!live(s))return;
           if(res.status===401){if(store.get("eqg-code")===code)store.set("eqg-code","");throw Error("code");}
           if(!res.ok)throw Error(res.status===413?"size":"service");
-          data=await waitFor(res.json());
+          data=await waitFor(res.json());s.answered=true;fresh=true;
         }
         if(!live(s))return;
         if(!Array.isArray(data?.photos)||data.photos.length!==s.sources.length)throw Error("service");
         $("prSkip").hidden=true;
         s.metadata=data;s.conflict=data.patient==="conflict";s.rows=[];
         if(!s.conflict&&![1,2].includes(data.checked))throw Error("service");
-        if(s.conflict)refused=s.sources.slice();else if(stillRefused(s))refused=null;
+        if(fresh)lastCheck={sources:s.sources.slice(),cfg:s.cfg,pt:s.pt,at:Date.now(),data};
+        if(s.conflict)refused=s.sources.slice();else refused=null;
         const blockedPhoto=s.conflict||data.photos.some(requiresRetake);
         for(const [i,source] of s.sources.entries()){
           const meta=data.photos[i],img=originals[i];
@@ -3434,15 +3505,22 @@ nav.bottom button[aria-current="page"]{font-weight:700}
           const result=s.conflict||requiresRetake(meta)?{}:await waitFor(window.__ecgRectify(img,meta.rotation??0,meta.corners));
           if(!live(s))return;
           const proposal=result.blob?new File([result.blob],"ecg-page-"+(i+1)+".jpg",{type:"image/jpeg"}):null;
-          s.rows.push({i,meta,source,proposal,candidate:proposal||source,caption:result.kind==="rotated"?"Turned "+meta.rotation+"°":"Straightened"+(meta.rotation?" · "+meta.rotation+"°":""),warning:result.caution});
+          const row={i,meta,source,proposal,candidate:proposal||source,caption:result.kind==="rotated"?"Turned "+meta.rotation+"°":"Straightened"+(meta.rotation?" · "+meta.rotation+"°":""),warning:result.caution,propDeg:proposal?(Number(meta.rotation)||0):0};
+          // 7.15: this review was confirmed before with a photo turned by hand: that turn is shown (and read) again
+          const was=!replacements&&old&&Array.isArray(old.turned)?old.turned.find(t=>t.i===i&&t.source===source):null;
+          if(was&&!s.conflict&&!requiresRetake(meta))Object.assign(row,{proposal:was.file,candidate:was.file,propDeg:was.deg,propRead:was.file,readFile:was.file,caption:"Turned by hand",warning:""});
+          s.rows.push(row);
         }
         releaseOriginals(s);s.rows.forEach(r=>card(s,r));
         s.map=s.rows.map(r=>r.meta.group);
         if(s.rows.length===1)s.map=[1];
         s.mode=s.map.every(k=>Number.isInteger(k)&&k>0)?"auto":null;
         s.pending=false;$("prUse").hidden=false;
-        $("prIntro").textContent=blockedPhoto?"Check the original printout.":(s.rows.length>1&&data.patient!=="same"?"Patient match unverified. Check each printout. ":"")+"Tap to zoom. Straightening affects the preview only. Analysis uses the original photo"+(s.rows.length>1?"s.":".");
+        $("prIntro").textContent=blockedPhoto?"Check the original printout.":(s.rows.length>1&&data.patient!=="same"?"Patient match unverified. Check each printout. ":"")+"Tap to zoom. Straightening is for the preview only: the original photo is read. If you tap Turn, the turned photo is read.";
         groupView(s);
+        // 7.15: a kept "possible different patients" answer can be checked again by hand (the check is asked again; there is
+        // still no way around it)
+        if(s.conflict&&s.kept){$("prRetry").textContent="Check again";$("prRetry").hidden=false;$("prRetry").onclick=()=>{if(!live(s))return;lastCheck=null;sheetClose();open(s.sources);};}
       }catch(e){
         if(live(s)&&!s.manual){
           s.error=true;s.pending=false;s.abort.abort();
@@ -3456,7 +3534,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
           problem(s.expired?"Photo review timed out. Your photos are still here. Try again.":messages[e?.message]||"Couldn’t complete the review. Check your connection and try again.");
           $("prRetry").textContent=e?.message==="code"?"Enter code":"Try again";
           $("prRetry").hidden=["size","decode"].includes(e?.message);
-          $("prRetry").onclick=()=>{if(!live(s))return;sheetClose();open(s.sources);};
+          $("prRetry").onclick=()=>{if(!live(s))return;lastCheck=null;sheetClose();open(s.sources);};
           // 7.14: the check failed (no answer, time-out, both checkers down, no connection): offered at the first failure.
           // Not for a wrong access code, and not when the photo itself cannot be opened.
           $("prSkip").hidden=!s.shown||stillRefused(s)||["code","decode"].includes(e?.message);
@@ -3467,16 +3545,30 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         if(stage===s&&!live(s)){sheetClose();setStatus("Patient or settings changed. Review the photos again.");}
       }
     }
+    // 7.15: the online check answers "possible different patients" AFTER the crew went on without it (or after the wait
+    // ended), and before Confirm: the answer counts. The review is blocked as if it had arrived in time.
+    function lateAnswer(s,data){
+      if(stage!==s||s.answered||s.confirmed||!live(s))return;
+      if(!data||data.patient!=="conflict"||!Array.isArray(data.photos)||data.photos.length!==s.sources.length)return;
+      refused=s.sources.slice();lastCheck={sources:s.sources.slice(),cfg:s.cfg,pt:s.pt,at:Date.now(),data};
+      $("prSkip").hidden=true;
+      if(s.manual){s.conflict=true;s.metadata=data;$("prIntro").textContent="The online check has answered now.";groupView(s);}
+      else if(s.error)problem("The online check has answered now: possible different patients. Cancel and keep only photos from one patient, or try again.");
+    }
     function snapshot(){
       if(!matches())return null;
-      const {cfg,paper,kinds,label,manual,anyway}=approved;
-      return {cfg,paper,kinds,label,manual:!!manual,anyway:anyway||[]};
+      const {cfg,paper,kinds,label,manual,anyway,older,oneCheck}=approved;
+      return {cfg,paper,kinds,label,manual:!!manual,anyway:anyway||[],older:older||"",oneCheck:!!oneCheck};
     }
     // 7.14: what the result must say about the photo review: not checked online, or a photo used against the check's advice
     function note(){
       if(!matches())return "";
       if(approved.manual)return "The photos were NOT checked online (the check did not work). One patient, one ECG, layout, speed and gain were confirmed by hand: check them on the paper.";
       const a=approved.anyway||[];
+      // 7.15: an ECG picked as the latest against the printed times (B4); paper settings from one online check only (B5)
+      const more=[approved.older?"The ECG that was read was chosen as the latest by hand, but "+approved.older+" Check which ECG is the latest.":"",
+        approved.oneCheck?"Only one online check answered: the layout, speed and gain came from ONE check and were confirmed by hand. Compare them with the printout.":""].filter(Boolean).join(" ");
+      if(more)return ((a.length?(a.length===1?"Photo ":"Photos ")+a.map(x=>x.n).join(" + ")+": the online check said "+[...new Set(a.map(x=>x.why))].join(" / ")+", and "+(a.length===1?"it was":"they were")+" used anyway. Check the leads on the paper. ":"")+more).trim();
       return a.length?(a.length===1?"Photo ":"Photos ")+a.map(x=>x.n).join(" + ")+": the online check said "+[...new Set(a.map(x=>x.why))].join(" / ")+", and "+(a.length===1?"it was":"they were")+" used anyway. Check the leads on the paper.":"";
     }
     function restore(o){
@@ -3497,13 +3589,18 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       if(!live(s)){sheetClose();setStatus("Patient or settings changed. Review the photos again.");return;}
       validate(s);if($("prUse").disabled||busy)return;
       // Keep the selected original files for all reading paths, zoom crops, hashes and session recovery.
-      const list=s.chosen.map(r=>r.source),kinds=s.chosen.map(r=>r.meta.kind||"unknown");
-      sheetClose();photosChanged();dropUpload();invCache=stjCache=zoomCache=null;
-      if(mon().auto&&!window.__ecgPaperSuggestion(s.paper)){refresh();setStatus("Verify the layout, speed and gain again.");return;}
+      // 7.15: a photo the crew turned by hand is read as its turned copy (readList): fingerprints, zoom crops, session and the
+      // same-photo cache then all belong to the turned photo.
+      const list=readList(s),kinds=s.chosen.map(r=>r.meta.kind||"unknown"),byHand=s.chosen.filter(r=>r.readFile);
+      // 7.15 (D2): the photos were uploaded while the review was open. That upload is kept only when it holds exactly these files.
+      const pre=s.pre&&sameFiles(s.pre,list);s.confirmed=true;
+      sheetClose();photosChanged();if(!pre){dropUpload();zoomCache=null;}invCache=stjCache=null;
+      if(mon().auto&&!window.__ecgPaperSuggestion(s.paper)){dropUpload();zoomCache=null;refresh();setStatus("Verify the layout, speed and gain again.");return;}
       files=list;files.forEach(f=>window.__restored(f));
       // 7.14: a review made by hand keeps no answer of the online check (so the next review asks the check again)
-      required=true;approved={cfg:s.cfg,paper:s.paper,list:list.slice(),originals:s.sources,metadata:s.manual?null:s.metadata,kinds,label:s.label,
-        manual:!!s.manual,anyway:s.chosen.map((r,i)=>r.anyway?{n:i+1,why:poorWord(r.meta)}:null).filter(Boolean)};
+      required=true;approved={cfg:s.cfg,paper:s.paper,list:list.slice(),originals:s.sources,metadata:s.manual?null:s.metadata,kinds,label:s.label+(byHand.length?" · Turned by hand ("+names(byHand)+")":""),
+        manual:!!s.manual,anyway:s.chosen.map((r,i)=>r.anyway?{n:i+1,why:poorWord(r.meta)}:null).filter(Boolean),
+        turned:s.rows.filter(r=>r.readFile).map(r=>({i:r.i,source:r.source,file:r.readFile,deg:r.propDeg||0})),older:s.older||"",oneCheck:!!s.oneCheck};
       renderThumbs();refresh();runRead("fast");
     };
     $("prOpen").onclick=()=>open();
@@ -6380,9 +6477,12 @@ ${dyn}`;}
     if(LV.on)lvClose(); // the viewer contains a snapshot of the previous report
     report.textContent="";report.appendChild(testOnly());
     if(!d||typeof d!=="object"){setStatus("The report came back incomplete. Analyze again.",{err:true});return;}
-    if(d._serialMismatch||(d.is_ecg===false&&d.stemi&&d.stemi.blocked&&d.stemi.unreadable)){report.appendChild(card(d.stemi.criterion,el("p",null,d.stemi.reasoning)));report.hidden=false;return;}
-    if(blocked(d)){const b=el("div","pt-block");b.appendChild(el("h3",null,"Photos appear to be from different patients"));b.appendChild(el("p",null,S(d.same_patient_reason)||"Identifiers on the photos don't match."));b.appendChild(el("p",null,"No reading was made. Tap New patient and add photos from one patient only."));report.appendChild(b);report.hidden=false;d.stemi={decision:"consult",criterion:"Not analysed: mixed patients",checks:[],warnings:[],missing:[],blocked:true};return;}
-    if(d.is_ecg===false){report.appendChild(card("Not readable as an ECG",el("p",null,S(d.quality?.summary)||"Retake the photo with the full tracing in frame.")));report.hidden=false;return;}
+    // 7.15 (D6): a result that is a stop (different patients, different recordings, not an ECG) is scrolled into view like a
+    // normal result. Before, it could stay below the screen.
+    const showStop=()=>{report.hidden=false;try{report.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}catch(e){}};
+    if(d._serialMismatch||(d.is_ecg===false&&d.stemi&&d.stemi.blocked&&d.stemi.unreadable)){report.appendChild(card(d.stemi.criterion,el("p",null,d.stemi.reasoning)));showStop();return;}
+    if(blocked(d)){const b=el("div","pt-block");b.appendChild(el("h3",null,"Photos appear to be from different patients"));b.appendChild(el("p",null,S(d.same_patient_reason)||"Identifiers on the photos don't match."));b.appendChild(el("p",null,"No reading was made. Tap New patient and add photos from one patient only."));report.appendChild(b);showStop();d.stemi={decision:"consult",criterion:"Not analysed: mixed patients",checks:[],warnings:[],missing:[],blocked:true};return;}
+    if(d.is_ecg===false){report.appendChild(card("Not readable as an ECG",el("p",null,S(d.quality?.summary)||"Retake the photo with the full tracing in frame.")));showStop();return;}
 
     // 7.2: order of the top of the result: [critical rhythm] > decision > triage > check before acting > interpretation.
     let rhCard=null,rhCrit=false,omniEl=null,chkBox=null;

@@ -475,7 +475,11 @@ kase("X3", "review", "'possible different patients' is remembered for these phot
     await page.waitForFunction(() => !document.getElementById("prProblem").hidden);
     ok("the check finds possible different patients: no way to go on", /different patients/.test(await txt(page, "prProblem")) && !(await vis(page, "prSkip")), await txt(page, "prProblem"));
     await again(page);
-    ok("cancel, analyze again, now the check fails: 'Continue without the online check' is NOT offered, and the reason is shown", !(await vis(page, "prSkip")) && await vis(page, "prRetry") && /different patients/.test(await txt(page, "prProblem")), await txt(page, "prProblem"));
+    // 7.15, decision D5: the answer of the online check is kept for the same photos for 10 minutes, also "possible different
+    // patients". Opening the review again shows it again WITHOUT asking the check again; "Check again" asks it again.
+    ok("cancel, analyze again: the kept 'different patients' answer is shown again without asking the check again; nothing to confirm, no 'Continue without the online check', and a 'Check again' button", o.asked() === 1 && !(await vis(page, "prSkip")) && /different patients/.test(await txt(page, "prProblem")) && await page.locator("#prUse").isDisabled() && !(await vis(page, "prConfirm")) && await vis(page, "prRetry") && /Check again/.test(await txt(page, "prRetry")), "asked " + o.asked() + " · " + await txt(page, "prProblem") + " · button: " + await txt(page, "prRetry"));
+    await page.click("#prRetry"); await page.waitForFunction(() => { const b = document.getElementById("prRetry"); return !b.hidden && /Try again/.test(b.textContent) && !document.getElementById("prProblem").hidden; }); await page.waitForTimeout(300);
+    ok("'Check again', and that check fails: 'Continue without the online check' is NOT offered, and the reason is shown", o.asked() === 2 && !(await vis(page, "prSkip")) && await vis(page, "prRetry") && /different patients/.test(await txt(page, "prProblem")) && reads(o.log) === 0, "asked " + o.asked() + " · " + await txt(page, "prProblem"));
     await page.click("#prRetry"); await page.locator("#prList .pr-photo").nth(1).waitFor();
     ok("control: a later check that says 'same patient' opens the normal way", !/different patients/.test(await txt(page, "prProblem")) && reads(o.log) === 0, await txt(page, "prIntro"));
     await o.ctx.close(); }

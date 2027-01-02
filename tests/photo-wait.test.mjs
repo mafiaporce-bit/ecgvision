@@ -106,7 +106,11 @@ async function check(mode,count=1){
       await at("#prCheck").check();
       assert.ok(await at("#prUse").isEnabled());
     }
-    assert.deepEqual(log.posts,[],"No clinical request before explicit confirmation");
+    // 7.15, decision D2: the photo upload may start while the review is open. Before Confirm the ONLY requests allowed are
+    // the online photo check and the photo upload: any read, lead check, printed-table check or close-up still fails here.
+    assert.deepEqual(log.posts.filter(p=>!p.upload),[],"No clinical request before explicit confirmation (only the photo upload is allowed)");
+    // A review that was cancelled (its late answer here is "possible different patients") uploads nothing at all.
+    if(mode==="cancel")assert.deepEqual(log.posts,[],"A cancelled review, and a conflict answer, upload nothing");
     assert.deepEqual(log.errors,[]);
     console.log("PASS photo review",mode);
   }finally{await ctx.close();}

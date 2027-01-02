@@ -46,8 +46,14 @@ async function scenario(name, photos, run, { patient = "same", hold = false } = 
   let release, complete;
   const waiting = new Promise(resolve => { release = resolve; });
   const sent = new Promise(resolve => { complete = resolve; });
-  const noPosts = () => assert.deepEqual(log.posts.map(p => Object.keys(p)), [],
-    "Only photoReview is permitted before confirmation, including after a blocked or cancelled review");
+  // 7.15, decision D2: the photo upload may start while the review is open, so the reading starts sooner after Confirm.
+  // Before Confirm the ONLY requests allowed are the online photo check and the photo upload. Any read, lead check,
+  // printed-table check or close-up still fails here.
+  const noPosts = () => assert.deepEqual(log.posts.filter(p => !p.upload).map(p => Object.keys(p)), [],
+    "Only photoReview and the photo upload are permitted before confirmation, including after a blocked or cancelled review");
+  // A review that cannot go on (possible different patients, a photo to retake) uploads nothing at all.
+  const noUploads = () => assert.deepEqual(log.posts.map(p => Object.keys(p)), [],
+    "A blocked review (different patients, retake) must not send anything but photoReview, not even the upload");
   try {
     await page.route("**/api/read", async route => {
       const req = route.request();
@@ -86,7 +92,7 @@ async function scenario(name, photos, run, { patient = "same", hold = false } = 
     }
     assert.deepEqual(reviews, [photos.length]);
     noPosts();
-    await run({ page, log, noPosts, release, sent });
+    await run({ page, log, noPosts, noUploads, release, sent });
     assert.deepEqual(log.errors, []);
     console.log("PASS", name);
   } finally {
@@ -121,7 +127,7 @@ function confirm(summary, order) {
   };
 }
 function blocked(problem, retake = false) {
-  return async ({ page, noPosts }) => {
+  return async ({ page, noPosts, noUploads }) => {
     await page.locator("#prProblem").filter({ hasText: problem }).waitFor();
     const use = page.locator("#prUse");
     assert.ok(await use.isHidden() || await use.isDisabled());
@@ -131,6 +137,9 @@ function blocked(problem, retake = false) {
       assert.equal(await picker.element().getAttribute("id"), "prRetake");
     }
     noPosts();
+    // 7.15, decision D2: a conflict answer (or a photo that must be retaken) means no upload at all
+    await page.waitForTimeout(1200);
+    noUploads();
   };
 }
 

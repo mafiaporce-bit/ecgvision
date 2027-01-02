@@ -105,5 +105,27 @@
   "cpst": "passed, 312 of 312 tests on GitHub (16 computers), run 53258903741",
   "commit": "57e24a4",
   "note": "critical/high/medium/low = new holes the fresh checker found in the first v7.14; 2 High and the first Medium fixed, the other Medium partly"
+ },
+ {
+  "date": "2027-01-02",
+  "run": "2027-01-02-1330",
+  "version": "7.15",
+  "mode": "HB, fix part 2",
+  "before": 35,
+  "after": 94,
+  "critical": 1,
+  "high": 2,
+  "medium": 2,
+  "low": 2,
+  "fixed": 32,
+  "left": 3,
+  "left_critical": 0,
+  "left_high": 0,
+  "left_medium": 1,
+  "left_low": 2,
+  "minutes": 200,
+  "cpst": "passed, 343 of 343 tests on GitHub (16 computers), run 53280281464",
+  "commit": "9cfa24a",
+  "note": "critical/high/medium/low = new holes the fresh checker found in the first v7.15, all fixed except parts of one Medium"
  }
 ]

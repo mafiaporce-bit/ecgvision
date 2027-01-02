@@ -183,6 +183,81 @@ kase("A1", "value", "a lead value with words (\"2 mm approx\", \"1.5-2\") is rea
   ok("control: a lead with an empty value (null inside its list) stays 'not in this photo'", isNo(c4) && !unreadNote(c4), s(c4));
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// A3, A4 · differentRecordings / settleReads: two pages of ONE ECG (confirmed in the photo review) became "no reading"
+// ---------------------------------------------------------------------------------------------------------------------
+// Two or three made-up photos: the synthetic picture drawn on canvases of different heights (so each is its own photo).
+let fixtures;
+async function pages(page, count) {
+  if (!fixtures) {
+    const encoded = await page.evaluate(async (b64) => { const img = new Image(); img.src = "data:image/jpeg;base64," + b64; await img.decode();
+      return [1000, 900, 800].map((height) => { const c = document.createElement("canvas"); c.width = 1200; c.height = height; const x = c.getContext("2d"); x.fillStyle = "#e8e8e8"; x.fillRect(0, 0, c.width, height); const hh = img.height * c.width / img.width; x.drawImage(img, 0, (height - hh) / 2, c.width, hh); return c.toDataURL("image/jpeg", 0.94).split(",")[1]; }); }, buf.toString("base64"));
+    fixtures = encoded.map((data, i) => ({ name: "fixture-" + (i + 1) + ".jpg", mimeType: "image/jpeg", buffer: Buffer.from(data, "base64") }));
+  }
+  return fixtures.slice(0, count);
+}
+const LIMB = { rotation: 0, corners: null, speed: 25, gain: 10, layout: "s61", kind: "limb", date: "2027-01-01", time: "14:20", group: 1, quality: "ok" }, CHEST = { ...LIMB, kind: "chest" }, FULL = { ...LIMB, layout: "s34", kind: "full" };
+const AUTO = { "eqg-layout": JSON.stringify({ brand: "LIFEPAK 15", id: "auto" }) };
+// the answer of the online photo check (two checkers): fn(n) gives the answer for the n-th request, or a route action
+const reviewRoute = async (page, answer) => { let n = 0; await page.route("**/api/read", async (route) => { const req = route.request(); let b = null; try { b = req.postDataJSON(); } catch {} if (req.method() !== "POST" || !b || b.photoReview !== true) return route.fallback(); n++; const a = typeof answer === "function" ? await answer(n, route) : answer; if (a === undefined) return; if (a === "abort") return route.abort(); if (a && a.status) return route.fulfill({ status: a.status, contentType: "application/json", body: JSON.stringify(a.body || { error: "x" }) }); await route.fulfill({ json: a }); }); return () => n; };
+const sheetOpen = (page) => page.locator("#prSheet").waitFor({ state: "visible", timeout: 20000 });
+// one reading of TWO photos through the real page: photo review answered as "same patient, limb page + chest page", confirmed by hand
+async function multi(sc, age = 55, sex = "Male", fn, opt = {}) {
+  const o = await h.open(Object.assign({}, PHONE, JSON.parse(JSON.stringify(sc)), { storage: Object.assign({}, AUTO, sc.storage || {}) })); const page = o.page; page.setDefaultTimeout(25000);
+  try { await reviewRoute(page, { checked: 2, patient: "same", photos: opt.photos || [LIMB, CHEST] });
+    await patient(page, age, sex); await page.setInputFiles("#fileInput", await pages(page, 2)); await ready(page); await page.click("#analyzeBtn");
+    await sheetOpen(page); await page.locator("#prList .pr-photo").first().waitFor(); await page.locator("#prCheck").check(); await page.locator("#prUse").click();
+    await page.waitForFunction(() => { const d = window.__last && window.__last(); return d && d.stemi && document.getElementById("stopBtn").hidden; }, null, { timeout: 45000 }); await quiet(page);
+    const r = await see(page); r.posts = o.log.posts.map((p) => p.kind).filter(Boolean).join(","); r.err = o.log.errors; if (fn) { r.x = await fn(page, o.log); r.after = await see(page); } return r;
+  } finally { await o.ctx.close(); }
+}
+const blockedTxt = (r) => { const i = String(r.all).indexOf("No reading was made"); return i < 0 ? "" : short(r.all.slice(i), 220); };
+kase("A3", "pages", "two pages of one ECG: one read says \"pages combined\" (mi 0), the other does not say: the STEMI is not lost", async (ok) => {
+  const YES2 = { II: 2, III: 2, aVF: 2 }, Y = (x) => F({ L: YES2 }, x);
+  const [a, b, c, d] = await all(
+    () => multi(one(Y({ mi: 0 }), Y())),
+    () => multi(one(Y(), Y({ mi: 0 }))),
+    () => multi(dbl(Y({ mi: 0 }), Y(), Y({ mi: 0 }))),
+    () => multi(dbl(Y(), Y({ mi: 0 }), Y())));
+  ok("first read mi 0, second read without mi: YES (i) inferior, 2 reads agree", isYes(a) && a.conf2 && /inferior/.test(a.crit), s(a) + " | " + a.sub);
+  ok("other reply order (first read without mi, second read mi 0): YES", isYes(b) && b.conf2, s(b));
+  ok("Double-check, reader 1 mi 0 and reader 2 without mi: YES", isYes(c), s(c));
+  ok("Double-check, other order: YES", isYes(d), s(d));
+  const [e, f, g, k] = await all(
+    () => multi(one(Y({ mi: 0 }), Y({ mi: 1 })), 55, "Male", async (page) => { await setAge(page, 38); await quiet(page); }),
+    () => multi(one(F({}, { mi: 0 }), F({}))),
+    () => multi(dbl(Y({ mi: 1 }), Y({ mi: 2 }), Y({ mi: 1 }))),
+    () => multi(one(Y({ mi: 1 }), F({}, { mi: 2 }))));
+  ok("mi 0 and mi 1 are the same ECG: YES, and still YES after the age is changed to 38", isYes(e) && isYes(e.after), s(e) + " -> " + s(e.after));
+  ok("control: the same with a photo read of all 0: NO", isNo(f), s(f));
+  ok("control: Double-check readers that NAME different photos (1 and 2) are still stopped: no reading", !isYes(g) && /No reading was made/.test(g.all) && /different ECG recordings/.test(g.all), short(g.all, 90));
+  ok("a stopped reading never hides the ST elevation: the leads II, III, aVF are named, with 'look at the paper now and call UMOC'", /II, III, aVF/.test(blockedTxt(g)) && /look at the paper now and call UMOC/.test(blockedTxt(g)), blockedTxt(g));
+  ok("first read photo 1 (YES), second read photo 2: stopped, the leads of the first read are named", !isYes(k) && /No reading was made/.test(k.all) && /II, III, aVF/.test(blockedTxt(k)) && /call UMOC/.test(blockedTxt(k)), blockedTxt(k));
+});
+kase("A4", "pages", "two pages of one ECG: \"mi\" 1 or a plain note in the serial changes no longer stops the reading", async (ok) => {
+  const YES2 = { II: 2, III: 2, aVF: 2 }, Y = (x) => F({ L: YES2 }, x);
+  const [a, b, c, d] = await all(
+    () => multi(one(Y({ mi: 1 }))),
+    () => multi(one(Y({ mi: 0, ser: ["no change between the two pages"] }))),
+    () => multi(dbl(Y({ mi: 1 }), Y({ mi: 1 }), Y({ mi: 1 }))),
+    () => multi(one(Y({ mi: 0 }), Y({ mi: 0, ser: ["pages 1 and 2 are one recording"] }))));
+  ok("both reads say mi 1: YES (i) inferior, 2 reads agree", isYes(a) && a.conf2, s(a) + " | " + a.sub);
+  ok("mi 0 with a plain note in 'ser' (\"no change between the two pages\"): YES", isYes(b) && b.conf2, s(b));
+  ok("Double-check, both readers mi 1: YES", isYes(c), s(c));
+  ok("the note only in the second read (\"pages 1 and 2 are one recording\"): YES, 2 reads agree", isYes(d) && d.conf2, s(d) + " | " + d.sub);
+  const SER = ["ECG 2 (14:35) shows new ST elevation in II, III, aVF compared with ECG 1 (14:20)"];
+  const [e, f, g, k] = await all(
+    () => multi(one(Y({ mi: 2, ser: SER }))),
+    () => multi(one(Y({ mi: 0 }), Y({ mi: 2, ser: SER }))),
+    () => multi(one(F({}, { mi: 2, ser: SER }))),
+    () => multi(one(Y({ mi: 0 })), 55, "Female", async (page) => { await setSex(page, "Male"); await quiet(page); }));
+  ok("control: a read that names two recordings with their numbers and times (\"ECG 2 (14:35) ... ECG 1 (14:20)\") is still stopped", !isYes(e) && /No reading was made/.test(e.all) && /could not confirm one combined ECG/.test(e.all), short(e.all, 100));
+  ok("and the stopped reading names the leads over the cut-off: II, III, aVF, look at the paper, call UMOC", /II, III, aVF/.test(blockedTxt(e)) && /look at the paper now and call UMOC/.test(blockedTxt(e)), blockedTxt(e));
+  ok("the second read names two recordings after a first YES: the YES is not confirmed and not lost (still on screen as not double-checked, or stopped with the leads named)", !f.conf2 && (/II, III, aVF/.test(blockedTxt(f)) || (isYes(f) || isConsult(f)) && /not double-checked|could not be double-checked|second read did not finish/i.test(f.all + f.status)), s(f) + " | " + short(f.status, 90));
+  ok("control: a stopped reading with nothing over the cut-off keeps the plain text (no leads named)", /No reading was made\. Select only the photos/.test(g.all), short(g.all, 120));
+  ok("control: mi 0 in every read is YES as before, also after a sex change", isYes(k) && isYes(k.after), s(k) + " -> " + s(k.after));
+});
+
 // CASES-END
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));

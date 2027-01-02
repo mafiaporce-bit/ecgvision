@@ -4525,14 +4525,32 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
 
   // ---------- 7.8: two reads of one photo are compared again whenever the patient details change ----------
   // 7.12: two different, explicitly selected serial tracings cannot confirm one another.
+  // 7.14: several photos reach the readers only after the crew confirmed in the photo review that they are pages of ONE ECG.
+  // So two reads are "different recordings" only when BOTH readers say which photo they measured, the two answers differ, and
+  // one of them names photo 2 or later (1 and 2, or "pages combined" and 2). "0" (pages combined) beside "1", the same answer
+  // twice, or a reader that does not say, are the same ECG.
   function differentRecordings(a,b){
     const x=recordingIndex(a.measured_image),y=recordingIndex(b.measured_image),n=a._nPhotos||files.length;
-    return n>1&&(x!==y||x>n||y>n);
+    return n>1&&x!==null&&y!==null&&x!==y&&Math.max(x,y)>=2;
   }
-  function blockRecordings(d){
+  // 7.14: does this read clearly describe two DIFFERENT 12-lead recordings in its "serial changes": two recordings named
+  // with their numbers ("ECG 1 ... ECG 2") or two different printed times ("14:20 ... 14:35")? Plain text ("no change
+  // between the pages") is not that.
+  function serialNamed(r){
+    const t=arr(r&&r.serial_changes).map(x=>typeof x==="string"?x:"").join(" | ");
+    const ids=new Set([...t.matchAll(/\b(?:ecg|ekg|recording|tracing)s?\s*(?:#|no\.?|number)?\s*(\d{1,2})\b/ig)].map(m=>+m[1]));
+    const times=new Set([...t.matchAll(/\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\b/g)].map(m=>m[0].replace(/^0/,"")));
+    return ids.size>1||times.size>1;
+  }
+  // 7.14: sts = the criteria results of the reads that were made. A blocked reading never hides ST elevation a read measured:
+  // the leads at or over their cut-off are named, with the advice to look at the paper and call UMOC.
+  function blockRecordings(d,sts){
     d._serialMismatch=true;d._conf=null;d._rhythm=null;d._pt=ptNow();ensureRid(d);
+    const hot=[...new Set((sts||[]).flatMap(st=>{try{if(!st||typeof st.J!=="function"||typeof st.thr!=="function")return [];
+      return LEADS.filter(k=>st.J(k)!==null&&st.J(k)>=st.thr(k)).concat((st.basis&&st.basis.extra)||[]);}catch(e){return [];}}))];
     d.stemi={blocked:true,unreadable:true,decision:"consult",criterion:"The readers selected different ECG recordings",
-      reasoning:"No reading was made. Select only the photos of the intended recording and analyze again.",checks:[],warnings:[],missing:[]};
+      reasoning:"No reading was made. "+(hot.length?"One read measured ST elevation at or over the cut-off in "+hot.join(", ")+": look at the paper now and call UMOC. ":"")+"Select only the photos of the intended recording and analyze again.",checks:[],warnings:[],missing:[]};
+    if(hot.length)d.stemi.hot=hot;
     return d;
   }
   function decideAgain(c,pt){if(c._serialMismatch||(c.is_ecg===false&&c.stemi&&c.stemi.blocked))return c.stemi;applyDevice(c);c.stemi=evaluate(c,pt);stjAltDecide(c);applyCutoffRule(c);monitorGuard(c);return c.stemi;}
@@ -4624,7 +4642,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const note="QTc values disagree ("+data._qtcClash.join(" and ")+" ms). Check the printout.";
       if(!(data.stemi.warnings||[]).includes(note))data.stemi.warnings=[note].concat(data.stemi.warnings||[]);}}
   function joinFast(data,fast){data._from={decision:fast.stemi&&fast.stemi.decision,secs:fast._secs};if(fast._rid){data._rid=fast._rid;data._at=fast._at;}if(fast._dblLost)data._dblLost=true;
-    if(differentRecordings(data,fast))return blockRecordings(data);
+    if(differentRecordings(data,fast))return blockRecordings(data,[data.stemi,fast.stemi]);
     // The close-ups are reused. Two opposing main copies cannot each break the same tie.
     const original=data._traceBeforeSTJ;delete data._traceBeforeSTJ;
     if(original&&fast.printed&&data.printed){
@@ -5005,7 +5023,8 @@ ${dyn}`;}
       if(bg!==me||lastReport!==fast)return;
       // 7.11: after a Double-check only a pattern one reader found ON ITS OWN counts as a vote (the blended values are not a reader)
       const ex=expandCompact(raw);ex._nPhotos=fast._nPhotos;ex._votesOther=fast._double&&Array.isArray(fast._soloCands)?fast._soloCands:((fast.stemi&&fast.stemi.cands)||[]);ex._inv=await invFor(ex);ex._stjv=(fast._stjv&&fast._stjv.found)?fast._stjv:await stjFor(ex);if(bg!==me||lastReport!==fast)return;
-      if(files.length>1&&window.__egReview?.signature()&&ex.same_patient!==false&&(arr(ex.serial_changes).length||ex.measured_image>0))
+      // 7.14: only when this read clearly describes two different recordings (see serialNamed); "mi" 1 or a plain note is one ECG
+      if(files.length>1&&window.__egReview?.signature()&&ex.same_patient!==false&&serialNamed(ex))
         throw {code:"recording_mismatch"};
       const data=finishRead(ex,"thorough",me.t0);const tx=applyTiming(data,takeTiming(tim));
       // 7.9: a second read that could not read the photo is a FAILED check. It never replaces (or "confirms") the first result.
@@ -5188,7 +5207,7 @@ ${dyn}`;}
   async function settleReads(raws,mode,t0){let data,readers;const nPh=files.length;
     if(raws.length>1){const a=applyVisible(expandCompact(raws[0])),b=applyVisible(expandCompact(raws[1]));prep(a);prep(b);applyPaper(a);applyPaper(b); // 7.10: a reader that did not see the pulse uses the crew's gain, not 10
       if(a.same_patient!==false&&b.same_patient!==false&&differentRecordings(a,b))
-        return blockRecordings({_nPhotos:nPh,_mode:mode,_double:true,_secs:Math.round((Date.now()-t0)/1000)});
+        return blockRecordings({_nPhotos:nPh,_mode:mode,_double:true,_secs:Math.round((Date.now()-t0)/1000)},[a,b].map(r=>readCands(Object.assign(r,{_nPhotos:nPh}),true)));
       if(mode==="fast"&&(a.is_ecg===false||b.is_ecg===false)&&!(nPh>1&&(a.same_patient===false||b.same_patient===false))){
         const d={_nPhotos:nPh,_mode:mode,_double:true,_secs:Math.round((Date.now()-t0)/1000),_pt:ptNow(),is_ecg:false,
           stemi:{blocked:true,unreadable:true,decision:"consult",criterion:"Not readable as an ECG",
@@ -5200,8 +5219,10 @@ ${dyn}`;}
       {const bad=[a,b].find(x=>x.same_patient===false);if(bad){data.same_patient=false;data.same_patient_reason=S(bad.same_patient_reason);}}
       data._invented=[...new Set([...(a._invented||[]),...(b._invented||[])])];}else data=expandCompact(raws[0]);
     data._nPhotos=nPh;
-    if(nPh>1&&window.__egReview?.signature()&&data.same_patient!==false&&(readers||[data]).some(r=>arr(r.serial_changes).length||r.measured_image>0)){
-      const held=blockRecordings({_nPhotos:nPh,_mode:mode,_double:raws.length>1,_secs:Math.round((Date.now()-t0)/1000)});
+    // 7.14: the crew confirmed one ECG in the photo review. The reading is stopped only when a reader clearly describes two
+    // different recordings (serialNamed), not for "mi" 1 or a plain note in the serial changes.
+    if(nPh>1&&window.__egReview?.signature()&&data.same_patient!==false&&(readers||[data]).some(serialNamed)){
+      const held=blockRecordings({_nPhotos:nPh,_mode:mode,_double:raws.length>1,_secs:Math.round((Date.now()-t0)/1000)},(readers||[data]).map(r=>readCands(Object.assign(r,{_nPhotos:nPh}),true)));
       held.stemi.criterion="The reader could not confirm one combined ECG";return held;}
     data._inv=await invFor(data);data._stjv=await stjFor(data);
     // 7.10: the lead check may have answered while the printed-table check was waited for: it is used, not lost

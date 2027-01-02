@@ -3135,6 +3135,9 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   // Photo review is separate from interpretation. Only one confirmed recording enters the reader.
   window.__egReview=(()=>{
     let approved=null,stage=null,required=false,replaceSlot=null;
+    // 7.14: the photos that the online check called "possible different patients". While they are all still there, the crew
+    // cannot go on without the check; a later check that finds no conflict, or taking a photo out, clears it.
+    let refused=null;const stillRefused=s=>!!refused&&refused.every(f=>s.sources.includes(f));
     const mon=()=>window.__ecgMonitor(),matches=()=>approved&&approved.cfg===window.__cfg()&&sameFiles(approved.list,files);
     const need=()=>files.length>0&&!matches()&&(required||files.length>1||mon().auto||!!mon().brand);
     const signature=()=>matches()?JSON.stringify([approved.paper.layout,approved.paper.speed,approved.paper.gain,approved.kinds]):"";
@@ -3235,6 +3238,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       if(requiresRetake(m)){
         const why=el("small","pr-alert","The online check says: "+poorWord(m)+". Retake it, or use it anyway if you can read the trace and the lead labels.");
         const any=button("Use this photo anyway",()=>{if(!live(s)||s.pending)return;r.anyway=true;any.hidden=true;why.textContent="Used anyway ("+poorWord(m)+" in the online check). Check this photo yourself.";groupView(s);},"pr-anyway");
+        if(s.conflict)any.hidden=true;
         if(r.anyway){any.hidden=true;why.textContent="Used anyway ("+poorWord(m)+" in the online check). Check this photo yourself.";}
         card.insertBefore(why,r.status);tools.append(any);}
       card.append(tools);$("prList").append(card);preview(s,r);
@@ -3324,7 +3328,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     // are shown as they are, nothing is suggested, and the crew must choose the paper settings (if not set), say whether the
     // photos are one ECG, and tick the sentence above before "Confirm & analyze" works.
     function manual(s){
-      if(!live(s)||s.manual)return;
+      if(!live(s)||s.manual||stillRefused(s))return;
       s.manual=true;stopWaiting(s);try{s.abort.abort();}catch(e){}
       s.error="";s.expired=false;s.pending=false;s.conflict=false;
       const blank=()=>({rotation:null,corners:null,speed:null,gain:null,layout:null,kind:"unknown",date:null,time:null,group:null,quality:"unknown"});
@@ -3361,7 +3365,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         $("prElapsed").textContent=sec+" s";
         if(sec>=8&&s.pending&&!s.manual){$("prIntro").textContent="Still checking. You can cancel without losing your selected photos.";
           // 7.14: after 8 seconds the crew may go on without the online check (only once the photos are on screen)
-          if(s.shown)$("prSkip").hidden=false;}
+          if(s.shown&&!stillRefused(s))$("prSkip").hidden=false;}
       },1000);
       // Cover image decoding, network and image correction. A fetch-only timeout
       // cannot end other pending promises. No late result may advance a new review.
@@ -3393,6 +3397,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
         $("prSkip").hidden=true;
         s.metadata=data;s.conflict=data.patient==="conflict";s.rows=[];
         if(!s.conflict&&![1,2].includes(data.checked))throw Error("service");
+        if(s.conflict)refused=s.sources.slice();else if(stillRefused(s))refused=null;
         const blockedPhoto=s.conflict||data.photos.some(requiresRetake);
         for(const [i,source] of s.sources.entries()){
           const meta=data.photos[i],img=originals[i];
@@ -3425,7 +3430,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
           $("prRetry").onclick=()=>{if(!live(s))return;sheetClose();open(s.sources);};
           // 7.14: the check failed (no answer, time-out, both checkers down, no connection): offered at the first failure.
           // Not for a wrong access code, and not when the photo itself cannot be opened.
-          $("prSkip").hidden=!s.shown||["code","decode"].includes(e?.message);
+          $("prSkip").hidden=!s.shown||stillRefused(s)||["code","decode"].includes(e?.message);
+          if(stillRefused(s))problem("An earlier check found possible different patients in these photos. Cancel and keep only photos from one patient, or try again.");
         }
       }finally{
         if(stage===s)stopWaiting(s);
@@ -4202,7 +4208,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function monitorNeedsReview(st){return !!st&&["stemi","normal","acuteMI","acuteNonST"].includes(st._mon);}
   function monFlags(d){const lines=interpLines((d.printed||{}).interpretation).map(x=>x.replace(/[•]+/g," ").replace(/\s+/g," ").trim()).filter(Boolean);if(!lines.length)return null;
     // Join only recognized line wraps. An unrelated line keeps its own negation scope.
-    const wrapped=[],wrap=/\b(?:left\|ventricular hypertrophy|left ventricular\|hypertrophy|(?:right|left) bundle\|branch block|bundle branch\|block|st\|elevation mi|st[- ]elevation\|(?:mi|myocardial infarction)|bifascicular\|block|paced\|ventricular rhythm|ventricular\|paced rhythm|st[-‐‑– ]elevation,?\|(?![^|]*\b(?:no|not|without|unlikely|ruled|excluded?|absent|old|age|indeterminate|chronic|previous|prior|subacute)\b)[^|,]{0,40}?(?:infarct(?:ion)?|injury))\b/i;
+    const wrapped=[],wrap=/\b(?:left\|ventricular hypertrophy|left ventricular\|hypertrophy|(?:right|left) bundle\|branch block|bundle branch\|block|st\|elevation mi|st[- ]elevation\|(?:mi|myocardial infarction)|bifascicular\|block|paced\|ventricular rhythm|ventricular\|paced rhythm|st[-‐‑– ]elevations?[^|]{0,60}\|(?![^|]*\b(?:no|not|without|unlikely|ruled|excluded?|absent|old|age|indeterminate|chronic|previous|prior|healed|remote|subacute)\b)[^|,]{0,40}?(?:infarct(?:ion)?|injury))\b/i;
     // 7.14: "ST elevation" at the end of a line and the injury / infarct words on the next line are one statement
     // (not when the next line is negated or is about an old / age undetermined infarct).
     for(const line of lines){
@@ -4239,6 +4245,32 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       }
       return tentative;
     };
+    // 7.14: "ST elevation ... injury / infarct" in any wording: commas may stand between them (lead names, "marked", "inferior
+    // injury"). "No / not / without" counts only in the part that holds the injury word, before it ("ST elevation, no acute
+    // injury"), or right after it ("injury unlikely"); "injury without reciprocal depression" and "injury, no previous ECG" are
+    // still a statement. A soft word or an old infarct gives the soft note only.
+    const firm=(a,b)=>a&&a.hard?a:b&&b.hard?b:a||b;
+    const steInjury=()=>{
+      let tentative=null;const NEG=/\b(?:no|not|without|negative for|absent|absence of|free of|rule[sd]? out|excluded?|unlikely)\b/i,
+        KEEP=/\b(?:can ?not|can't|unable to|not)\s+(?:be\s+)?(?:rule[sd]? out|excluded?)\b/ig,
+        OLD=/\b(?:old|chronic|healed|remote|prior|previous|age[-‐‑– ]?(?:undetermined|indeterminate)|(?:undetermined|indeterminate) age)\b(?!\s+(?:ecg|ekg|tracing|study|record))/i;
+      for(const c of clauses){
+        if(/\bsubacute\b/i.test(c))continue;
+        for(const m of c.matchAll(/\bst[-‐‑– ]elevations?\b/ig)){
+          if(neg(c,m))continue;
+          const from=m.index+m[0].length,tail=c.slice(from,from+110);
+          for(const w of tail.matchAll(/\b(?:infarct(?:ion|s)?|injury)\b/ig)){
+            const pre=tail.slice(0,w.index),seg=pre.split(",").pop(),rest=c.slice(from+w.index+w[0].length);
+            if(pre.includes(",")&&NEG.test(seg.replace(KEEP," ")))continue;
+            const open=/^[^,:]{0,12}\b(?:can ?not|can't) be (?:excluded|ruled out)\b/i.test(rest);
+            if(!open&&/^.{0,30}\b(?:excluded|ruled out|absent|unlikely|(?:not|no longer) (?:present|seen|met|detected|suspected))\b/i.test(rest.split(/[,:]|\b(?:with|but|however|and)\b/i)[0]))continue;
+            const near=rest.slice(0,40).split(/,(?!\s*(?:old|chronic|healed|remote|age|possibl|probabl|undetermined|indeterminate))/i)[0];
+            const weak=open||/\bold\b/i.test(before(c,m))||soft.test(before(c,m))||soft.test(pre)||KEEP.test(seg)||OLD.test(seg)||
+              new RegExp("^[\\s,(]*(?:of\\s+)?"+OLD.source,"i").test(near)||/^[\s,(]*(?:is\s+)?(?:possibl[ey]|probabl[ey]|suspected)\b/i.test(near);
+            KEEP.lastIndex=0;
+            const result={text:c.slice(0,90),hard:!weak};if(result.hard)return result;tentative=tentative||result;
+          }}}
+      return tentative;};
     const normal=pick(/\bnormal ecg\b/i);
     const notNormal=pick(/\babnormal\w*|\bborderline\b|otherwise normal/i);
     const bifPattern=/\b(?:bifascicular block|(?:rbbb|right bundle[-‐‑– ]branch block)\s*(?:with|and|\+|,|\/)\s*(?:lafb|left anterior fascicular block))\b/i;
@@ -4256,10 +4288,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const acuteNonST=pick(/\bacute\s+(?:(?:inferior|anterior|lateral|posterior|septal|inferolateral|anterolateral)\s+)?(?:nstemi|non[-‐‑– ]?st(?:[-‐‑– ]segment)?[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i);
     return {all:all.slice(0,400),
       normal:!!(normal&&normal.hard&&!notNormal),
-      // 7.14: ONE comma may stand between "ST elevation" and the injury / infarct words ("ST elevation, anterior injury",
-      // "ST elevation, consistent with acute injury"), as in 7.11. Not when the part after the comma is negated. A soft word in
-      // it ("consider", "possible", "probable") or an old / age undetermined infarct gives the soft note only.
-      stemi:pick(/\b(?:meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi(?: criteria)?|stemi|st[-‐‑– ]elevation(?:[^,]{0,40}|\s*,(?![^,]{0,40}?\b(?:no|not|without|negative for|absent|absence of|free of|rule[sd]? out|excluded?|unlikely)\b)[^,]{0,40})(?:infarct(?:ion)?|injury)(?:,?\s*(?:age[-‐‑– ]?(?:undetermined|indeterminate)|old))?)\b/i,/\bsubacute\b/i,/meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi criteria/i,/\bold\b|\bage[-‐‑– ]?indeterminate\b/i),
+      stemi:firm(pick(/\b(?:meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi(?: criteria)?|stemi)\b/i,/\bsubacute\b/i,/meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi criteria/i),steInjury()),
       acuteNonST,
       acuteMI:pick(/\b(?:acute (?!non[-‐‑– ]?st|nstemi)[^,]{0,30}?\b(?:mi|infarct(?:ion)?)|(?:mi|infarct(?:ion)?),?\s+acute)\b/i,/\bsubacute\b/i,/acute mi suspected/i),
       lvh:pick(/left ventricular hypertrophy|\blvh\b/i),
@@ -4629,7 +4658,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function serialNamed(r){
     const t=arr(r&&r.serial_changes).map(x=>typeof x==="string"?x:"").join(" | ");
     const ids=new Set([...t.matchAll(/\b(?:ecg|ekg|recording|tracing)s?\s*(?:#|no\.?|number)?\s*(\d{1,2})\b/ig)].map(m=>+m[1]));
-    const times=new Set([...t.matchAll(/\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\b/g)].map(m=>m[0].replace(/^0/,"")));
+    // times by hour and minute ("14:20:05" and "14:20" are one time); also "14.20" and "at 1420", but not "10.00 mm"
+    const hm=m=>+m[1]+":"+m[2],times=new Set([...t.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/g),
+      ...t.matchAll(/\b([01]\d|2[0-3])\.([0-5]\d)\b(?!\s*(?:mm|mv|ms|s\b|%|hz))/ig),
+      ...t.matchAll(/\b(?:at|time|printed|recorded)\s+(?!20[2-3]\d\b)([01]\d|2[0-3])([0-5]\d)\b(?!\s*(?:mm|ms|hz))/ig)].map(hm));
+    const say=w=>new RegExp("\\b(?:"+w+")\\s+(?:12[- ]lead\\s+)?(?:ecg|ekg|recording|tracing)\\b","i").test(t);
+    if(say("first|1st|initial|earlier")&&say("second|2nd|repeat|later")||/(?<!\bnot )\b(?:two|2) (?:different|separate) (?:12[- ]lead )?(?:ecg|ekg|recording|tracing)s\b/i.test(t))return true;
     return ids.size>1||times.size>1;
   }
   // 7.14: sts = the criteria results of the reads that were made. A blocked reading never hides ST elevation a read measured:
@@ -5132,7 +5166,17 @@ ${dyn}`;}
       // 7.14: only when this read says it measured photo 2 or later alone, or clearly describes two different recordings (see
       // serialNamed); "mi" 0 or 1, or a plain note in the serial changes, is one ECG
       if(files.length>1&&window.__egReview?.signature()&&ex.same_patient!==false&&(serialNamed(ex)||ex.measured_image>=2))
-        throw {code:"recording_mismatch"};
+        {// The second read DID finish, but on another recording. Same answer: the first result stays, not double-checked. Another
+          // answer (YES against no YES, or a NO that is now more): no reading, with the leads over the cut-off named.
+          const was=fast.stemi||{},st2=readCands(ex,true),rank={not_met:0,consult:1,met:2},x=rank[was.decision],y=rank[st2.decision];
+          if(x===undefined||y===undefined||x===y||(x===1&&y===0))throw {code:"recording_mismatch"};
+          const held=blockRecordings({_nPhotos:fast._nPhotos,_mode:"thorough",_double:fast._double,_secs:Math.round((Date.now()-me.t0)/1000)},[was,st2]);
+          held.stemi.criterion="Two reads measured different recordings";
+          Object.assign(held,{_key:fast._key,_fpKey:fast._fpKey,_h:fast._h,_rid:fast._rid||held._rid,_from:{decision:was.decision,secs:fast._secs}});
+          lookCancel();clearInterval(me.timer);bg=null;if(fast._logId)held._logId=fast._logId;
+          const y0=window.scrollY;lastReport=held;sessReport(held);render(held);window.scrollTo({top:y0});
+          setStatus("The second read measured another recording and gave a different answer. No reading: check the paper and call UMOC.",{err:true});
+          logUpdate(held,fast);return;}
       const data=finishRead(ex,"thorough",me.t0);const tx=applyTiming(data,takeTiming(tim));
       // 7.9: a second read that could not read the photo is a FAILED check. It never replaces (or "confirms") the first result.
       if(!differentRecordings(data,fast)&&(data.is_ecg===false||(data.stemi&&(data.stemi.unreadable||data.stemi.retake)&&!(fast.stemi&&(fast.stemi.unreadable||fast.stemi.retake)))))throw{code:"unreadable"};
@@ -5146,7 +5190,7 @@ ${dyn}`;}
     }catch(e){
       if(bg!==me)return;clearInterval(me.timer);bg=null;
       // 7.8: the "try again" card is drawn by render() (it used to vanish when the result was drawn again after a failed YES check).
-      if(lastReport!==fast)return;fast._bgFailed=true;const yes=yesFromPhoto(fast);if(yes)unverified(fast);else sessReport(fast);
+      if(lastReport!==fast)return;fast._bgFailed=true;fast._bgPage=!!(e&&e.code==="recording_mismatch");const yes=yesFromPhoto(fast);if(yes)unverified(fast);else sessReport(fast);
       const y=window.scrollY;render(fast);window.scrollTo({top:y});
       if(yes)setStatus(fast.stemi.decision==="met"?"The second read did not finish, so the YES above is not double-checked. Check the leads on the paper.":"The second read did not finish, so the possible STEMI could not be double-checked: see the result above.",{err:true});
       else setStatus("The thorough read did not finish. The result above stands; you can try again.",{err:true});
@@ -5794,6 +5838,8 @@ ${dyn}`;}
       "A photo of the extra leads only (V7–V9, V3R and V4R): a criterion that is met gives its answer, and the missing standard leads are named.",
       "Rhythm: when two reads name different rhythms and one is critical, the warning stays and the treatment lines are shown under each rhythm name.",
       "Photo review: when the online check fails or takes long, you can continue without it after you confirm one patient, one ECG, layout, speed and gain yourself. The result then says the photos were not checked online. Glare or 'not readable' is a warning: retake the photo or use it anyway.",
+      "Second read: when it measured another recording than the first read and gives a different answer, there is no YES and no NO. The leads over the cut-off are named, with: check the paper, call UMOC.",
+      "Photo check: after 'possible different patients' the crew cannot go on with the same photos without the check.",
       "A double tap on a pop-up button no longer opens another page: the second tap on the same spot is ignored.",
       "Sinus rhythm in one read and sinus tachycardia in the other is one rhythm, not 'Rhythm readings disagree': the higher rate is shown. Two rates are called a disagreement only when they differ by more than 10 per minute, or when the small difference changes the alert.",
       "Monitor line 'Bifascicular block, old inferior infarct': the word 'old' belongs to the infarct, so the block is no longer treated as unchanged.",
@@ -6283,7 +6329,7 @@ ${dyn}`;}
       tx.appendChild(el("div","a"+(big.length>3?" long":""),big));if(sub)tx.appendChild(el("p","dz-sub",sub));top.append(ic,tx);box.appendChild(top);}
     if(dec!=="met"&&st.incomplete&&!st.unreadable)box.appendChild(el("p","pend","Only "+(12-(st.missing||[]).length)+" of 12 leads are in this photo ("+(st.missing||[]).join(", ")+" missing). Add the missing page and analyze again before ruling out STEMI."));
     if(pending)box.appendChild(el("p","pend",'A second, deeper read is checking this photo (about 45 s). If the monitor\'s own report says STEMI, or the patient is unstable, call UMOC now.'));
-    if(d._verifyFailed&&dec==="met")box.appendChild(el("p","pend","The second read didn't finish, so this YES is not double-checked. Check the leads on the paper."));
+    if(d._verifyFailed&&dec==="met")box.appendChild(el("p","pend",d._bgPage?"The second read measured another page, so this YES is not double-checked. Check the leads on the paper.":"The second read didn't finish, so this YES is not double-checked. Check the leads on the paper."));
     else if(d._changedYes&&dec==="met"&&!pending)box.appendChild(el("p","pend","This YES appeared after the age or sex was changed, and it is not double-checked by a second read. Tap Analyze ECG to read the photo again, and check the leads on the paper."));
     if(!checking&&st.criterion)box.appendChild(el("p","dz-crit",S(st.criterion)+(st.territory&&!S(st.criterion).includes(S(st.territory))?" · "+S(st.territory):"")));
     if(!checking&&st.reasoning)box.appendChild(el("p","dz-why",S(st.reasoning)));

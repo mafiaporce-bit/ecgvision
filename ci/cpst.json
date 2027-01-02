@@ -1546,6 +1546,21 @@
    "name": "part1-714-H38",
    "cmd": "node tests/part1_714.test.mjs . H38",
    "sec": 120
+  },
+  {
+   "name": "part1-714-X1",
+   "cmd": "node tests/part1_714.test.mjs . X1",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-X2",
+   "cmd": "node tests/part1_714.test.mjs . X2",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-X3",
+   "cmd": "node tests/part1_714.test.mjs . X3",
+   "sec": 120
   }
  ]
 }

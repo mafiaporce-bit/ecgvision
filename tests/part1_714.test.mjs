@@ -95,13 +95,18 @@ kase("C1", "monitor", "monitor prints \"ST elevation, anterior injury\", the pho
   const HARD = [["ST elevation, anterior injury"], ["ST elevation, inferior injury"], ["Marked ST elevation, anterior injury"], ["ST elevation, consistent with injury"], ["ST elevation, consistent with acute injury"], ["Anterior ST elevation, injury"], ["ST elevation, inferolateral infarct"], ["ST elevation,", "inferior injury"], ["Sinus rhythm", "ST elevation", "consistent with acute injury"],
     ["ST elevation inferior injury"], ["ST elevation consistent with injury"], ["*** MEETS ST", "ELEVATION MI CRITERIA ***"], ["STEMI"], ["ST elevation MI"]];
   const NONE = [["No ST elevation, anterior injury"], ["ST elevation, no injury"], ["ST elevation, not consistent with injury"], ["ST elevation, injury ruled out"], ["ST elevation, anterior injury unlikely"], ["ST elevation", "Inferior infarct, age undetermined"], ["ST elevation", "Old anterior infarct"], ["ST elevation", "Inferior infarct, old"],
-    ["Nonspecific ST elevation", "Anteroseptal infarct, age undetermined"], ["Inferior infarct, age undetermined"], ["Old inferior infarct"], ["ST elevation"], ["Anterior injury"], ["ST elevation, subacute anterior infarct"], ["ST elevation, probably early repolarization"], ["ST elevation, consider early repolarization, pericarditis, or injury"], ["No STEMI"], ["STEMI, ruled out"]];
-  const SOFT = [["ST elevation, inferior infarct, age undetermined"], ["ST elevation, old inferior infarct"]];
+    ["Nonspecific ST elevation", "Anteroseptal infarct, age undetermined"], ["Inferior infarct, age undetermined"], ["Old inferior infarct"], ["ST elevation"], ["Anterior injury"], ["ST elevation, subacute anterior infarct"], ["ST elevation, probably early repolarization"], ["No STEMI"], ["STEMI, ruled out"]];
+  const SOFT = [["ST elevation, inferior infarct, age undetermined"], ["ST elevation, old inferior infarct"], ["ST elevation, consider early repolarization, pericarditis, or injury"],
+    // found by the fresh checker, 2 Jan 2027: the note was lost for these
+    ["ST elevation, cannot rule out inferior injury"], ["ST elevation in leads V2-V4, consider anterior injury"], ["ST elevation in leads V2-V4,", "consider anterior injury"], ["ST elevation, anterior injury cannot be excluded"], ["ST elevation, prior anterior infarct"], ["ST elevation, healed inferior infarct"], ["ST elevation, anterior infarct (old)"]];
+  // found by the fresh checker, 2 Jan 2027: these gave a plain NO without any warning
+  HARD.push(["ST elevation in II, III, aVF, inferior injury"], ["ST elevation V2-V4, anterior injury"], ["ST elevation in inferior leads, consistent with injury"], ["ST elevation, marked, consistent with injury"], ["ST elevations, anterior injury"], ["ST elevation, inferior injury without reciprocal depression"], ["ST elevation, inferior injury no previous ECG"],
+    ["ST elevation in V2, V3, V4,", "anterior injury"], ["ST elevation, old inferior infarct, anterior injury"], ["ST elevation, no inferior injury, anterior injury"], ["ST elevation, compared with previous ECG, anterior injury"]);
   const fh = await flags(HARD), fn2 = await flags(NONE), fs2 = await flags(SOFT);
   const wrong = (L, R, want) => L.map((l, i) => R[i] === want ? "" : l.join(" / ") + " = " + R[i]).filter(Boolean);
   ok(HARD.length + " wordings with a comma, a line break, a place word or \"consistent with\" are the monitor's STEMI statement", !wrong(HARD, fh, "HARD").length, wrong(HARD, fh, "HARD").join("; ") || "all");
   ok("control: " + NONE.length + " negated lines, old / age undetermined infarcts on their own line, and mimic lines are NOT a STEMI statement", !wrong(NONE, fn2, "-").length, wrong(NONE, fn2, "-").join("; ") || "none is");
-  ok("\"ST elevation, inferior infarct, age undetermined\" and \"ST elevation, old inferior infarct\" give the soft note only, never the STEMI statement", !wrong(SOFT, fs2, "soft").length, fs2.join(", "));
+  ok(SOFT.length + " wordings with a soft word (consider, cannot rule out) or an old infarct give the soft note only, never the STEMI statement", !wrong(SOFT, fs2, "soft").length, fs2.join(", "));
 });
 kase("C2", "monitor", "monitor prints \"ST elevation, consider inferior injury\": the note to look at those leads is back", async (ok) => {
   const note = (r) => r.warnings.find((w) => /monitor's statement mentions/i.test(w)) || "";
@@ -267,6 +272,30 @@ kase("A4", "pages", "two pages of one ECG: \"mi\" 1 or a plain note in the seria
 // ---------------------------------------------------------------------------------------------------------------------
 // A5 · vsFast / _solid: two reads of the same STEMI on a noisy tracing were called a disagreement
 // ---------------------------------------------------------------------------------------------------------------------
+kase("X1", "pages", "the second read answers, but for the other recording: a YES it contradicts is not kept, and a NO it contradicts is not kept", async (ok) => {
+  const YES2 = { II: 2, III: 2, aVF: 2 }, Y = (x) => F({ L: YES2 }, x), N = (x) => F({}, x);
+  const [a, b, c, d, e] = await all(
+    () => multi(one(Y({ mi: 1 }), N({ mi: 2 })), 55, "Female", async (page) => { await setSex(page, "Male"); await quiet(page); }),
+    () => multi(dbl(Y({ mi: 1 }), Y({ mi: 1 }), N({ mi: 2 }))),
+    () => multi(one(Y({ mi: 1 }), Y({ mi: 2 }))),
+    () => multi(one(F({ omi: ["Wellens"] }, { mi: 1 }), Y({ mi: 2 }))),
+    () => multi(one(Y({ mi: 1 }), N({ mi: 1 }))));
+  const stopped = (r) => !isYes(r) && /No reading was made/.test(r.all) && /measured different recordings/.test(r.all) && /II, III, aVF/.test(blockedTxt(r)) && /call UMOC/.test(blockedTxt(r));
+  ok("first read YES on page 1, second read measured photo 2 and found nothing: no YES; II, III, aVF named, call UMOC", stopped(a), s(a) + " | " + blockedTxt(a));
+  ok("it is not called 'did not finish', and it stays like this after a sex change", !/didn't finish|did not finish/.test(a.all + a.status) && !isYes(a.after), short(a.status, 120) + " | " + s(a.after));
+  ok("the same after a Double-check with two YES readers", stopped(b), s(b) + " | " + blockedTxt(b));
+  ok("control: the second read measured photo 2 and is a YES too: the YES stays, 'not double-checked', because of another page", isYes(c) && !c.conf2 && /measured another page/.test(c.all), s(c));
+  ok("a first read that is not a YES and a second read of photo 2 with a YES: the leads are named, never a plain NO", !/No activation criterion met/.test(d.crit) && (d.posts.includes("thorough") ? stopped(d) : true), d.posts + " | " + s(d) + " | " + blockedTxt(d));
+  ok("control: both reads of page 1, YES and NO: Consult (reads disagree), as before", isConsult(e), s(e));
+});
+kase("X2", "pages", "two recordings described in words or with other time formats stop the reading; one time written twice does not", async (ok) => {
+  const Y = (ser) => one(F({ L: { II: 2, III: 2, aVF: 2 } }, { mi: 0, ser: [ser] }));
+  const TWO = ["Photo 1 printed 14.20, photo 2 printed 14.35", "First ECG normal. Second ECG shows ST elevation", "ECG at 1420 normal, ECG at 1435 ST elevation", "two different recordings of one patient"];
+  const ONE = ["Both pages printed 14:20:05 (page 1) and 14:20 (page 2)", "one ECG on two pages, not two different recordings", "gain 10.00 mm/mV, speed 25 mm/s on both pages, printed 14:20", "printed 2026 on both pages, recorded at 14:20"];
+  const R = await all(...TWO.concat(ONE).map((t) => () => multi(Y(t))));
+  TWO.forEach((t, i) => ok("stopped, leads named: \"" + t + "\"", !isYes(R[i]) && /No reading was made/.test(R[i].all) && /II, III, aVF/.test(blockedTxt(R[i])), s(R[i])));
+  ONE.forEach((t, i) => ok("read as one ECG: \"" + t + "\"", isYes(R[TWO.length + i]), s(R[TWO.length + i])));
+});
 kase("A5", "agree", "noisy tracing: two reads that both find the STEMI in the same territory agree (II+III and III+aVF)", async (ok) => {
   const R = (L, qa = NOISY) => F({ qa, L }), CLEAN = [1, ""];
   const A = { II: 2, III: 2, aVF: 1.5 }, B = { II: 1.5, III: 2, aVF: 2 };
@@ -437,6 +466,21 @@ kase("B1", "review", "the online photo check fails, hangs or both checkers are d
   ok("no connection to the check: 'Try again' and 'Continue without the online check'", b.skip && b.retry, b.msg);
   ok("control: a wrong access code is not a reason to skip the check: no 'Continue without the online check'", !c.skip && /access code/i.test(c.msg), c.msg);
   ok("control: a check that works shows no such button, and its result has no 'not checked' warning", !d.skip && isYes(d.r) && !photoNote(d.r) && !/Not checked online/.test(d.sum), s(d.r) + " | " + d.sum);
+});
+kase("X3", "review", "'possible different patients' is remembered for these photos: a failed check afterwards does not open a way around it", async (ok) => {
+  const L61 = { n: 2, storage: { "eqg-layout": JSON.stringify({ id: "s61" }) } }, conflict = { checked: 2, patient: "conflict", photos: [LIMB, CHEST] };
+  const again = async (page) => { await page.keyboard.press("Escape"); await page.waitForTimeout(500); await page.click("#analyzeBtn"); await sheetOpen(page); await page.waitForFunction(() => !document.getElementById("prProblem").hidden || document.querySelector("#prList .pr-photo")); await page.waitForTimeout(300); };
+  { let n = 0; const o = await review(() => ++n === 1 ? conflict : n === 2 ? { status: 503 } : { checked: 2, patient: "same", photos: [LIMB, CHEST] }, L61); const page = o.page;
+    await page.waitForFunction(() => !document.getElementById("prProblem").hidden);
+    ok("the check finds possible different patients: no way to go on", /different patients/.test(await txt(page, "prProblem")) && !(await vis(page, "prSkip")), await txt(page, "prProblem"));
+    await again(page);
+    ok("cancel, analyze again, now the check fails: 'Continue without the online check' is NOT offered, and the reason is shown", !(await vis(page, "prSkip")) && await vis(page, "prRetry") && /different patients/.test(await txt(page, "prProblem")), await txt(page, "prProblem"));
+    await page.click("#prRetry"); await page.locator("#prList .pr-photo").nth(1).waitFor();
+    ok("control: a later check that says 'same patient' opens the normal way", !/different patients/.test(await txt(page, "prProblem")) && reads(o.log) === 0, await txt(page, "prIntro"));
+    await o.ctx.close(); }
+  { const o = await review({ checked: 2, patient: "conflict", photos: [Object.assign({}, LIMB, { quality: "glare" }), CHEST] }, L61); const page = o.page; await page.locator("#prList .pr-photo").nth(1).waitFor();
+    ok("different patients and glare: no 'Use this photo anyway' button that does nothing", await page.locator("#prList .pr-anyway:visible").count() === 0, "buttons: " + await page.locator("#prList .pr-anyway:visible").count());
+    await o.ctx.close(); }
 });
 kase("B2", "review", "glare / unreadable from the online check is a warning with 'Use this photo anyway' next to Retake; a patient conflict stays blocked", async (ok) => {
   const GLARE = { ...BLANK, quality: "glare" }, UNREAD = { ...BLANK, quality: "unreadable" };

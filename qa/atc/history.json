@@ -66,5 +66,22 @@
   "cpst": "passed, 274 of 274 tests on GitHub (16 computers), run 53103067978",
   "commit": "ba94ba9",
   "note": "re-check found 24 holes, all fixed; score 6 = the known leftovers of the 31 Dec run (17 Medium, 26 Low), not a fresh hunt; owner decisions open"
+ },
+ {
+  "date": "2027-01-02",
+  "run": "2027-01-02-0530",
+  "version": "7.13.5 (ChatGPT 7.12 to 7.13.4)",
+  "mode": "HB, find step only",
+  "before": 0,
+  "after": null,
+  "critical": 2,
+  "high": 9,
+  "medium": 12,
+  "low": 13,
+  "fixed": 0,
+  "left": 36,
+  "minutes": 110,
+  "cpst": "NOT passed, 273 of 296 on GitHub, run 53228750329",
+  "commit": "606f6aa"
  }
 ]

@@ -668,6 +668,7 @@ nav.bottom button[aria-current="page"]{color:var(--accent);font-weight:700}
 .rhythm .a{font-size:1.05rem;font-weight:900;margin:1px 0 4px}
 .rhythm ul{margin:4px 0 0;padding-left:1.2em;font-size:.85rem}
 .rhythm li{margin:3px 0}
+.rhythm .rpart{font-weight:800;font-size:.88rem;margin:9px 0 0}
 .rflags{margin-top:6px;display:flex;flex-direction:column;gap:4px}
 .flagline.crit{background:var(--crit);color:#fff}
 .lx-fig{margin:10px 0 4px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#FFF8F8}
@@ -3732,7 +3733,14 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const names=[...new Set([a,b].flatMap(d=>d._rhythmClash?d._rhythmClash.split(" / "):[RC_TXT[d.rhythm_class]||S(d.rhythm_class)]).filter(Boolean))].sort();
     if(names.length>1){
       out._rhythmClash=names.join(" / ");
-      out._criticalRhythmClash=[a,b].some(d=>(d._rhythm||rhythmAssess(d)).level==="critical");}
+      out._criticalRhythmClash=[a,b].some(d=>(d._rhythm||rhythmAssess(d)).level==="critical");
+      // 7.14: the critical reading(s) with their own treatment lines (a read that already holds two readers hands on its list)
+      const parts=[];
+      [a,b].forEach(d=>{let own=[];
+        if(Array.isArray(d._rhythmParts))own=d._rhythmParts;
+        else{try{const q=rhythmAssess(d).own;if(q&&q.level==="critical"&&q.title&&(q.actions.length||q.notes.length))own=[q];}catch(e){}}
+        own.forEach(q=>{if(!parts.some(x=>x.title===q.title))parts.push({title:q.title,actions:(q.actions||[]).slice(),notes:(q.notes||[]).slice()});});});
+      out._rhythmParts=parts;}
     // Preserve alerts as observations to verify, without presenting a dissenting reader's instructions as agreed.
     const alerts=[a.alert||{},b.alert||{}],level=alerts.some(x=>x.level==="critical")?"critical":alerts.some(x=>x.level==="caution")?"caution":"none";
     if(level!=="none"&&alerts.some(x=>x.level!==level||x.headline!==alerts[0].headline)){
@@ -4077,6 +4085,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       default:break;
     }
     if(rate&&rate>=150&&(Number(c.qrs_ms)||0)>=120&&!/vt_|vf|paced/.test(rc)){r.level="critical";r.notes.push("Wide-complex tachycardia at ~"+rate+"/min: treat as VT until proven otherwise.");}
+    // 7.14: what THIS reading's own rhythm asks for (name, treatment lines), kept apart so it can be shown under its own name
+    // when another read names a different rhythm.
+    r.own={level:r.level,title:r.title,actions:r.actions.slice(),notes:r.notes.slice()};
     // 7.11: failure to capture is a critical finding whatever the rhythm was called
     if(f.capture_failure&&(rc!=="paced"||d._rhythmClash)){r.level="critical";r.flags.unshift({lv:"critical",t:"FAILURE TO CAPTURE flagged (pacing spikes without a QRS after them): check the monitor now, treat as symptomatic bradycardia if the patient is unwell, prepare transcutaneous pacing and call UMOC."});if(!r.title)r.title="Pacing: failure to capture";}
     if(qtc>=500)r.flags.push({lv:"caution",t:"Prolonged QTc (~"+qtc+" ms"+(Number(f.qtc_ms)===qtc?"":", printed by the monitor")+"): torsades risk. Avoid QT-prolonging drugs (e.g. ondansetron"+(/^(vt_mono|vf)$/.test(rc)?"); amiodarone also prolongs the QT, so follow UMOC for it":", amiodarone)")+"; magnesium if torsades."});
@@ -4087,7 +4098,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     if(d._rhythmClash){
       const level=d._criticalRhythmClash===false&&r.level!=="critical"?"caution":"critical";
       set(level,"Rhythm readings disagree",[]);
-      r.flags.unshift({lv:level,t:"Readers disagree ("+d._rhythmClash+"). Check the rhythm on the monitor now."});}
+      r.flags.unshift({lv:level,t:"Readers disagree ("+d._rhythmClash+"). Check the rhythm on the monitor now."});
+      // 7.14: the treatment lines of each CRITICAL reading stay on screen, each under its own rhythm name
+      if(Array.isArray(d._rhythmParts)&&d._rhythmParts.length)r.parts=d._rhythmParts;}
     if(d._priorCritical){
       set("critical","Earlier rhythm alert needs verification",[]);
       r.flags.unshift({lv:"critical",t:d._priorCritical});}
@@ -6163,6 +6176,8 @@ ${dyn}`;}
       card2.appendChild(el("p","q",rh.level==="critical"?"Rhythm alert":rh.level==="caution"?"Rhythm: caution":"Rhythm"));card2.appendChild(el("div","a",rh.title||"Rhythm"));
       if(rh.notes.length)card2.appendChild(list(rh.notes));if(rh.actions.length)card2.appendChild(list(rh.actions));
       if(rh.flags.length){const fl=el("div","rflags");rh.flags.forEach(x=>fl.appendChild(el("div","flagline"+(x.lv==="critical"?" crit":""),"⚠ "+x.t)));card2.appendChild(fl);}
+      // 7.14: the reads name different rhythms and at least one is critical: its treatment lines, under its own name
+      (rh.parts||[]).forEach(p2=>{card2.appendChild(el("p","rpart","If it is "+p2.title+":"));card2.appendChild(list((p2.notes||[]).concat(p2.actions||[])));});
       rhCard=card2;rhCrit=rh.level==="critical";}
       d.stemi.warnings=(d.stemi.warnings||[]).filter(x=>!MIMIC_RE.test(S(x)));const mn=mimicNote(d);if(mn){d.stemi.warnings=d.stemi.warnings.concat([mn]);}}
     const st=d.stemi||{};const dec=["met","consult","not_met"].includes(st.decision)?st.decision:"consult";

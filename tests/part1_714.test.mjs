@@ -329,6 +329,43 @@ kase("C3", "extra", "photo of the extra leads only: a met extra-lead criterion (
   ok("control (not changed in this part): only II and III readable, both +2: still 'No reading' with 'Possible ST elevation: II +2 mm ..., III +2 mm ... call UMOC now'", p.unread && /Possible ST elevation: II \+2 mm/.test(p.all) && /call UMOC now/.test(p.all), s(p));
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// C4 · reconcileRhythm: two reads name different rhythms and one is critical: the treatment lines disappeared
+// ---------------------------------------------------------------------------------------------------------------------
+kase("C4", "rhythm", "reads disagree on the rhythm and one is critical: the warning stays AND the treatment lines are shown under each rhythm name", async (ok) => {
+  // the reader's own parameter line follows its rate / QRS fields
+  const RH = (o = {}) => { const f = F(o); f.pa = f.pa.slice(); f.pa[0] = f.rate ? String(f.rate) : ""; f.pa[4] = String(f.qrs_ms); return f; };
+  const VF = () => { const f = RH({ rc: "vf", L: nul() }); f.rate = null; f.pa[0] = ""; return f; };
+  const BLOCK = () => RH({ rc: "complete_block", rate: 35 }), BRADY = (r = 36) => RH({ rc: "sinus_brady", rate: r }), VT = (r = 180) => RH({ rc: "vt_mono", rate: r, qrs_ms: 160 }), INF = { II: 2, III: 2, aVF: 2 };
+  const card = (page) => page.evaluate(() => { const c = document.querySelector("#report .rhythm"); return c ? c.innerText.replace(/\n+/g, " | ") : ""; });
+  const keep = (t) => /Rhythm readings disagree/.test(t) && /Check the rhythm on the monitor now/.test(t);
+  const part = (t, name) => { const i = t.indexOf("If it is " + name); if (i < 0) return ""; const j = t.indexOf("If it is ", i + 5); return t.slice(i, j < 0 ? undefined : j); };
+  const go = (sc, fn) => quick(sc, 60, "Male", async (page) => ({ card: await card(page), more: fn ? await fn(page) : null }));
+  const [a, b, c, d] = await all(
+    () => go(dbl(BLOCK(), BRADY(), RH())),
+    () => go(dbl(BRADY(), BLOCK(), RH())),
+    () => go({ fast: RH({ L: INF, rc: "complete_block", rate: 35 }), thorough: RH({ L: INF, rc: "sinus_brady", rate: 38 }) }, async (page) => { await setAge(page, 71); await quiet(page); return card(page); }),
+    () => go(dbl(RH(), VF(), RH())));
+  const A = a.x.card, B = b.x.card, C = c.x.card, D = d.x.card;
+  ok("Double-check, complete block 35/min and sinus bradycardia 36/min: 'Rhythm readings disagree' and 'Check the rhythm on the monitor now' stay", keep(A) && /Complete AV block \/ Sinus bradycardia/.test(A), short(A, 150));
+  ok("the complete block's lines are shown under its own name (transcutaneous pacing, epinephrine infusion, pads on)", /transcutaneous pacing/.test(part(A, "Complete (third-degree) AV block at ~35/min")) && /Epinephrine infusion/.test(part(A, "Complete (third-degree) AV block")) && /Pads on/.test(part(A, "Complete (third-degree) AV block")), short(part(A, "Complete (third-degree) AV block"), 170));
+  ok("the severe bradycardia's lines are shown under ITS name (atropine 1 mg, look for causes), not mixed with the block's", /atropine 1 mg IV/.test(part(A, "Severe sinus bradycardia at ~36/min")) && /Look for causes/.test(part(A, "Severe sinus bradycardia")) && !/often fails in complete block/.test(part(A, "Severe sinus bradycardia")), short(part(A, "Severe sinus bradycardia"), 170));
+  ok("other reply order: the warning and both sets of lines", keep(B) && !!part(B, "Complete (third-degree) AV block at ~35/min") && !!part(B, "Severe sinus bradycardia at ~36/min"), short(B, 120));
+  ok("first read block 35, second read bradycardia 38 (with a YES): the warning and both sets of lines", isYes(c) && keep(C) && /transcutaneous pacing/.test(part(C, "Complete (third-degree) AV block at ~35/min")) && /atropine/.test(part(C, "Severe sinus bradycardia at ~38/min")), short(C, 120));
+  ok("still there after the age is changed to 71", keep(c.x.more) && !!part(c.x.more, "Complete (third-degree) AV block") && !!part(c.x.more, "Severe sinus bradycardia"), short(c.x.more, 100));
+  ok("sinus rhythm against ventricular fibrillation: the warning, and the VF lines under 'If it is Ventricular fibrillation' (CPR, defibrillate, epinephrine); no lines for sinus rhythm", keep(D) && /start CPR now, defibrillate/.test(part(D, "Ventricular fibrillation")) && /Epinephrine 1 mg/.test(part(D, "Ventricular fibrillation")) && !/If it is Sinus rhythm/.test(D), short(part(D, "Ventricular fibrillation"), 150));
+  const [e, f, g, k] = await all(
+    () => go({ fast: RH({ L: INF, rc: "vt_mono", rate: 180, qrs_ms: 160 }), thorough: RH({ L: INF }) }),
+    () => go({ fast: RH({ L: INF }), thorough: RH({ L: INF, rc: "vt_mono", rate: 180, qrs_ms: 160 }) }),
+    () => go(dbl(RH(), RH({ rc: "afib", rate: 140 }), RH())),
+    () => go(dbl(VT(180), VT(184), RH())));
+  const E = e.x.card, Fc = f.x.card, G = g.x.card, K = k.x.card;
+  ok("first read VT 180/min, second read sinus: the earlier alert stays and the VT lines are shown (cardioversion, amiodarone)", /Earlier rhythm alert needs verification/.test(E) && /Check the rhythm on the monitor now/.test(E) && /synchronized cardioversion/.test(part(E, "Monomorphic ventricular tachycardia at ~180/min")), short(part(E, "Monomorphic ventricular tachycardia"), 130));
+  ok("other order (sinus first, VT second): the warning and the VT lines", keep(Fc) && /amiodarone/.test(part(Fc, "Monomorphic ventricular tachycardia at ~180/min")), short(Fc, 110));
+  ok("control: a disagreement with no critical rhythm (sinus / atrial fibrillation 140): the caution stays as it is, no treatment lines are added", /Rhythm readings disagree/.test(G) && /Rhythm: caution/.test(G) && !/If it is/.test(G), short(G, 150));
+  ok("control: two readers that agree (VT 180 and 184/min): the usual VT card, no 'Rhythm readings disagree', no 'If it is'", /Monomorphic ventricular tachycardia/.test(K) && /synchronized cardioversion/.test(K) && !/Rhythm readings disagree|If it is/.test(K), short(K, 110));
+});
+
 // CASES-END
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));

@@ -4082,7 +4082,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function monitorNeedsReview(st){return !!st&&["stemi","normal","acuteMI","acuteNonST"].includes(st._mon);}
   function monFlags(d){const lines=interpLines((d.printed||{}).interpretation).map(x=>x.replace(/[•]+/g," ").replace(/\s+/g," ").trim()).filter(Boolean);if(!lines.length)return null;
     // Join only recognized line wraps. An unrelated line keeps its own negation scope.
-    const wrapped=[],wrap=/\b(?:left\|ventricular hypertrophy|left ventricular\|hypertrophy|(?:right|left) bundle\|branch block|bundle branch\|block|st\|elevation mi|st[- ]elevation\|(?:mi|myocardial infarction)|bifascicular\|block|paced\|ventricular rhythm|ventricular\|paced rhythm)\b/i;
+    const wrapped=[],wrap=/\b(?:left\|ventricular hypertrophy|left ventricular\|hypertrophy|(?:right|left) bundle\|branch block|bundle branch\|block|st\|elevation mi|st[- ]elevation\|(?:mi|myocardial infarction)|bifascicular\|block|paced\|ventricular rhythm|ventricular\|paced rhythm|st[-‐‑– ]elevation,?\|(?![^|]*\b(?:no|not|without|unlikely|ruled|excluded?|absent|old|age|indeterminate|chronic|previous|prior|subacute)\b)[^|,]{0,40}?(?:infarct(?:ion)?|injury))\b/i;
+    // 7.14: "ST elevation" at the end of a line and the injury / infarct words on the next line are one statement
+    // (not when the next line is negated or is about an old / age undetermined infarct).
     for(const line of lines){
       const i=wrapped.length-1;
       if(i>=0&&wrap.test(wrapped[i]+"|"+line))wrapped[i]+=" "+line;
@@ -4102,13 +4104,14 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       .split(/[,:]|\b(?:with|but|however|and)\b/i)[0];
     const neg=(c,m)=>/(\b(no|not|without|negative for|absent|absence of|free of|rule[sd]? out|excluded?)\b.{0,40}|\bnon[-‐‑– ]?)$/i.test(before(c,m))||
       /^.{0,30}\b(excluded|ruled out|absent|unlikely|(?:not|no longer) (present|seen|met|detected))\b/i.test(after(c,m));
-    const pick=(re,skip,force)=>{
+    // 7.14: weakIn = words INSIDE the matched text that make it a soft note only ("old", "age indeterminate").
+    const pick=(re,skip,force,weakIn)=>{
       let tentative=null;
       for(const c of clauses){
         if(skip&&skip.test(c))continue;
         for(const m of c.matchAll(new RegExp(re.source,"ig"))){
           if(neg(c,m))continue;
-          const weak=/\bold\b/i.test(before(c,m))&&!/\b(?:lbbb|rbbb|bifascicular|bundle[-‐‑– ]branch)\b/i.test(m[0])||soft.test(before(c,m))||soft.test(m[0])||/^\s*(?:is\s+)?(?:possible|probable|suspected|cannot be ruled out)\b/i.test(after(c,m));
+          const weak=/\bold\b/i.test(before(c,m))&&!/\b(?:lbbb|rbbb|bifascicular|bundle[-‐‑– ]branch)\b/i.test(m[0])||soft.test(before(c,m))||soft.test(m[0])||/^\s*(?:is\s+)?(?:possible|probable|suspected|cannot be ruled out)\b/i.test(after(c,m))||!!(weakIn&&weakIn.test(m[0]));
           const result={text:c.slice(0,90),hard:!weak||!!(force&&force.test(c))};
           if(result.hard)return result;
           tentative=tentative||result;
@@ -4131,7 +4134,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const acuteNonST=pick(/\bacute\s+(?:(?:inferior|anterior|lateral|posterior|septal|inferolateral|anterolateral)\s+)?(?:nstemi|non[-‐‑– ]?st(?:[-‐‑– ]segment)?[-‐‑– ]elevation (?:mi|(?:myocardial )?infarct(?:ion)?))\b/i);
     return {all:all.slice(0,400),
       normal:!!(normal&&normal.hard&&!notNormal),
-      stemi:pick(/\b(?:meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi(?: criteria)?|stemi|st[-‐‑– ]elevation[^,]{0,40}(?:infarct(?:ion)?|injury))\b/i,/\bsubacute\b/i,/meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi criteria/i),
+      // 7.14: ONE comma may stand between "ST elevation" and the injury / infarct words ("ST elevation, anterior injury",
+      // "ST elevation, consistent with acute injury"), as in 7.11. Not when the part after the comma is negated. A soft word in
+      // it ("consider", "possible", "probable") or an old / age undetermined infarct gives the soft note only.
+      stemi:pick(/\b(?:meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi(?: criteria)?|stemi|st[-‐‑– ]elevation(?:[^,]{0,40}|\s*,(?![^,]{0,40}?\b(?:no|not|without|negative for|absent|absence of|free of|rule[sd]? out|excluded?|unlikely)\b)[^,]{0,40})(?:infarct(?:ion)?|injury)(?:,?\s*(?:age[-‐‑– ]?(?:undetermined|indeterminate)|old))?)\b/i,/\bsubacute\b/i,/meets st[-‐‑– ]elevation mi|st[-‐‑– ]elevation mi criteria/i,/\bold\b|\bage[-‐‑– ]?indeterminate\b/i),
       acuteNonST,
       acuteMI:pick(/\b(?:acute (?!non[-‐‑– ]?st|nstemi)[^,]{0,30}?\b(?:mi|infarct(?:ion)?)|(?:mi|infarct(?:ion)?),?\s+acute)\b/i,/\bsubacute\b/i,/acute mi suspected/i),
       lvh:pick(/left ventricular hypertrophy|\blvh\b/i),

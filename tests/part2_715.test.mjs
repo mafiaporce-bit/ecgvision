@@ -704,7 +704,7 @@ kase("D8", "small", "New patient: a bar 'Cleared · Undo' for 6 seconds; Undo br
 });
 kase("D10", "small", "320 px wide with large text (130 %): the page does not scroll sideways", async (ok) => {
   const run = async (fast) => { const o = await h.open({ fast, viewport: { width: 320, height: 640 } }); const page = o.page;
-    try { await page.addStyleTag({ content: "html{font-size:130% !important}body{font-size:1rem !important}" });
+    try { await page.addStyleTag({ content: "html{font-size:130% !important}body{font-size:1rem !important}body,button,input,select,textarea{font-family:'DejaVu Sans',Inter,sans-serif !important}" });
       const home = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       await patient(page, 55, "Male"); await page.setInputFiles("#fileInput", PHOTO); await ready(page); await page.click("#analyzeBtn"); await done(page); await quiet(page); await page.waitForTimeout(600);
       const r = await page.evaluate(() => { const box = document.querySelector("#report .stemi"), rv = document.querySelector("#report .rv-btns"); return { over: document.documentElement.scrollWidth - innerWidth, boxRight: box ? Math.round(box.getBoundingClientRect().right) : 0, screen: innerWidth, rv: rv ? rv.scrollWidth - rv.clientWidth : 0, big: (document.querySelector("#report .stemi .a") || {}).textContent || "" }; });

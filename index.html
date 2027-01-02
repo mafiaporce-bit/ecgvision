@@ -747,6 +747,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 /* Options: Accuracy and Patient device as two separate groups */
 .optgrid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:10px;margin-top:14px}
 @media (max-width:320px){.optgrid{grid-template-columns:1fr}}
+/* 7.15: 320 px with large text and a wide font: the quick buttons and the phone number wrap inside their card */
+@media (max-width:340px){.toprow .qa{grid-template-columns:repeat(2,minmax(0,1fr))!important}.qa button,.qa-a{overflow-wrap:anywhere;min-width:0}.nowait strong{white-space:normal!important}}
 .optgrp{background:var(--field);border:1px solid var(--line);border-radius:18px;padding:10px 10px 8px;min-width:0;display:flex;flex-direction:column}
 .optlbl{font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:0 2px 7px}
 .optgrp .optrow{margin:0;display:flex;gap:6px}

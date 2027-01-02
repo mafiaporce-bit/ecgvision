@@ -1586,6 +1586,51 @@
    "name": "part2-715-REC",
    "cmd": "node tests/part2_715.test.mjs . REC",
    "sec": 120
+  },
+  {
+   "name": "part2-715-A9",
+   "cmd": "node tests/part2_715.test.mjs . A9",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-A10",
+   "cmd": "node tests/part2_715.test.mjs . A10",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-C5",
+   "cmd": "node tests/part2_715.test.mjs . C5",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-C9",
+   "cmd": "node tests/part2_715.test.mjs . C9",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-C7",
+   "cmd": "node tests/part2_715.test.mjs . C7",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-B7",
+   "cmd": "node tests/part2_715.test.mjs . B7",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-B8",
+   "cmd": "node tests/part2_715.test.mjs . B8",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-D9",
+   "cmd": "node tests/part2_715.test.mjs . D9",
+   "sec": 120
+  },
+  {
+   "name": "part2-715-D11",
+   "cmd": "node tests/part2_715.test.mjs . D11",
+   "sec": 120
   }
  ]
 }

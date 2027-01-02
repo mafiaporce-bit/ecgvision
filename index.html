@@ -516,7 +516,7 @@ nav.bottom button[aria-current="page"]{color:var(--accent);font-weight:700}
 .laychip{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 10px;padding:9px 12px;border:1.5px solid var(--line);border-radius:14px;background:var(--field);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
 .laychip .li{flex:none;width:36px;height:36px;border-radius:11px;background:#fff;color:var(--accent);display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
 .laychip .li svg{width:22px;height:22px}
-.laychip .lt{flex:1;min-width:0}.laychip .lt b{display:block;font-size:.9rem;line-height:1.2}.laychip .lt small{display:block;color:var(--soft);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.laychip .lt{flex:1;min-width:0}.laychip .lt b{display:block;font-size:.9rem;line-height:1.2}.laychip .lt small{display:block;color:var(--soft);font-size:.76rem;line-height:1.3;overflow-wrap:anywhere}
 .laychip .lc{flex:none;color:var(--accent);font-weight:700;font-size:.8rem}
 .laychip.unset{border-color:#C9A227;background:#FFF6D6}.laychip.unset .li{color:#8A6A00}
 .laysheet{max-height:92vh;max-height:92dvh;display:flex;flex-direction:column}
@@ -890,7 +890,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
 .card.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 16px;min-height:50px;-webkit-tap-highlight-color:transparent}
 .card.fold>summary::-webkit-details-marker{display:none}
 .card.fold>summary h3{margin:0;font-size:1rem;flex:1 1 auto;min-width:0}
-.card.fold .fsub{flex:0 1 auto;max-width:52%;font-size:.78rem;color:var(--soft);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card.fold .fsub{flex:0 1 auto;max-width:52%;font-size:.78rem;line-height:1.25;color:var(--soft);text-align:right;overflow-wrap:anywhere}
 .card.fold[open] .fsub{display:none}
 .card.fold .chev{flex:none;width:9px;height:9px;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(45deg);margin:-5px 3px 0 2px;transition:transform .15s}
 .card.fold[open] .chev{transform:rotate(-135deg);margin-top:5px}
@@ -1622,14 +1622,18 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   const sleep=(ms,signal)=>new Promise(res=>{let t;const done=()=>{clearTimeout(t);document.removeEventListener("visibilitychange",vis);signal&&signal.removeEventListener("abort",done);res();};
     const vis=()=>{if(document.visibilityState==="visible")done();};t=setTimeout(done,ms);document.addEventListener("visibilitychange",vis);signal&&signal.addEventListener("abort",done);});
   const whenVisible=signal=>document.visibilityState==="visible"?Promise.resolve():new Promise(res=>{const f=()=>{if(document.visibilityState==="visible"||(signal&&signal.aborted)){document.removeEventListener("visibilitychange",f);res();}};document.addEventListener("visibilitychange",f);signal&&signal.addEventListener("abort",f);});
+  // 7.15: a setup problem is nothing the crew can fix on scene: plain words, what to do, and a short code for the app owner.
+  // The technical reason is added only on a phone where an admin has signed in (it is also in Settings, Run system check).
+  function crewErr(tech,ref){let admin=false;try{admin=store.get("eqg-isadmin")==="1";}catch(e){}
+    return "The reading service is not working. This is a setup problem, not your photo. Use the paper ECG and the protocol, and call UMOC if you need to. Tell the app owner: error "+ref+"."+(admin?" Details: "+tech:"");}
   function upstreamMsg(st,detail){const d=String(detail||"").toLowerCase();
-    if(st===401)return "API key rejected (401): the key is wrong or has EXPIRED (a key can carry an expiry date, and an expired key cannot be switched back on). Create a new key at platform.claude.com with Expires set to 'Never', put it in ANTHROPIC_API_KEY in Netlify, then trigger a new deploy.";
-    if(st===400&&/temperature|top_p|top_k/.test(d))return "The server files are old: they send a setting the AI service no longer accepts. Upload the new netlify folder (read.js and read-background.mjs) to GitHub.";
-    if(/credit|billing|balance/.test(d))return "Not enough API credit. Add credit at platform.claude.com.";
-    if(st===404||/model/.test(d))return "Model not available on this API key ("+st+"). Check CLAUDE_MODEL in Netlify or remove it.";
+    if(st===401)return crewErr("API key rejected (401): the key is wrong or has EXPIRED (a key can carry an expiry date, and an expired key cannot be switched back on). Create a new key at platform.claude.com with Expires set to 'Never', put it in ANTHROPIC_API_KEY in Netlify, then trigger a new deploy.","401 (key)");
+    if(st===400&&/temperature|top_p|top_k/.test(d))return crewErr("The server files are old: they send a setting the AI service no longer accepts. Upload the new netlify folder (read.js and read-background.mjs) to GitHub.","400 (old server files)");
+    if(/credit|billing|balance/.test(d))return crewErr("Not enough API credit. Add credit at platform.claude.com.","credit");
+    if(st===404||/model/.test(d))return crewErr("Model not available on this API key ("+st+"). Check CLAUDE_MODEL in Netlify or remove it.",st+" (model)");
     if(st===429||st===529)return "The AI service is busy. Wait a minute and try again.";
     if(st===413||/too large|size/.test(d))return "Photo too large. Retake it a little further away.";
-    return "AI service error "+st+": "+String(detail||"").replace(/[{}"]/g," ").slice(0,160);}
+    return crewErr("AI service error "+st+": "+String(detail||"").replace(/[{}"]/g," ").slice(0,160),String(st));}
   // 6.5: which model read it, how hard it was asked to think and how many tokens it used (reported by the server).
   function withSrv(rep,s){try{if(rep&&typeof rep==="object"&&s&&s.model)rep._srv={model:String(s.model),asked:String(s.asked||""),effort:String(s.effort||""),usage:s.usage&&typeof s.usage==="object"?{in:Number(s.usage.in)||0,out:Number(s.usage.out)||0}:null,note:Array.isArray(s.note)?s.note.map(String):[]};}catch(e){}return rep;}
   // Why a side check or a model could not be asked, in plain words.
@@ -2762,7 +2766,12 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       return st.bifUnchanged?"Bifascicular block (monitor reports unchanged)":"Bifascicular block (onset unknown)";
     });
   }
-  function headline(d){
+  // 7.15: when the reads name different rhythms, the headline names both (before: one rhythm, beside an alert "readings disagree")
+  function headline(d){const r=headline0(d);
+    if(!d||!d._rhythmClash||!r||!r.text||/^Rhythm readings disagree/.test(r.text))return r;
+    return {changed:r.changed||"rhythm",text:"Rhythm readings disagree ("+d._rhythmClash+"). One read's wording: “"+r.text+"”",
+      note:((r.note?r.note+" ":"")+"The reads name different rhythms, so both are named here: check the rhythm on the monitor.")};}
+  function headline0(d){
     const st=d&&d.stemi,raw=readerText(st,d&&d.primary&&d.primary.rhythm).trim();
     if(!raw||!st||typeof st.J!=="function"||typeof st.thr!=="function")return {text:raw,note:""};
     const J=st.J,thr=st.thr,c=d.conduction||{},q=t=>"“"+t+"”",mm=k=>k+" "+(J(k)>0?"+":"")+J(k);
@@ -2773,7 +2782,7 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     while((m=STE.exec(raw))){const before=raw.slice(Math.max(0,m.index-48),m.index),after=raw.slice(m.index+m[0].length,m.index+m[0].length+60);if(!NEG_B.test(before)&&!NEG_A.test(after)){claim=true;break;}}
     const saysNone=!claim&&/\bnormal ecg\b|\bno (significant |acute |definite |evidence of )*st[- ]?(segment[- ])?(elevation|deviation|changes?)\b|\bwithin normal limits\b|\bno acute (ischa?emi\w*|mi\b|infarct\w*)|\bno (acute |definite |evidence of )*(stemi|ste\b|st[- ]?elevation (mi|myocardial infarction))|\b(stemi )?criteria (are |were )?not met\b|\bnot (a )?stemi\b/i.test(raw);
     const ste=LEADS.filter(k=>J(k)!==null&&J(k)>=thr(k)),sub=LEADS.filter(k=>J(k)!==null&&J(k)>=0.5&&J(k)<thr(k));
-    const rc=S(d.rhythm_class).toLowerCase(),rhythm=RC_TXT[rc]||"Rhythm: see below",wide=typeof st.wide==="boolean"?st.wide:/LBBB|paced/i.test(S(c.bbb));
+    const rc=S(d.rhythm_class).toLowerCase(),rhythm=d._rhythmClash?"Rhythm readings disagree ("+d._rhythmClash+")":RC_TXT[rc]||"Rhythm: see below",wide=typeof st.wide==="boolean"?st.wide:/LBBB|paced/i.test(S(c.bbb));
     const src=(d._stjVerified&&d._stjVerified.length)?" (with the monitor's confirmed STJ values)":"";
     if(st.decision==="not_met"&&claim&&!wide)return {changed:"ste",
       text:rhythm+", "+(sub.length?"ST elevation below this patient's threshold ("+sub.map(mm).join(", ")+" mm)":"no ST elevation meeting the criteria"),
@@ -2802,14 +2811,16 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function fmtAt(t){const x=new Date(t);return x.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+x.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});}
   // 7.5: one place that says "a photo YES is still being confirmed by the second read".
   function isPending(d){try{return !!(d&&d.stemi&&d.stemi.decision==="met"&&d._mode==="fast"&&bg&&bg.fast===d&&yesFromPhoto(d));}catch(e){return false;}}
-  function checkingNo(d){const st=d&&d.stemi;return !!(st&&st.decision==="not_met"&&!st.retake&&!st.unreadable&&((bg&&bg.fast===d)||(lk&&lk.report===d)));}
+  // 7.15: also while the printed STJ table check of this result is still running (it can change the answer, see lateSide)
+  const stjWait=d=>!!(d&&d===lastReport&&Array.isArray(d._late)&&d._late.includes("stj"));
+  function checkingNo(d){const st=d&&d.stemi;return !!(st&&st.decision==="not_met"&&!st.retake&&!st.unreadable&&((bg&&bg.fast===d)||(lk&&lk.report===d)||stjWait(d)));}
   function handoverText(d){if(d._serialMismatch||(d.is_ecg===false&&d.stemi&&d.stemi.unreadable))return d.stemi.reasoning;ensureRid(d);const st=d.stemi||{},J=st.J||(()=>null);const nMiss=(st.missing||[]).length;
     const dec=checkingNo(d)?"PENDING — second check in progress"+(nMiss?" · missing ("+st.missing.join(", ")+")":""):isPending(d)?"POSSIBLE STEMI, a second read is still confirming it (not yet a YES)":st.decision==="met"?"STEMI PPCI criteria MET (YES, activate)"+(d._verifyFailed||d._changedYes?" · NOT double-checked":""):st.unreadable?"NO READING (no decision; retake the photo)":st.retake?"RETAKE ECG (tracing not measurable; no decision)":st.decision==="consult"?(st.lvh?"consult UMOC":"not fully met, consult UMOC"):nMiss?"NOT met in the "+(12-nMiss)+" leads shown · "+(st.incomplete?"INCOMPLETE, ":"")+nMiss+" lead"+(nMiss===1?"":"s")+" missing ("+(st.missing||[]).join(", ")+")":"NOT met (NO)";
     const js=LEADS.map(k=>{const j=J(k);return k+" "+(j===null?"n/a":(j>0?"+":"")+j);}).join(", ");
     const xs=typeof st.X==="function"?["V3R","V4R","V7","V8","V9"].map(k=>[k,st.X(k)]).filter(([k,v])=>v!==null).map(([k,v])=>k+" "+(v>0?"+":"")+v).join(", "):""; // 7.11
-    const c=d.conduction||{},rate=displayRate(d),rc=d._rhythmClash?"Readers disagree ("+d._rhythmClash+")":RC_TXT[S(d.rhythm_class).toLowerCase()]||S(d.rhythm_class)||"";const nv=(d._stjVerified||[]).length;
+    const c=d.conduction||{},rClash=rateConflict(d),rate=rClash?"":displayRate(d),rc=d._rhythmClash?"Readers disagree ("+d._rhythmClash+")":RC_TXT[S(d.rhythm_class).toLowerCase()]||S(d.rhythm_class)||"";const nv=(d._stjVerified||[]).length;
     const stj=nv?"printed STJ verified "+nv+"/12":(d.printed&&d.printed.stj&&Object.keys(d.printed.stj).length?"printed STJ copied, not verified":"photo measurement");
-    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+((d._pt?d._pt.age:$("age").value)||"?")+" "+((d._pt?d._pt.sex:$("sex").value)||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(!checkingNo(d)&&st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate:"")+(displayQrs(d)?", "+displayQrs(d):"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+" · J-points (mm at 10 mm/mV): "+js+(xs?" · Extra leads: "+xs:"")+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
+    return "EMS Quick ECG Guide read #"+d._rid+" · "+fmtAt(d._at)+" · Patient "+((d._pt?d._pt.age:$("age").value)||"?")+" "+((d._pt?d._pt.sex:$("sex").value)||"").slice(0,1)+" · Triage: "+(isPending(d)?"possible STEMI, being confirmed":omniTriage(d).label.replace(/^[^A-Za-z]+/,""))+" · Decision: "+dec+(!checkingNo(d)&&st.criterion?" ("+S(st.criterion)+")":"")+" · Rhythm: "+(rc||"—")+(rate?" "+rate:"")+(displayQrs(d)?", "+displayQrs(d):"")+(S(c.bbb)&&!/^none$/i.test(S(c.bbb))?", "+S(c.bbb):"")+(rClash?" · Rates disagree: "+rClash[0]+" or "+rClash[1]+"/min, check the monitor":"")+" · J-points (mm at 10 mm/mV): "+js+(xs?" · Extra leads: "+xs:"")+" · "+stj+(d._conf?" · Confidence "+d._conf.score+"% ("+d._conf.level+")":"")+" · TESTING VERSION, do not use for patient decisions · App v"+APP_VERSION;}
   // 6.5: list prices in US$ per million tokens (input, output), November 2026. Only for the "about $ for this read" hint.
   const PRICE={"claude-fable-5-2":[8,40],"claude-opus-5-5":[4,20],"claude-sonnet-5-5":[2,10],"claude-sonnet-5":[2,10]};
   function srvText(d){const a=[d._srv,d._srv2].filter(x=>x&&x.model);if(!a.length)return "";const tok=n=>n>=1000?(Math.round(n/100)/10)+"k":String(n);
@@ -2832,16 +2843,29 @@ nav.bottom button[aria-current="page"]{font-weight:700}
     const m=v||(!/\batrial\b/i.test(t)&&/(?:^|[^\d.])(\d{2,3})(?!\d)/.exec(t));
     const n=m?+m[1]:0;return n>=20&&n<=300?n:0;};
   const decimalSeconds=x=>S(x).replace(/\b0,(?=\d)/g,"0.");
+  // 7.15: a width written with a sign is a LIMIT, not a measurement: "<120 ms" is under 120 (counted as 119) and ">120 ms" is
+  // over 120 (121). Before, both were read as 120, which switched "wide QRS" on or off wrongly. "≤" and "≥" keep the number.
+  function qrsSign(x){const t=decimalSeconds(x),m=/(?<![\d.])(\d*\.?\d+)\s*(ms|s)?\b/i.exec(t);if(!m)return 0;const pre=t.slice(0,m.index);
+    return /(?:<|\b(?:under|below|less than|shorter than|narrower than))\s*$/i.test(pre)?-1:/(?:>|\b(?:over|above|more than|greater than|longer than|wider than))\s*$/i.test(pre)?1:0;}
   function qrsMs(x){
     const m=/(?:^|[^\d.])(\d*\.?\d+)\s*(ms|s)?\b/i.exec(decimalSeconds(x));
     if(!m)return 0;
     const n=Number(m[1]),unit=S(m[2]).toLowerCase();
-    const ms=(unit==="s"||(!unit&&n<1))?Math.round(n*1000):n;
+    const ms=((unit==="s"||(!unit&&n<1))?Math.round(n*1000):n)+qrsSign(x);
     return ms>=40&&ms<=300?ms:0;}
+  // the limit behind a width, when it came from a text with a sign: {v: the number used, t: "under 120"}
+  function qrsLim(x){const g=qrsSign(x),v=qrsMs(x);return g&&v?{v,t:(g<0?"under ":"over ")+(v-g)}:null;}
   function qrsRange(...reads){
-    const widths=reads.flatMap(d=>[qrsMs(d.conduction?.qrs_ms),qrsMs(d.printed?.qrs),qrsMs(d.parameters?.qrs?.value),...(d._qrsClash||[])]).filter(Boolean);
+    const exact=[],lim=[];
+    reads.forEach(d=>{const c=d.conduction||{};
+      [[c.qrs_ms,c.qrs_lim&&c.qrs_lim.v===Number(c.qrs_ms)?c.qrs_lim:qrsLim(c.qrs_ms)],[d.printed?.qrs,qrsLim(d.printed?.qrs)],[d.parameters?.qrs?.value,qrsLim(d.parameters?.qrs?.value)]].forEach(([x,l])=>{const v=qrsMs(x);if(!v)return;if(l)lim.push(l);else exact.push(v);});
+      (d._qrsClash||[]).forEach(v=>{if(v)exact.push(v);});});
+    // a limit counts only when it adds something: there is no measured width, or a measured width lies on its other side
+    const extra=lim.filter(l=>!exact.length||(/^under/.test(l.t)?Math.max(...exact)>l.v:Math.min(...exact)<l.v)).map(l=>l.v);
+    const widths=exact.concat(extra);
     return widths.length?[Math.min(...widths),Math.max(...widths)]:[0,0];}
-  function displayQrs(d){return d._qrsClash?"QRS widths disagree ("+d._qrsClash.join(" and ")+" ms). Check the printout.":d.conduction?.qrs_ms?"QRS "+d.conduction.qrs_ms+" ms":"";}
+  const qrsTxt=c=>c&&c.qrs_ms?(c.qrs_lim&&c.qrs_lim.v===Number(c.qrs_ms)?c.qrs_lim.t:String(c.qrs_ms)):"";
+  function displayQrs(d){return d._qrsClash?"QRS widths disagree ("+d._qrsClash.join(" and ")+" ms). Check the printout.":d.conduction?.qrs_ms?"QRS "+qrsTxt(d.conduction)+" ms":"";}
   function printedRate(d){return rateNum(d&&d.printed&&d.printed.hr);}
   function paRate(d){return rateNum(d&&d.parameters&&d.parameters.rate&&d.parameters.rate.value);}
   function rateConflict(...reads){
@@ -2996,7 +3020,10 @@ nav.bottom button[aria-current="page"]{font-weight:700}
   function monStart(){const h=$("readMon");h.textContent="";mon=makeMonitor(false);h.appendChild(mon);h.hidden=false;statusEl.hidden=true;}
   function monUpdate(phase,secs,sub){if(!mon)return;mon.querySelector(".rm-phase").textContent=phase;const e=mon.querySelector(".rm-secs");e.textContent=secs+" s";if(sub)e.dataset.sub=sub;}
   function monStop(){const h=$("readMon");h.hidden=true;h.textContent="";mon=null;statusEl.hidden=false;}
-  function setStatus(t,o={}){statusEl.className="status"+(o.err?" err":"");statusEl.textContent="";if(o.pulse){const s=document.createElement("span");s.className="pulse";statusEl.appendChild(s);}statusEl.append(t);}
+  // 7.15: a text that tells the crew to tap the big button names it as it is on screen ("Review photos" or "Analyze ECG")
+  function abName(){try{return window.__egReview&&window.__egReview.need()?"Review photos":"Analyze ECG";}catch(e){return "Analyze ECG";}}
+  function abWords(t){return typeof t==="string"?t.replace(/\b([Tt]ap|when you tap|then tap) (?:Analyze ECG|Review photos)\b/g,(m,w)=>w+" "+abName()):t;}
+  function setStatus(t,o={}){t=abWords(t);statusEl.className="status"+(o.err?" err":"");statusEl.textContent="";if(o.pulse){const s=document.createElement("span");s.className="pulse";statusEl.appendChild(s);}statusEl.append(t);}
   function refresh(){setTimeout(prewarm,0);sessPatient();const unchecked=files.some(f=>!window.__cleared(f));baseDisabled=busy||!patientOK()||!files.length||!sample||!imagesOK||unchecked;upUI();clearBtn.hidden=busy||(!files.length&&report.hidden);$("imgCount").textContent=files.length?files.length+" of "+maxCount+" photos":"No image yet";window.__egReview?.sync();}
   function addFiles(list){
     if(!patientOK()){setStatus("Enter age and sex first.",{err:true});return;}
@@ -3162,6 +3189,8 @@ nav.bottom button[aria-current="page"]{font-weight:700}
       $("prSummary").hidden=!show||!a;
       $("prSummary").textContent=a?approved.label:"";
       analyzeBtn.querySelector(".ab-main").textContent=need()?"Review photos":"Analyze ECG";
+      // 7.15: a status line that is already on screen follows the button's new name
+      try{[statusEl,$("upNote")].forEach(e=>{if(!e)return;[...e.childNodes].forEach(n=>{if(n.nodeType===3){const t=abWords(n.nodeValue);if(t!==n.nodeValue)n.nodeValue=t;}});});}catch(e){}
       $("imgHint").textContent=need()?"Review runs two online photo checks. Verify the printout before analysis.":"Up to 5 photos of one patient. Add pages or separate ECGs.";
     }
     const scroll=$("prScroll");
@@ -4098,7 +4127,7 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       quality:{adequate:!no(qa[0])&&!no(c.quality?.adequate),summary:S(qa[1]),limitations:[]},_rot:[90,180,270].includes(Number(c.rot))?Number(c.rot):0,
       calibration:{visible:n(c.cal)!==null,mm_per_mv:n(c.cal)||10,paper_speed:(n(c.speed)||25)+" mm/s"},
       primary:{rhythm:S(c.dx),confidence:{h:"high",m:"moderate",l:"low"}[S(c.conf).toLowerCase()]||"moderate",summary:""},
-      parameters:P,conduction:{qrs_ms:qrsMs(c.qrs_ms),bbb:S(c.bbb)||"none",lvh:yes(c.lvh)},
+      parameters:P,conduction:Object.assign({qrs_ms:qrsMs(c.qrs_ms),bbb:S(c.bbb)||"none",lvh:yes(c.lvh)},qrsLim(c.qrs_ms)?{qrs_lim:qrsLim(c.qrs_ms)}:{}),
       rhythm_class:S(c.rc)||"undetermined",rate_bpm:n(c.rate),
       flags:{qtc_ms:n(fl[0]),delta_wave:b(1),brugada:b(2),hyperk:b(3),pericarditis:b(4),early_repol:b(5),pacer_spikes:b(6),capture_failure:b(7),diffuse_std_avr:b(8)},
       leads,extra_leads:xl,printed:{interpretation:Array.isArray(pm.interp)?pm.interp:(typeof pm.interp==="string"&&pm.interp.trim()?pm.interp.split(/\r?\n|\s*\|\s*/).map(x=>x.trim()).filter(Boolean):[]),stj:pm.stj&&typeof pm.stj==="object"?pm.stj:{},hr:S(pm.hr),pr:S(pm.pr),qrs:S(pm.qrs),qtc:S(pm.qtc),axes:S(pm.axes),age:S(pm.age),sex:S(pm.sex)},
@@ -4841,7 +4870,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const details=[prior.title,...(prior.flags||[]).filter(f=>f.lv==="critical").map(f=>f.t.split(":")[0]),...(prior.notes||[]).filter(n=>/wide-complex/i.test(n)).map(n=>n.split(":")[0])];
       data._priorCritical="Earlier read (unconfirmed): "+details.filter(Boolean).join(" · ")+". Check the rhythm on the monitor now.";}
     if(data._qrsClash)data.conduction=Object.assign({},data.conduction,{qrs_ms:data._qrsClash[1]});
-    if(data._qrsClash||data._rateClash){decideAgain(data,data._pt);data._conf=computeConfidence(data);}
+    {let dev="";try{dev=window.__cx?window.__cx().pacer:"";}catch(e){}
+      if(data._qrsClash||data._rateClash||(data._rhythmClash&&(dev==="Pacemaker"||dev==="ICD"))){decideAgain(data,data._pt);data._conf=computeConfidence(data);}}
     data._rhythm=rhythmAssess(data,data._pt);
     const a=slim(fast);data._alts=a?[a]:[];data._altKind="fast";tailFast(data,fast);}
   // 7.11: what one reader found on its own
@@ -4924,10 +4954,12 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const q=Number(c.qrs_ms)||0,rc=S(d.rhythm_class).toLowerCase(),clash=rateConflict(d);
     // A rate exception cannot override the selected device if the readings straddle 150.
     const rate=clash?clash[0]:alertRate(d);
-    if(/vt_|vf|asystole/.test(rc)||rate>=150){d._device=dev+" reported. This rhythm needs its own treatment, so the device setting was not applied to the STEMI check.";return;}
+    // 7.15: when the reads name DIFFERENT rhythms, "VT" is only the word of the read that answered first: the device rule is then
+    // applied by the QRS width, so the answer is the same in both reply orders.
+    if((/vt_|vf|asystole/.test(rc)&&!d._rhythmClash)||rate>=150){d._device=dev+" reported. This rhythm needs its own treatment, so the device setting was not applied to the STEMI check.";return;}
     if(/LBBB|paced/i.test(d._bbbAI)){d._device=dev+" reported: wide paced / LBBB pattern, so the STEMI check uses modified Sgarbossa.";return;}
-    if(q>=120){c.bbb="paced";d._device=dev+" reported and the QRS is wide ("+q+" ms): treated as a paced rhythm, so the STEMI check uses modified Sgarbossa instead of the standard ST criteria.";return;}
-    if(q>0){d._device=dev+" reported, but the QRS is narrow ("+q+" ms): the device is probably not pacing right now, so the paced-rhythm rule (modified Sgarbossa) is not used for this reading.";return;}
+    if(q>=120){c.bbb="paced";d._device=dev+" reported and the QRS is wide ("+qrsTxt(c)+" ms): treated as a paced rhythm, so the STEMI check uses modified Sgarbossa instead of the standard ST criteria.";return;}
+    if(q>0){d._device=dev+" reported, but the QRS is narrow ("+qrsTxt(c)+" ms): the device is probably not pacing right now, so the paced-rhythm rule (modified Sgarbossa) is not used for this reading.";return;}
     d._device=dev+" reported, but the QRS width couldn't be measured. Look for pacing spikes: if the rhythm is paced, the standard ST criteria don't apply (use modified Sgarbossa).";
   }
   // Double-check: two reads that differ on a J-point the monitor printed (STJ), or on a limb-lead T wave the
@@ -5020,6 +5052,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     const cd=c.conduction=c.conduction||{},[lo,hi]=qrsRange(c);
     if(lo<120&&hi>=120)c._qrsClash=[lo,hi];
     if(hi>qrsMs(cd.qrs_ms))cd.qrs_from="printed";
+    // 7.15: the width that is kept came from a limit ("<120 ms") and no measured width is there: it is shown as "under 120"
+    {const own=cd.qrs_lim&&cd.qrs_lim.v===Number(cd.qrs_ms)?cd.qrs_lim:null,ls=[own,qrsLim(c.printed?.qrs),qrsLim(c.parameters?.qrs?.value)].filter(Boolean);
+      const ex=[own?0:qrsMs(cd.qrs_ms),qrsLim(c.printed?.qrs)?0:qrsMs(c.printed?.qrs),qrsLim(c.parameters?.qrs?.value)?0:qrsMs(c.parameters?.qrs?.value)].filter(Boolean);
+      const l=!ex.length&&ls.find(x=>x.v===hi);if(l)cd.qrs_lim=l;else delete cd.qrs_lim;}
     cd.qrs_ms=hi;
     if(c.printed&&typeof c.printed==="object")c.printed.interpretation=interpLines(c.printed.interpretation);
     // With several photos, the printed STJ table must come from the SAME recording that was measured. The reader says which
@@ -5373,7 +5409,7 @@ ${dyn}`;}
       try{if(ctl&&!ctl.signal.aborted)ctl.abort();}catch(x){} // 7.10: one of two Double-check starts failed: the other start is stopped too
       clearInterval(timer);if(!(e&&e.code==="cancelled"))track("error",{msg:String((e&&e.code)||"error")});
       const c=changedStop?"changed":(e&&e.code);
-      const m={nopatient:"Age or sex was removed during the reading, so no result is shown. Enter them and tap Analyze ECG.",changed:"The photos or settings changed during the reading, so it was stopped. Tap Analyze ECG to read the photos that are here now.",timeout:"The read took too long or the connection was cut off. Check your signal and tap Analyze ECG again.",bad_code:"Access code incorrect. Tap Analyze ECG to enter it again.",no_key:"The server has no API key. Add ANTHROPIC_API_KEY in Netlify site settings.",no_function:"The analysis server isn't deployed yet (netlify/edge-functions/read.js). Check the files on GitHub.",network:"No connection to the analysis server. Check signal and try again.",server:"The analysis server returned an error. Try again.",cancelled:"Analysis stopped.",not_granted:"Allow Claude access when asked, then analyze again.",sampling_disabled:"Claude isn't available for this account.",images_unavailable:"Your Claude account doesn't support image input for published apps yet. Upload the photo in a Claude chat instead.",image_rejected:"That image couldn't be read. Retake it as a JPEG or PNG under 20 MB.",rate_limited:"Too many requests. Wait a minute, then analyze again.",too_long:"The reader ran out of answer space before it wrote the report (thinking level too high for this model). Tap Analyze ECG again, or lower CLAUDE_EFFORT in Netlify.",session_expired:"Your Claude session expired. Sign in again.",refused:"The image couldn't be analyzed. Check it shows an ECG.",invalid_json:"The report came back incomplete. Analyze again.",empty_completion:"No report came back. Try a clearer, closer photo.",prompt_too_large:"Notes are too long. Shorten them and try again."};
+      const m={nopatient:"Age or sex was removed during the reading, so no result is shown. Enter them and tap Analyze ECG.",changed:"The photos or settings changed during the reading, so it was stopped. Tap Analyze ECG to read the photos that are here now.",timeout:"The read took too long or the connection was cut off. Check your signal and tap Analyze ECG again.",bad_code:"Access code incorrect. Tap Analyze ECG to enter it again.",no_key:crewErr("The server has no API key. Add ANTHROPIC_API_KEY in Netlify site settings.","no key"),no_function:crewErr("The analysis server isn't deployed yet (netlify/edge-functions/read.js). Check the files on GitHub.","server not found"),network:"No connection to the analysis server. Check signal and try again.",server:"The analysis server returned an error. Try again.",cancelled:"Analysis stopped.",not_granted:"Allow Claude access when asked, then analyze again.",sampling_disabled:"Claude isn't available for this account.",images_unavailable:"Your Claude account doesn't support image input for published apps yet. Upload the photo in a Claude chat instead.",image_rejected:"That image couldn't be read. Retake it as a JPEG or PNG under 20 MB.",rate_limited:"Too many requests. Wait a minute, then analyze again.",too_long:"The reading was cut short before the report was written. Tap Analyze ECG again. If it happens again, use the paper ECG and tell the app owner: error answer too long."+(store.get("eqg-isadmin")==="1"?" Details: the reader ran out of answer space (thinking level too high for this model); lower CLAUDE_EFFORT in Netlify.":""),session_expired:"Your Claude session expired. Sign in again.",refused:"The image couldn't be analyzed. Check it shows an ECG.",invalid_json:"The report came back incomplete. Analyze again.",empty_completion:"No report came back. Try a clearer, closer photo.",prompt_too_large:"Notes are too long. Shorten them and try again."};
       setStatus(((c==="upstream"||c==="server")&&e.message)?e.message:(m[c]||"The analysis was interrupted. Check your connection and analyze again."),{err:c!=="cancelled"});
       if(c==="images_unavailable")imagesOK=false;
     }finally{sessPend(null);monStop();busy=false;ctl=null;stopBtn.hidden=true;changedStop=false;refresh();
@@ -5502,7 +5538,14 @@ ${dyn}`;}
         changed=!!window.__egReview?.need()||(k?.pr||"")!==(window.__egReview?.signature()||"")||(k?.lay!=null&&k.lay!==(store.get("eqg-layout")||""))||(k?.paper!=null&&k.paper!==(store.get("eqg-paper")||""))||
           !!(saved._paper&&(saved._paper.gain!==p.gain||saved._paper.speed!==p.speed));
       }catch(e){changed=true;}
-      if(changed){sessEdit(x=>{x.report=null;x.pend=null;});setStatus("Paper or layout settings changed. Check the photos and analyze again.");return;}}
+      if(changed){
+        // 7.15: a result saved by an older version of the app is dropped because of the UPDATE: say so (before: "settings changed")
+        const rp0=o.report,old0=!!(rp0&&rp0.v!==APP_VERSION),onset0=Array.isArray(rp0?.data?.stemi?.omi)&&rp0.data.stemi.omi.some(x=>x?.confirmed&&/bifascicular/i.test(x.n));
+        sessEdit(x=>{x.report=null;x.pend=null;});
+        if(onset0&&files.length)setStatus("The previous alert could not establish when the block began. Call UMOC now. Your photos are here for a new analysis.",{err:true});
+        else if(old0&&files.length)setStatus("The app was updated. Your photos are still here. Review them and analyze again for a new result.",{err:true});
+        else setStatus("Paper or layout settings changed. Check the photos and analyze again.");
+        return;}}
     if(pd&&pd.ids&&pd.ids.length&&code&&Date.now()-pd.startedAt<15*60000&&isNetlify){
       // 7.10: the reading is picked up only with the photos it was started for (same fingerprints). No photos, or other photos: no result.
       const original=files.slice();
@@ -6361,7 +6404,7 @@ ${dyn}`;}
     {const IC={met:SV('<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>'),consult:PHONE,not_met:SV('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'),wait:SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')};
       const top=el("div","dz-top"),ic=el("span","dz-ic"),tx=el("div");ic.innerHTML=(pending||checking)?IC.wait:IC[dec];
       const big=checking?"Checking…":pending?"Possible STEMI":dec==="met"?"YES":st.unreadable?"No reading":st.retake?"Retake ECG":dec==="consult"?"Consult UMOC":"NO";
-      const sub=checking?"First reading only. A second check is in progress.":pending?"Confirming with a second read…":dec==="met"?"Activate STEMI pathway"+(d._confirmedYes?" · 2 reads agree on ST findings":""):st.unreadable?"Retake the photo and analyze again":st.retake?"Record a new 12-lead and analyze again":st.child?"Under 16: call UMOC":dec==="consult"?(st.lvh?"Standard ST thresholds may be misleading":"Criteria not fully met"):st.incomplete?"In the "+(12-(st.missing||[]).length)+" leads shown — incomplete":"";
+      const sub=checking?(stjWait(d)&&!((bg&&bg.fast===d)||(lk&&lk.report===d))?"First reading only. The printed STJ table is still being checked.":"First reading only. A second check is in progress."):pending?"Confirming with a second read…":dec==="met"?"Activate STEMI pathway"+(d._confirmedYes?" · 2 reads agree on ST findings":""):st.unreadable?"Retake the photo and analyze again":st.retake?"Record a new 12-lead and analyze again":st.child?"Under 16: call UMOC":dec==="consult"?(st.lvh?"Standard ST thresholds may be misleading":"Criteria not fully met"):st.incomplete?"In the "+(12-(st.missing||[]).length)+" leads shown — incomplete":"";
       tx.appendChild(el("div","a"+(big.length>3?" long":""),big));if(sub)tx.appendChild(el("p","dz-sub",sub));top.append(ic,tx);box.appendChild(top);}
     if(dec!=="met"&&st.incomplete&&!st.unreadable)box.appendChild(el("p","pend","Only "+(12-(st.missing||[]).length)+" of 12 leads are in this photo ("+(st.missing||[]).join(", ")+" missing). Add the missing page and analyze again before ruling out STEMI."));
     if(pending)box.appendChild(el("p","pend",'A second, deeper read is checking this photo (about 45 s). If the monitor\'s own report says STEMI, or the patient is unstable, call UMOC now.'));

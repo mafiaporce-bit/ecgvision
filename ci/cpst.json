@@ -1481,6 +1481,71 @@
    "name": "gpt-rules-text",
    "cmd": "node tests/rules-text.test.mjs",
    "sec": 120
+  },
+  {
+   "name": "part1-714-A1",
+   "cmd": "node tests/part1_714.test.mjs . A1",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-A3",
+   "cmd": "node tests/part1_714.test.mjs . A3",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-A4",
+   "cmd": "node tests/part1_714.test.mjs . A4",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-A5",
+   "cmd": "node tests/part1_714.test.mjs . A5",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-B1",
+   "cmd": "node tests/part1_714.test.mjs . B1",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-B2",
+   "cmd": "node tests/part1_714.test.mjs . B2",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-C1",
+   "cmd": "node tests/part1_714.test.mjs . C1",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-C2",
+   "cmd": "node tests/part1_714.test.mjs . C2",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-C3",
+   "cmd": "node tests/part1_714.test.mjs . C3",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-C4",
+   "cmd": "node tests/part1_714.test.mjs . C4",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-D1",
+   "cmd": "node tests/part1_714.test.mjs . D1",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-H07",
+   "cmd": "node tests/part1_714.test.mjs . H07",
+   "sec": 120
+  },
+  {
+   "name": "part1-714-H38",
+   "cmd": "node tests/part1_714.test.mjs . H38",
+   "sec": 120
   }
  ]
 }

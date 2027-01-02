@@ -4236,12 +4236,16 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // "No previous ECG. STEMI" stay a statement (the "no" must end the line, or stand right before the word).
     const negAt=(c,m)=>/\b(?:not consistent with|inconsistent with|no(?:t any)? evidence (?:of|for)|not suggestive of|does not (?:meet|show|suggest))\s+(?:(?:an?|the|acute)\s+)*$/i.test(c.slice(0,m.index))||
       /^\s*(?:criteria\s*)?(?:[:=\-–—]\s*|is\s+|,\s*)?(?:(?:negative|no|none|absent)\s*$|not suspected\b)/i.test(c.slice(m.index+m[0].length));
+    // 7.15: "cannot rule out STEMI", "Acute MI not excluded", "Acute MI cannot be ruled out / excluded" leave the finding OPEN:
+    // not a negation (before: dropped without a word) and not a statement. They give the soft note to look at the paper.
+    const openAt=(c,m)=>/\b(?:can ?not|can't|unable to)\s+(?:be\s+)?(?:rule[sd]? out|excluded?)\b[^,:]{0,40}$/i.test(c.slice(0,m.index))||
+      /^\s*[:,]?\s*(?:(?:is|was)\s+)?(?:(?:can ?not|can't)\s+be\s+(?:ruled out|excluded)|not\s+(?:ruled out|excluded))\b/i.test(c.slice(m.index+m[0].length));
     const pick=(re,skip,force,weakIn,at)=>{
       let tentative=null;
       for(const c of clauses){
         if(skip&&skip.test(c))continue;
         for(const m of c.matchAll(new RegExp(re.source,"ig"))){
-          if(neg(c,m)||(at&&negAt(c,m)))continue;
+          if(neg(c,m)||(at&&negAt(c,m))){if(at&&openAt(c,m))tentative=tentative||{text:c.slice(0,90),hard:false};continue;}
           const weak=/\bold\b/i.test(before(c,m))&&!/\b(?:lbbb|rbbb|bifascicular|bundle[-‐‑– ]branch)\b/i.test(m[0])||soft.test(before(c,m))||soft.test(m[0])||/^\s*(?:is\s+)?(?:possible|probable|suspected|cannot be ruled out)\b/i.test(after(c,m))||!!(weakIn&&weakIn.test(m[0]));
           const result={text:c.slice(0,90),hard:!weak||!!(force&&force.test(c))};
           if(result.hard)return result;
@@ -4276,8 +4280,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
             const result={text:c.slice(0,90),hard:!weak};if(result.hard)return result;tentative=tentative||result;
           }}}
       return tentative;};
-    // 7.15: "Probably normal ECG" is the monitor's "normal" again (as in 7.11). "Borderline", "otherwise normal", "abnormal" are not.
-    const normal=pick(/\b(?:probabl[ey]\s+)?normal ecg\b/i,null,/\bprobabl[ey]\s+normal ecg\b/i);
+    // 7.15: "Probably normal ECG" and "Possibly normal ECG" are the monitor's "normal" again (as in 7.11). "Borderline", "otherwise normal", "abnormal" are not.
+    const normal=pick(/\b(?:(?:probabl[ey]|possibl[ey])\s+)?normal ecg\b/i,null,/\b(?:probabl[ey]|possibl[ey])\s+normal ecg\b/i);
     const notNormal=pick(/\babnormal\w*|\bborderline\b|otherwise normal/i);
     const bifPattern=/\b(?:bifascicular block|(?:rbbb|right bundle[-‐‑– ]branch block)\s*(?:with|and|\+|,|\/)\s*(?:lafb|left anterior fascicular block))\b/i;
     const bif=pick(bifPattern,/incomplete/i);

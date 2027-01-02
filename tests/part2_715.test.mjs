@@ -124,11 +124,14 @@ kase("A6", "monitor", "monitor prints \"Probably normal ECG\": it counts as the 
     () => quick(one(MON(["Sinus bradycardia", "Otherwise normal ECG"], INF))),
     () => quick(one(MON(["Abnormal ECG"], INF))));
   ok("control: \"Borderline ECG\", \"Otherwise normal ECG\" and \"Abnormal ECG\" are not normal: the photo YES stays YES", isYes(e) && isYes(f) && isYes(g), s(e) + " / " + s(f) + " / " + s(g));
-  const YES = [["Probably normal ECG"], ["Sinus rhythm", "Probably normal ECG"], ["Probable normal ECG"], ["Normal ECG, probable"], ["Normal ECG"], ["** Probably normal ECG **"]];
-  const NOT = [["Borderline ECG"], ["Otherwise normal ECG"], ["Abnormal ECG"], ["Probably abnormal ECG"], ["Not a normal ECG"], ["Borderline, probably normal ECG"], ["Probably normal ECG", "Abnormal ECG"], ["Possibly normal ECG"], ["Not probably normal ECG"]];
+  const [p1, p2] = await all(() => quick(one(MON(["Sinus rhythm", "Possibly normal ECG"], INF))), () => quick(one(MON(["Possible normal ECG"]))));
+  ok("\"Possibly normal ECG\" + the same photo read: Consult, 'The monitor's own analysis says Normal ECG' (as in v7.11)", isConsult(p1) && p1.mon === "normal", s(p1));
+  ok("control: \"Possible normal ECG\" + photo read all 0: plain NO", isNo(p2) && !p2.mon, s(p2));
+  const YES = [["Probably normal ECG"], ["Sinus rhythm", "Probably normal ECG"], ["Probable normal ECG"], ["Normal ECG, probable"], ["Normal ECG"], ["** Probably normal ECG **"], ["Possibly normal ECG"], ["Possible normal ECG"], ["Sinus rhythm", "Possibly normal ECG"]];
+  const NOT = [["Borderline ECG"], ["Otherwise normal ECG"], ["Abnormal ECG"], ["Probably abnormal ECG"], ["Not a normal ECG"], ["Borderline, probably normal ECG"], ["Probably normal ECG", "Abnormal ECG"], ["Not possibly normal ECG"], ["Not probably normal ECG"], ["Possibly abnormal ECG"], ["Borderline, possibly normal ECG"]];
   const ry = await mon(YES), rn = await mon(NOT);
   ok(YES.length + " wordings are the monitor's \"normal\"", !wrongOf(YES, ry, (x) => x.normal).length, wrongOf(YES, ry, (x) => x.normal).join("; ") || "all");
-  ok("control: " + NOT.length + " wordings (borderline, otherwise normal, abnormal, negated, \"possibly\") are NOT normal", !wrongOf(NOT, rn, (x) => !x.normal).length, wrongOf(NOT, rn, (x) => !x.normal).join("; ") || "none is");
+  ok("control: " + NOT.length + " wordings (borderline, otherwise normal, abnormal, negated) are NOT normal", !wrongOf(NOT, rn, (x) => !x.normal).length, wrongOf(NOT, rn, (x) => !x.normal).join("; ") || "none is");
 });
 kase("C6", "monitor", "monitor prints \"Not consistent with STEMI\" / \"STEMI: negative\": negated, not the monitor's STEMI statement", async (ok) => {
   const [a, b, c, d] = await all(
@@ -158,7 +161,22 @@ kase("A8", "monitor", "monitor prints \"Acute MI not suspected\": negated; \"Acu
   ok("control: \"Acute MI suspected\" + photo read all 0: Consult, 'The monitor's own analysis reports acute MI'", isConsult(b) && /reports acute MI/.test(b.crit), s(b));
   ok("control: \"*** ACUTE MI SUSPECTED ***\": Consult", isConsult(c), s(c));
   ok("Double-check, \"Acute MI not suspected\" copied by reader 2 only: plain NO", isNo(d) && !d.mon, s(d));
-  const NEG = [["Acute MI not suspected"], ["Acute MI is not suspected"], ["Acute MI, not suspected"], ["Acute inferior MI not suspected"], ["No acute MI suspected"], ["Acute MI unlikely"]];
+  // "not excluded" / "cannot be ruled out" leave it open: the soft note, so a NO is never shown without mentioning it
+  const note = (r) => r.warnings.find((w) => /monitor's statement mentions/i.test(w)) || "";
+  const [m1, m2, m3, m4] = await all(
+    () => quick(one(MON(["Sinus rhythm", "Acute MI cannot be ruled out"])), 55, "Male", async (page) => { await setSex(page, "Female"); await quiet(page); }),
+    () => quick(one(MON(["Acute MI not excluded"]))),
+    () => quick(one(MON(["Cannot rule out STEMI"]))),
+    () => quick(one(MON(["Acute MI cannot be excluded"], INF))));
+  ok("\"Acute MI cannot be ruled out\" + photo read all 0: NO with the note 'The monitor's statement mentions ... look at those leads on the paper'", isNo(m1) && /look at those leads on the paper/.test(note(m1)) && /Acute MI cannot be ruled out/.test(note(m1)) && m1.mon === "stemi_soft", s(m1) + " | " + short(note(m1), 110));
+  ok("the note is on screen, and still there after the sex is changed", /The monitor's statement mentions/.test(m1.all) && /look at those leads/.test(note(m1.after)), short(note(m1.after), 80));
+  ok("\"Acute MI not excluded\": the same note", isNo(m2) && /Acute MI not excluded/.test(note(m2)), s(m2) + " | " + short(note(m2), 90));
+  ok("\"Cannot rule out STEMI\": the same note", isNo(m3) && /Cannot rule out STEMI/.test(note(m3)), s(m3) + " | " + short(note(m3), 90));
+  ok("control: \"Acute MI cannot be excluded\" beside a photo read of II 2, III 2, aVF 2: YES as before", isYes(m4), s(m4));
+  const SOFT = [["Acute MI not excluded"], ["Acute MI cannot be ruled out"], ["Acute MI cannot be excluded"], ["Acute MI can not be ruled out"], ["Cannot rule out acute MI"], ["Cannot rule out STEMI"], ["STEMI cannot be ruled out"], ["Cannot exclude STEMI"], ["Acute inferior MI cannot be ruled out"], ["STEMI not excluded"]];
+  const rs = await mon(SOFT), softOf = (x) => x.ami === "soft" || x.stemi === "soft", hardOf = (x) => x.ami === "HARD" || x.stemi === "HARD";
+  ok(SOFT.length + " wordings that leave it open are the soft note: not dropped, and never the hard statement", !wrongOf(SOFT, rs, (x) => softOf(x) && !hardOf(x)).length, wrongOf(SOFT, rs, (x) => softOf(x) && !hardOf(x)).join("; ") || "all soft");
+  const NEG = [["Acute MI not suspected"], ["Acute MI is not suspected"], ["Acute MI, not suspected"], ["Acute inferior MI not suspected"], ["No acute MI suspected"], ["Acute MI unlikely"], ["Acute MI ruled out"], ["Acute MI excluded"], ["STEMI ruled out"]];
   const HARD = [["Acute MI suspected"], ["*** ACUTE MI SUSPECTED ***"], ["Acute MI"], ["Acute MI suspected, not confirmed"], ["Acute inferior MI"], ["No previous ECG. Acute MI suspected"]];
   const rn = await mon(NEG), rh = await mon(HARD);
   ok(NEG.length + " negated wordings are NOT an acute MI statement", !wrongOf(NEG, rn, (x) => x.ami === "-" && x.stemi === "-").length, wrongOf(NEG, rn, (x) => x.ami === "-" && x.stemi === "-").join("; ") || "none is");

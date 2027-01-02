@@ -3759,6 +3759,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         else{o.j_mm=(xj*fa+yj*fb)/2/fa;if(Math.abs(xj*fa-yj*fb)>0.5)m._disagree.push(k+" J "+xj+" vs "+yj);}}
       else if(xj===null&&yj!==null){o.j_mm=yj*fb/fa;o.present=y.present;
         if(x.present===false||!x.qrs){o.qrs=y.qrs;o.qrs_mm=Number(y.qrs_mm)>0?Number(y.qrs_mm)*fb/fa:0;}}
+      // 7.14: no number from either reader, and reader 2 saw the lead but could not give a clear value: kept as "not readable"
+      else if(xj===null&&yj===null&&y.j_unread&&y.present!==false&&!o.j_unread){o.j_unread=true;o.present=true;}
       if(xj!==null&&yj!==null&&["s_wave","j_wave","q","st_shape"].some(p=>x[p]!==y[p])){
         (m._otherShape=m._otherShape||{})[k]={s_wave:y.s_wave,j_wave:y.j_wave,q:y.q,st_shape:y.st_shape};}
       const qx=S(x.qrs).toLowerCase(),qy=S(y.qrs).toLowerCase();
@@ -3785,7 +3787,8 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     {const xa=a.extra_leads||{},xb=b.extra_leads||{};m.extra_leads=m.extra_leads||{};
       [...new Set(Object.keys(xa).concat(Object.keys(xb)))].forEach(k=>{const x=xa[k],y=xb[k];const xj=x&&x.present!==false&&typeof x.j_mm==="number"?x.j_mm:null,yj=y&&y.present!==false&&typeof y.j_mm==="number"?y.j_mm:null;
         if(xj!==null&&yj!==null){const wx=Math.abs(xj*fa)>20,wy=Math.abs(yj*fb)>20;m.extra_leads[k]=Object.assign({},x,{j_mm:(wx||wy)?(wx?xj:yj*fb/fa):(xj*fa+yj*fb)/2/fa});if(Math.abs(xj*fa-yj*fb)>0.5)m._disagree.push(k+" J "+xj+" vs "+yj);}
-        else if(xj===null&&yj!==null)m.extra_leads[k]=Object.assign({},y,{j_mm:yj*fb/fa});});}
+        else if(xj===null&&yj!==null)m.extra_leads[k]=Object.assign({},y,{j_mm:yj*fb/fa});
+        else if(xj===null&&yj===null&&y&&y.j_unread&&y.present!==false&&!(x&&x.j_unread))m.extra_leads[k]=Object.assign({},y);});}
     // 7.11: tracing quality: the poorer of the two assessments counts, whichever reader gave it (before: reader 1's only).
     {const qa=a.quality||{},qb=b.quality||{},badA=qa.adequate===false,badB=qb.adequate===false;
       if(badA!==badB)m._disagree.push("tracing quality: one reader could not measure it safely");
@@ -3952,6 +3955,38 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
   function recordingIndex(x){
     if(typeof x==="string"&&/^\d+$/.test(x.trim()))x=Number(x);
     return Number.isSafeInteger(x)&&x>=0?x:null;}
+  // 7.14: an ST value the reader wrote with words. "2 mm approx", "~2", "approx. 2 mm", "2 mm STE" are that number. A range counts
+  // as the end that is NEARER TO ZERO ("1.5-2" = 1.5, "-1 to -1.5" = -1): a photo value is never rounded up. The sign is kept, and
+  // "1 mm depression" is -1. Another unit (mV, cm), two unrelated numbers, a "<" or ">" or any other word: null = not readable.
+  function stText(x){
+    let s=String(x).toLowerCase().replace(/[\u2212\u2013\u2014\u2010\u2011]/g,"-").replace(/(\d),(\d)/g,"$1.$2").replace(/[()\[\]]/g," ");
+    const dep=/\bdepress|\bstd\b/.test(s),ele=/\belevat|\bste\b/.test(s);
+    if(dep&&ele)return null;
+    s=s.replace(/(\d)\s*(?:mm|millimet(?:er|re)s?)\b\.?/g,"$1 ").replace(/[~\u2248]|\b(?:approx(?:imately)?|about|around|roughly|circa|ca|between)\b\.?/g," ")
+      .replace(/\b(?:st[- ]?(?:segment )?(?:elevation|depression)|ste|std|elevation|depression|elevated|depressed|j[- ]?point)\b/g," ").replace(/\s+/g," ").trim();
+    const num="(\\d+(?:\\.\\d*)?|\\.\\d+)",sg=(t,v)=>t==="-"?-Number(v):Number(v);
+    let a,b;
+    const one=new RegExp("^([+-]?) ?"+num+"$").exec(s),two=one?null:new RegExp("^([+-]?) ?"+num+" ?(-|to|and) ?([+-]?) ?"+num+"$").exec(s);
+    if(one)a=b=sg(one[1],one[2]);
+    else if(two){a=sg(two[1],two[2]);
+      if(two[4])b=sg(two[4],two[5]);
+      else if(two[1]==="-"&&two[3]!=="-")return null;
+      else b=sg(two[1],two[5]);}
+    else return null;
+    if(!isFinite(a)||!isFinite(b))return null;
+    if(dep&&a>=0&&b>=0){a=-a;b=-b;}
+    else if(dep&&(a>0||b>0))return null;
+    if(ele&&(a<0||b<0))return null;
+    if(a>=0&&b>=0)return Math.min(a,b);
+    if(a<=0&&b<=0)return Math.max(a,b);
+    return null;}
+  // 7.14: the ST value of one lead: [value, notReadable]. null / absent / empty stays "no value" as before; text that is not a
+  // number is "the lead is there, but its value could not be read".
+  function stValue(j,n){
+    const v=n(j);if(v!==null)return [v,false];
+    if(j===null||j===undefined||(typeof j==="string"&&!j.trim()))return [null,false];
+    const t=typeof j==="string"?stText(j):null;
+    return [t,t===null];}
   function expandCompact(c){
     if(!c||typeof c!=="object"||!("L" in c))return c;
     const n=x=>{if(typeof x==="string"){
@@ -3965,8 +4000,13 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       const [j,t,sh,q,sw,jw,pol0,qm]=a;
       // 7.11: the QRS direction is accepted as a sign or as a word ("-", "−", "neg", "negative", "down"); anything else stays unknown
       const pw=S(pol0).trim().toLowerCase(),pol=/^(-|\u2212|neg(ative)?|down(ward)?|below)$/.test(pw)?"-":/^(\+|pos(itive)?|up(right|ward)?|above)$/.test(pw)?"+":/^(0|iso(electric)?|flat|equiphasic|biphasic)$/.test(pw)?"0":"";
-      leads[k]={present:true,j_mm:n(j),t:TC[t]||"unclear",st_shape:SH[sh]||"",q:QC[q]||"none",s_wave:(sw===1||sw===true)?true:(sw===0||sw===false)?false:null,j_wave:(jw===1||jw===true)?true:(jw===0||jw===false)?false:null,qrs:pol==="-"?"negative":pol==="0"?"isoelectric":pol==="+"?"positive":"",qrs_mm:n(qm)||0,note:""};});
-    const xl={};["V7","V8","V9","V3R","V4R"].forEach(k=>{const a=c.xl&&typeof c.xl==="object"&&c.xl[k in c.xl?k:Object.keys(c.xl).find(x=>x.trim().toUpperCase()===k)];xl[k]=Array.isArray(a)?{present:true,j_mm:n(a[0]),t:TC[a[1]]||"unclear"}:null;});
+      const [jv,jbad]=stValue(j,n);
+      leads[k]={present:true,j_mm:jv,t:TC[t]||"unclear",st_shape:SH[sh]||"",q:QC[q]||"none",s_wave:(sw===1||sw===true)?true:(sw===0||sw===false)?false:null,j_wave:(jw===1||jw===true)?true:(jw===0||jw===false)?false:null,qrs:pol==="-"?"negative":pol==="0"?"isoelectric":pol==="+"?"positive":"",qrs_mm:n(qm)||0,note:""};
+      if(jbad)leads[k].j_unread=true;});
+    const xl={};["V7","V8","V9","V3R","V4R"].forEach(k=>{const a=c.xl&&typeof c.xl==="object"&&c.xl[k in c.xl?k:Object.keys(c.xl).find(x=>x.trim().toUpperCase()===k)];
+      if(!Array.isArray(a)){xl[k]=null;return;}
+      const [jv,jbad]=stValue(a[0],n);xl[k]={present:true,j_mm:jv,t:TC[a[1]]||"unclear"};
+      if(jbad)xl[k].j_unread=true;});
     const yes=v=>v===true||v===1||typeof v==="string"&&/^(1|true)$/i.test(v.trim());
     const no=v=>v===false||v===0||typeof v==="string"&&/^(0|false)$/i.test(v.trim());
     const fl=Array.isArray(c.fl)?c.fl:[];const b=i=>yes(fl[i]);
@@ -4205,6 +4245,11 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     // 7.10: the same check for the extra leads (V3R, V4R, V7–V9)
     const wildX=Object.keys(d.extra_leads||{}).filter(k=>{const o=d.extra_leads[k];return o&&o.present!==false&&typeof o.j_mm==="number"&&!(Math.abs(o.j_mm*f)<=20);});const wildAll=wild.concat(wildX);
     if(wildAll.length)r.warnings.push("The reader gave a value that is not believable for "+wildAll.join(", ")+" (more than 20 mm). "+(wildAll.length===1?"That lead is":"Those leads are")+" treated as not read: check "+(wildAll.length===1?"it":"them")+" on the paper and analyze again.");
+    // 7.14: a lead (or extra lead) the reader answered with text that is not a number: it is named, it is not counted, and it
+    // can never be the reason for a plain NO (same as a value over 20 mm).
+    const unreadL=LEADS.filter(k=>{const o=L[k];return !!o&&o.present!==false&&!!o.j_unread&&typeof o.j_mm!=="number";});
+    const unreadAll=unreadL.concat(Object.keys(d.extra_leads||{}).filter(k=>{const o=d.extra_leads[k];return !!o&&o.present!==false&&!!o.j_unread&&typeof o.j_mm!=="number";}));
+    if(unreadAll.length){r.unread=unreadAll.slice();r.warnings.push("The reader gave no clear number for "+unreadAll.join(", ")+". "+(unreadAll.length===1?"That lead is":"Those leads are")+" NOT counted: check "+(unreadAll.length===1?"it":"them")+" on the paper.");}
     const J=k=>{const o=L[k];if(!o||o.present===false||typeof o.j_mm!=="number"||!isFinite(o.j_mm)||wild.includes(k))return null;return (o.stj_exact||o.stj_val)?Math.round(o.j_mm*f*100)/100:halfDown(o.j_mm*f);};
     const exact=k=>!!(L[k]&&L[k].stj_exact);r.exact=exact;
     const X=k=>{const o=d.extra_leads&&d.extra_leads[k];if(!o||o.present===false||typeof o.j_mm!=="number"||!isFinite(o.j_mm)||Math.abs(o.j_mm*f)>20)return null;return halfDown(o.j_mm*f);};
@@ -4252,8 +4297,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
         // 7.5: one lead meets its cut-off and the lead beside it is not in the photo: this is not a NO.
         const gap=CONTIG.filter(([a,b])=>(meets(a)&&J(b)===null)||(J(a)===null&&meets(b)));
         if(gap.length){const have=[...new Set(gap.flat().filter(k=>J(k)!==null))],lost=[...new Set(gap.flat().filter(k=>J(k)===null))];r.gap={have,lost};
-          r.checks.push({ok:null,t:"(i) "+have.map(fmt).join(", ")+" meet"+(have.length===1?"s":"")+" the threshold, but the neighbouring lead"+(lost.length===1?" ":"s ")+lost.join(", ")+(lost.length===1?" is":" are")+" not in the photo. Two contiguous leads are needed."});
-          up("consult","ST elevation beside a lead that is not in the photo","ST elevation meets the threshold in "+have.map(fmt).join(", ")+", but the neighbouring lead"+(lost.length===1?" ":"s ")+lost.join(", ")+(lost.length===1?" is":" are")+" not in the photo, so two contiguous leads could not be checked. Add a photo that shows "+lost.join(", ")+" and analyze again; if you cannot, read "+(lost.length===1?"it":"them")+" on the paper and call UMOC.");}
+          // 7.14: a neighbouring lead that is in the photo but has no clear number is called "not readable", not "not in the photo"
+          const gone=lost.every(k=>unreadL.includes(k))?"not readable":"not in the photo";
+          r.checks.push({ok:null,t:"(i) "+have.map(fmt).join(", ")+" meet"+(have.length===1?"s":"")+" the threshold, but the neighbouring lead"+(lost.length===1?" ":"s ")+lost.join(", ")+(lost.length===1?" is ":" are ")+gone+". Two contiguous leads are needed."});
+          up("consult",gone==="not readable"?"ST elevation beside a lead that could not be read":"ST elevation beside a lead that is not in the photo","ST elevation meets the threshold in "+have.map(fmt).join(", ")+", but the neighbouring lead"+(lost.length===1?" ":"s ")+lost.join(", ")+(lost.length===1?" is ":" are ")+gone+", so two contiguous leads could not be checked. "+(gone==="not readable"?"Analyze again":"Add a photo that shows "+lost.join(", ")+" and analyze again")+"; if you cannot, read "+(lost.length===1?"it":"them")+" on the paper and call UMOC.");}
       }
     }
     // (ii) Posterior
@@ -4441,8 +4488,10 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
     }
     // Incomplete
     const miss=r.missing.filter(k=>k!=="aVR");
-    if(miss.length){const chest=["V1","V2","V3","V4","V5","V6"].filter(k=>miss.includes(k)),limb=miss.filter(k=>!chest.includes(k));
-      r.warnings.unshift((chest.length===6?"Chest leads V1–V6 are NOT in this photo":limb.length===5?"Limb leads are NOT in this photo":"Leads not in this photo: "+miss.join(", "))+". The decision only covers the "+(12-r.missing.length)+" leads shown. Add a photo of the missing page(s) and analyze again.");}
+    // 7.14: a lead that is in the photo but has no readable value is not listed as "not in this photo" (it has its own warning)
+    const missP=miss.filter(k=>!unreadL.includes(k));
+    if(missP.length){const chest=["V1","V2","V3","V4","V5","V6"].filter(k=>missP.includes(k)),limb=missP.filter(k=>!chest.includes(k));
+      r.warnings.unshift((chest.length===6?"Chest leads V1–V6 are NOT in this photo":limb.length===5?"Limb leads are NOT in this photo":"Leads not in this photo: "+missP.join(", "))+". The decision only covers the "+(12-r.missing.length)+" leads shown. Add a photo of the missing page(s) and analyze again.");}
     if(d._invented&&d._invented.length)r.warnings.unshift("The AI gave readings for "+d._invented.join(", ")+", but the lead check found these leads are not in the photo. Those readings were ignored.");
     if(d._viaStj&&d._viaStj.length)r.warnings.push("The lead check couldn't find "+d._viaStj.join(", ")+" in the photo. Their values are the monitor's printed STJ numbers: check these leads on the paper.");
     r.incomplete=miss.length>=3;
@@ -4458,6 +4507,9 @@ Each lead is an array [j, t, shape, q, s, jw, pol, qrsmm] or null if that lead i
       r.reasoning=finding+"The reader did not return a usable measurement for "+(nAll?"enough leads":"any lead")+", so the criteria could not be checked. This is NOT a NO. Retake the photo (whole printout, flat, good light, no glare) and analyze again. If the paper itself shows ST elevation, call UMOC now.";}
     else if(wildAll.length&&r.decision==="not_met"){r.decision="consult";r.criterion="A value from the reader is not believable";
       r.reasoning="The reader gave a value of more than 20 mm for "+wildAll.join(", ")+", which no ECG shows. "+(wildAll.length===1?"That lead was":"Those leads were")+" left out, so this is not a safe NO. Check "+(wildAll.length===1?"it":"them")+" on the paper, analyze again, and call UMOC if the paper shows ST elevation.";}
+    else if(unreadAll.length&&r.decision==="not_met"){r.decision="consult";r.criterion="A lead could not be read";
+      r.reasoning="The reader gave no clear number for "+unreadAll.join(", ")+", so "+(unreadAll.length===1?"that lead was":"those leads were")+" left out. This is not a safe NO. Check "+(unreadAll.length===1?"it":"them")+" on the paper, analyze again, and call UMOC if the paper shows ST elevation.";
+      r.checks.push({ok:null,t:"No clear number for "+unreadAll.join(", ")+": not counted, so a NO is not safe. Check the paper."});}
     // 7.8: under 16 the adult cut-offs are not valid, so the app gives neither YES nor NO by them.
     if(isFinite(pt.age)&&pt.age<16&&!r.unreadable){const was=r.decision,wc=S(r.criterion);r.child=true;r.decision="consult";r.criterion="Under 16 years: the adult criteria are not valid";
       r.reasoning=(was==="met"?"By the adult cut-offs this would be a YES ("+wc+"), but t":"T")+"his protocol's ST cut-offs are for adults, and a child's ECG is different. The app does not give YES or NO under 16 years: call UMOC.";
@@ -4863,7 +4915,8 @@ ${dyn}`;}
     Object.keys(raw).forEach(x=>{const k=LEADS.find(n=>n.toLowerCase()===x.trim().toLowerCase());if(k&&(x===k||!(k in Lr)))Lr[k]=raw[x];});
     const med=a=>{const v=a.filter(x=>typeof x==="number"&&isFinite(x)).sort((x,y)=>x-y);if(!v.length)return null;const m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2;};
     // 7.10: when the beats are listed, the median is worked out from them (a reported median that contradicts its own beats is not used)
-    const nn=x=>typeof x==="number"?x:(typeof x==="string"&&x.trim()!==""&&isFinite(Number(x))?Number(x):null);
+    // 7.14: a value written with words ("2 mm approx", "1.5-2") is read like in the first read; text that is not a number stays "no value"
+    const nn=x=>typeof x==="number"?x:(typeof x==="string"&&x.trim()!==""?(isFinite(Number(x))?Number(x):stText(x)):null);
     const lower={},values={};
     leads.forEach(k=>{const r=Lr[k];if(!r||typeof r!=="object")return;const mb=Array.isArray(r.b)?med(r.b.map(nn)):null,rj=nn(r.j);
       const j=mb!==null&&rj!==null?Math.max(mb,rj):(mb!==null?mb:rj);if(j!==null&&isFinite(j))values[k]=halfDown(j*f);
@@ -5473,7 +5526,7 @@ ${dyn}`;}
     order.forEach(k=>{
       const o=L[k]||{},j=J(k),t=S(o.t).toLowerCase(),qp=S(o.qrs).toLowerCase(),qm=Number(o.qrs_mm)||0;
       let cls="lead",line,badge=null,bcls="need";
-      if(j===null){cls+=" unclear";line="not in photo";}
+      if(j===null){cls+=" unclear";line=(r.unread||[]).includes(k)?"not readable":"not in photo";}
       else{line=(j>0?"+":j<0?"−":"")+Math.abs(j)+" mm";
         if(lb){
           const conc=clearQrs(qm)&&((qp==="positive"&&j>=1)||(qp==="negative"&&j<=-1&&["V1","V2","V3"].includes(k)));

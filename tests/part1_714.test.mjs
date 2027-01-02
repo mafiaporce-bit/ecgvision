@@ -115,6 +115,74 @@ kase("C2", "monitor", "monitor prints \"ST elevation, consider inferior injury\"
   ok("7 wordings with consider / possible / probable / minimal are the soft note, never the STEMI statement", f.every((x) => x === "soft"), f.join(", "));
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// A1 · expandCompact: a value written with words ("2 mm approx", "1.5-2") was dropped: II and III +2 gave a plain NO
+// ---------------------------------------------------------------------------------------------------------------------
+const W = (a, b, x) => F({ L: { II: lead(a), III: lead(b) } }, x);
+const unreadNote = (r) => r.warnings.find((w) => /no clear number/i.test(w)) || "";
+const tiles = (page) => page.evaluate(() => [...document.querySelectorAll("#report .lead")].map((e) => e.textContent.replace(/\s+/g, " ").trim()));
+kase("A1", "value", "a lead value with words (\"2 mm approx\", \"1.5-2\") is read as that number; text that is not a number is never a plain NO", async (ok) => {
+  const [a, b, c, d] = await all(
+    () => quick(one(W("2 mm approx", "2 mm approx"))),
+    () => quick(one(F({ L: { II: lead("2 mm (approx)"), III: lead("~2"), aVF: lead("approx. 2 mm") } }))),
+    () => quick(one(W("2 mm STE", "1,5 mm"))),
+    () => quick(one(W("1.5-2", "2–2.5"))));
+  ok("II and III \"2 mm approx\": YES (i) inferior, II +2 and III +2", isYes(a) && a.J.II === 2 && a.J.III === 2 && /inferior/.test(a.crit), s(a) + " II " + a.J.II + " III " + a.J.III);
+  ok("\"2 mm (approx)\", \"~2\", \"approx. 2 mm\": YES, each lead +2", isYes(b) && b.J.II === 2 && b.J.III === 2 && b.J.aVF === 2, s(b) + " " + [b.J.II, b.J.III, b.J.aVF]);
+  ok("\"2 mm STE\" and \"1,5 mm\": YES, II +2 and III +1.5", isYes(c) && c.J.II === 2 && c.J.III === 1.5, s(c) + " " + [c.J.II, c.J.III]);
+  ok("a range counts as its LOWER end: \"1.5-2\" = 1.5, \"2–2.5\" = 2 (YES)", isYes(d) && d.J.II === 1.5 && d.J.III === 2, s(d) + " " + [d.J.II, d.J.III]);
+  // never rounded up: the lower end of the range decides at the cut-off; signs are kept
+  const [e, f, g, k] = await all(
+    () => quick(one(W("0.5-1", "1-1.5"))),
+    () => quick(one(F({ L: { V2: lead("2-2.5"), V3: 2.5 } })), 30),
+    () => quick(one(F({ L: { V2: lead("2.5-3"), V3: lead("2.5 mm approx") } })), 30, "Male", async (page) => { await setAge(page, 45); await quiet(page); }),
+    () => quick(one(F({ L: { II: lead("−1"), III: lead("– 1"), aVF: lead("1 mm depression"), V5: lead("-1 to -1.5"), V6: lead("1.5-2 mm depression") } }))));
+  ok("\"0.5-1\" is 0.5, not 1: II +0.5 beside III +1 is not a YES (Consult, borderline)", !isYes(e) && e.J.II === 0.5 && e.J.III === 1, s(e) + " " + [e.J.II, e.J.III]);
+  ok("man of 30 (cut-off 2.5): V2 \"2-2.5\" is 2, below the cut-off: not a YES", !isYes(f) && f.J.V2 === 2, s(f) + " V2 " + f.J.V2);
+  ok("exactly at the cut-off: man of 30, V2 \"2.5-3\" (= 2.5) and V3 \"2.5 mm approx\": YES; still YES after the age is changed to 45", isYes(g) && g.J.V2 === 2.5 && g.J.V3 === 2.5 && isYes(g.after), s(g) + " -> " + s(g.after));
+  ok("the sign is kept: \"−1\", \"– 1\", \"1 mm depression\" = -1; a depression range is the end nearer to zero (\"-1 to -1.5\" = -1, \"1.5-2 mm depression\" = -1.5)", k.J.II === -1 && k.J.III === -1 && k.J.aVF === -1 && k.J.V5 === -1 && k.J.V6 === -1.5 && !isYes(k), [k.J.II, k.J.III, k.J.aVF, k.J.V5, k.J.V6].join(" "));
+  // not readable: another unit, two numbers, no number
+  const [m, n2, p, q] = await all(
+    () => quick(one(W("unclear", 0)), 55, "Male", async (page) => { const t = await tiles(page); await setSex(page, "Female"); await quiet(page); return t; }),
+    () => quick(one(W("0.2 mV", 2))),
+    () => quick(one(W("1 2", "2 cm"))),
+    () => quick(one(F({}, { xl: { V7: ["elevated", "u"], V8: [0, "u"] } }))));
+  ok("II answered \"unclear\", all other leads 0: Consult 'A lead could not be read', not a plain NO", isConsult(m) && /could not be read/.test(m.crit) && !m.unread, s(m));
+  ok("II is named as not readable (warning and lead tile), not as 'not in this photo'", /no clear number for II\b/.test(unreadNote(m)) && !m.warnings.some((w) => /not in this photo/i.test(w)) && (m.x || []).some((t) => /^II\s*not readable/.test(t)), short(unreadNote(m), 80) + " | tile: " + ((m.x || []).find((t) => /^II\s*not/.test(t)) || ""));
+  ok("the same after the sex is changed: still Consult, II still named", isConsult(m.after) && /no clear number for II\b/.test(unreadNote(m.after)), s(m.after));
+  ok("another unit (II \"0.2 mV\") beside III +2: Consult, II named as not readable, never read as 0.2 or 2", isConsult(n2) && n2.J.II === null && /could not be read/.test(n2.crit) && /no clear number for II\b/.test(unreadNote(n2)), s(n2) + " II " + n2.J.II);
+  ok("two unrelated numbers (\"1 2\") and \"2 cm\": both leads not readable, Consult", isConsult(p) && p.J.II === null && p.J.III === null && /II, III/.test(unreadNote(p)), s(p));
+  ok("an extra lead with text (V7 \"elevated\"): Consult, V7 named", isConsult(q) && /no clear number for V7\b/.test(unreadNote(q)), s(q) + " | " + short(unreadNote(q), 60));
+  // both reply orders, Double-check, extra leads with words, the focused second look
+  const [r1, r2, r3, r4] = await all(
+    () => quick({ fast: W("2 mm approx", "2 mm approx"), thorough: W(2, 2) }),
+    () => quick({ fast: W(2, 2), thorough: W("2 mm approx", "~2") }),
+    () => quick(dbl(W("2 mm approx", "1.5-2"), W(2, 2), W(2, 2))),
+    () => quick(dbl(W(2, 2), W("2 mm approx", "1.5-2"), W(2, 2))));
+  ok("first read with words, second read with numbers: YES, 2 reads agree", isYes(r1) && r1.conf2, s(r1) + " | " + r1.sub);
+  ok("other order (numbers first, words second): YES, 2 reads agree", isYes(r2) && r2.conf2, s(r2) + " | " + r2.sub);
+  ok("Double-check, one reader with words: YES in both reply orders", isYes(r3) && isYes(r4), s(r3) + " / " + s(r4));
+  const [x1, x2, x3, x4] = await all(
+    () => quick(one(F({}, { xl: { V7: ["0,5", "u"], V8: ["0.5 approx", "u"] } }))),
+    () => quick(dbl(W("unclear", 0), W("n/a", 0))),
+    () => quick({ fast: W(0.5, 0.5), thorough: W(0.5, 0.5), look: { cal: 10, L: { II: { n: 3, j: "1.5 mm approx", q: "c", w: "" }, III: { n: 3, j: "1.5-2", q: "c", w: "" } } } }),
+    () => quick({ fast: W(0.5, 0.5), thorough: W(0.5, 0.5), look: { cal: 10, L: { II: { n: 3, j: 0.5, q: "c", w: "" }, III: { n: 3, j: 0.5, q: "c", w: "" } } } }));
+  ok("extra leads V7 \"0,5\" and V8 \"0.5 approx\": YES (iii), as with plain numbers", isYes(x1) && /\(iii\)/.test(x1.crit), s(x1));
+  ok("Double-check, both readers without a number for II (\"unclear\", \"n/a\"): Consult, II named", isConsult(x2) && /no clear number for II\b/.test(unreadNote(x2)), s(x2));
+  ok("focused second look answers \"1.5 mm approx\" and \"1.5-2\" for II and III after a first read of +0.5: its values are used (Consult, 'Second look found more ST elevation')", isConsult(x3) && /Second look found more ST elevation/.test(x3.crit), s(x3) + " | posts " + x3.posts);
+  ok("control: the second look answers +0.5 for both: NO as before", isNo(x4), s(x4));
+  // controls: what must stay as it is
+  const [c1, c2, c3, c4] = await all(
+    () => quick(one(W(2, 2))),
+    () => quick(one(F({ L: { II: null, III: 0 } }))),
+    () => quick(one(W("2 mm", "2.5 mm"))),
+    () => quick(one(F({ L: { II: lead(null), III: 0 } }))));
+  ok("control: plain numbers II 2, III 2: YES", isYes(c1), s(c1));
+  ok("control: a lead that is really missing (null) keeps today's answer: NO with 'Leads not in this photo: II', no 'not readable'", isNo(c2) && c2.warnings.some((w) => /Leads not in this photo: II\b/.test(w)) && !unreadNote(c2), s(c2) + " | " + short(c2.warnings[0], 60));
+  ok("control: \"2 mm\" and \"2.5 mm\" are read as before: YES", isYes(c3) && c3.J.II === 2 && c3.J.III === 2.5, s(c3));
+  ok("control: a lead with an empty value (null inside its list) stays 'not in this photo'", isNo(c4) && !unreadNote(c4), s(c4));
+});
+
 // CASES-END
 const GROUPS = [...new Set(cases.map((c) => c.group))];
 const pick = cases.filter((c) => !WANT.length || WANT.includes(c.id) || WANT.includes(c.group));

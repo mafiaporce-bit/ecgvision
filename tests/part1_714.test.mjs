@@ -241,7 +241,8 @@ kase("A3", "pages", "two pages of one ECG: one read says \"pages combined\" (mi 
   ok("control: the same with a photo read of all 0: NO", isNo(f), s(f));
   ok("control: Double-check readers that NAME different photos (1 and 2) are still stopped: no reading", !isYes(g) && /No reading was made/.test(g.all) && /different ECG recordings/.test(g.all), short(g.all, 90));
   ok("a stopped reading never hides the ST elevation: the leads II, III, aVF are named, with 'look at the paper now and call UMOC'", /II, III, aVF/.test(blockedTxt(g)) && /look at the paper now and call UMOC/.test(blockedTxt(g)), blockedTxt(g));
-  ok("first read photo 1 (YES), second read says it measured photo 2 alone: the YES is not confirmed and not lost (on screen as 'not double-checked')", isYes(k) && !k.conf2 && /not double-checked/.test(k.all + k.status), s(k) + " | " + short(k.status, 90));
+  // the fresh checker, 2 Jan 2027: the second read DID answer (nothing found on photo 2), so the YES must not stay as "did not finish" (see X1)
+  ok("first read photo 1 (YES), second read measured photo 2 alone and found nothing: no YES, and not lost: II, III, aVF are named with 'call UMOC'", !isYes(k) && !isNo(k) && /II, III, aVF/.test(blockedTxt(k)) && /look at the paper now and call UMOC/.test(blockedTxt(k)), s(k) + " | " + blockedTxt(k));
 });
 kase("A4", "pages", "two pages of one ECG: \"mi\" 1 or a plain note in the serial changes no longer stops the reading", async (ok) => {
   const YES2 = { II: 2, III: 2, aVF: 2 }, Y = (x) => F({ L: YES2 }, x);

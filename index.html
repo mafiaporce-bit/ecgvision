@@ -5192,7 +5192,7 @@ ${dyn}`;}
       // 7.8: the "try again" card is drawn by render() (it used to vanish when the result was drawn again after a failed YES check).
       if(lastReport!==fast)return;fast._bgFailed=true;fast._bgPage=!!(e&&e.code==="recording_mismatch");const yes=yesFromPhoto(fast);if(yes)unverified(fast);else sessReport(fast);
       const y=window.scrollY;render(fast);window.scrollTo({top:y});
-      if(yes)setStatus(fast.stemi.decision==="met"?"The second read did not finish, so the YES above is not double-checked. Check the leads on the paper.":"The second read did not finish, so the possible STEMI could not be double-checked: see the result above.",{err:true});
+      if(yes)setStatus(fast.stemi.decision==="met"?(fast._bgPage?"The second read measured another page":"The second read did not finish")+", so the YES above is not double-checked. Check the leads on the paper.":"The second read did not finish, so the possible STEMI could not be double-checked: see the result above.",{err:true});
       else setStatus("The thorough read did not finish. The result above stands; you can try again.",{err:true});
     }
   }
